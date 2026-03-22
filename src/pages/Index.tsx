@@ -120,6 +120,21 @@ const Index = () => {
               )}
             </section>
 
+            {/* Signature split — only for perfect-sawing and hardcover */}
+            {(binding === 'perfect-sawing' || binding === 'hardcover') && selectedPaper && (
+              <section className="space-y-3">
+                <StepHeader number={4} title="Signature sets" />
+                <SignatureSection
+                  pages={pdfInfo.pages}
+                  paperThickness={selectedPaper.thickness}
+                  overridePagesA={sigOverrideA}
+                  overridePagesB={sigOverrideB}
+                  onOverrideA={setSigOverrideA}
+                  onOverrideB={setSigOverrideB}
+                />
+              </section>
+            )}
+
             {/* Step 4 — Cover */}
             <section className="space-y-3">
               <StepHeader number={4} title="Cover calculation" />
