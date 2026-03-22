@@ -214,6 +214,8 @@ const Index = () => {
               hrCover={realCover?.hr}
               wpdf={pdfInfo.width}
               hpdf={pdfInfo.height}
+              blockSuggestions={blockSuggestions}
+              coverSuggestions={coverSuggestions}
             />
           </>
         )}
