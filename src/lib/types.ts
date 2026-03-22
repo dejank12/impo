@@ -47,3 +47,14 @@ export interface ImpositionResult {
 export interface CoverResult extends ImpositionResult {
   isCover: true;
 }
+
+export interface SignatureSplit {
+  setsA: number;
+  pagesA: number;
+  setsB: number;
+  pagesB: number;
+  thicknessA: number;
+  thicknessB: number;
+  totalPages: number;
+  warning: string | null;
+}
