@@ -5,6 +5,7 @@ import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
 import BindingSelector from '@/components/BindingSelector';
 import CoverSection from '@/components/CoverSection';
+import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
