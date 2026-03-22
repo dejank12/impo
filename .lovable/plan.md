@@ -1,38 +1,44 @@
 
 
-## Plan: Dynamic Short Side Margin for Canon
+## Signature Set Splitting — Recommended Sets for Sawing/Hardcover
 
-### What's happening
-Canon has a variable short side margin that depends on sheet width. The max printable width is 314mm. For wider sheets the margin grows, for narrower sheets (below 326mm) the margin stays at 6mm.
+### What it does
+When binding is **perfect-sawing** or **hardcover**, show a "Recommended signature split" section. It calculates how to divide the book's pages into signature sets, using two adjacent set sizes (differing by 4 pages), and warns if any set exceeds the 2mm sawing thickness limit.
 
-Formula: `effectiveMargin = max(6, (shortSide - 314) / 2)`
+### Logic
+
+1. **Round pages up** to nearest 4 (since each sheet = 4 pages)
+2. **Pick default set size** based on page count: ≤250→16, 251-500→24, >500→32
+3. **Divide**: `quotient = totalPages / setSize`, `remainder = totalPages % setSize`
+4. **Split into two sizes**: If remainder > 0, use `(setSize)` and `(setSize + 4)`. Reduce the count of smaller sets by `remainder/4`, add that many larger sets. Result: `A × setSize` + `B × (setSize+4)`, totalling all pages.
+5. **Thickness check**: `(pagesInSet / 4) × 2 × paperThickness ≤ 2mm`. If exceeded, auto-reduce default set size by 4 and recalculate; show info message about the adjustment.
+6. User can manually override set sizes.
+
+### Example: 262 pages, 80g offset (0.1mm)
+- Round up: 264
+- Default set: 16 pages
+- 264 / 16 = 16 remainder 8 → 8/4 = 2 extra sheets to redistribute
+- Result: **14 × 16 + 2 × 20** (224 + 40 = 264) ✓
+- Thickness: 20 pages → 5 sheets × 2 × 0.1 = 1.0mm ✓
 
 ### Changes
 
-**1. `src/lib/types.ts` — Extend `PrintDevice`**
-
-Add optional fields for dynamic margin logic:
-```
-maxPrintableWidth?: number;  // e.g. 314 for Canon
-minShortSideMargin?: number; // e.g. 6 for Canon
-```
-
-When these are set, the short side margin is calculated dynamically instead of using the fixed `shortSideMargin` value.
-
-**2. `src/lib/calculations.ts` — Add helper + update `calcImposition`**
-
-Add a function:
-```
-function getEffectiveShortMargin(device, shortSide):
-  if device.maxPrintableWidth defined:
-    return max(device.minShortSideMargin, (shortSide - device.maxPrintableWidth) / 2)
-  else:
-    return device.shortSideMargin
+**1. `src/lib/types.ts`** — Add `SignatureSplit` interface:
+```ts
+export interface SignatureSplit {
+  setsA: number;      // count of smaller sets
+  pagesA: number;     // pages per smaller set
+  setsB: number;      // count of larger sets (0 if even division)
+  pagesB: number;     // pages per larger set
+  thicknessA: number; // mm
+  thicknessB: number; // mm
+  warning: string | null; // thickness warning
+}
 ```
 
-Use this in `calcImposition` when computing `printableShort`.
+**2. `src/lib/calculations.ts`** — Add `calcSignatureSplit(pages, paperThickness)` function implementing the logic above. Returns a `SignatureSplit`.
 
-**3. `src/lib/defaultData.ts` — Set Canon's dynamic margin fields**
+**3. New component `src/components/SignatureSection.tsx`** — Displays the recommended split (e.g. "14 × 16 pages + 2 × 20 pages"), thickness per set, and any warnings. Allows user to override the two set sizes via number inputs.
 
-Add `maxPrintableWidth: 314` and `minShortSideMargin: 6` to the Canon device entry. The existing `shortSideMargin: 18` stays as a display/reference value.
+**4. `src/pages/Index.tsx`** — Show `SignatureSection` between binding (step 3) and cover (step 4), only when binding is `perfect-sawing` or `hardcover`. Pass `pdfInfo.pages` and selected paper's thickness. Add state for user overrides.
 
