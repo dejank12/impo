@@ -1,4 +1,4 @@
-import { BindingType, PdfInfo, PrintDevice, PaperSize, ImpositionResult } from './types';
+import { BindingType, PdfInfo, PrintDevice, PaperSize, ImpositionResult, SignatureSplit } from './types';
 
 export function calcRealDimensions(
   pdf: PdfInfo,
@@ -129,4 +129,85 @@ export function getBestResults(results: ImpositionResult[]): ImpositionResult[] 
       return b.totalPagesPerSheet - a.totalPagesPerSheet;
     return a.waste - b.waste;
   });
+}
+
+export function calcSignatureSplit(pages: number, paperThickness: number): SignatureSplit {
+  const MAX_THICKNESS = 2; // mm
+  const totalPages = Math.ceil(pages / 4) * 4;
+
+  function getDefaultSetSize(p: number): number {
+    if (p <= 250) return 16;
+    if (p <= 500) return 24;
+    return 32;
+  }
+
+  function calcThickness(pagesInSet: number): number {
+    return (pagesInSet / 4) * 2 * paperThickness;
+  }
+
+  function trySplit(setSize: number): SignatureSplit | null {
+    const thicknessSmall = calcThickness(setSize);
+    const thicknessLarge = calcThickness(setSize + 4);
+
+    if (thicknessLarge > MAX_THICKNESS) return null;
+
+    const remainder = totalPages % setSize;
+    if (remainder === 0) {
+      return {
+        setsA: totalPages / setSize,
+        pagesA: setSize,
+        setsB: 0,
+        pagesB: setSize + 4,
+        thicknessA: thicknessSmall,
+        thicknessB: thicknessLarge,
+        totalPages,
+        warning: null,
+      };
+    }
+
+    // remainder must be divisible by 4
+    const extraSets = remainder / 4;
+    const setsA = (totalPages / setSize) - extraSets;
+    if (setsA < 0) return null;
+
+    return {
+      setsA,
+      pagesA: setSize,
+      setsB: extraSets,
+      pagesB: setSize + 4,
+      thicknessA: thicknessSmall,
+      thicknessB: thicknessLarge,
+      totalPages,
+      warning: null,
+    };
+  }
+
+  let setSize = getDefaultSetSize(totalPages);
+  let result = trySplit(setSize);
+
+  // Auto-reduce if thickness exceeded
+  let adjusted = false;
+  while (!result && setSize > 4) {
+    setSize -= 4;
+    adjusted = true;
+    result = trySplit(setSize);
+  }
+
+  if (!result) {
+    // Fallback: everything in sets of 4
+    result = {
+      setsA: totalPages / 4,
+      pagesA: 4,
+      setsB: 0,
+      pagesB: 8,
+      thicknessA: calcThickness(4),
+      thicknessB: calcThickness(8),
+      totalPages,
+      warning: 'Paper is too thick for standard signatures. Using minimum set size.',
+    };
+  } else if (adjusted) {
+    result.warning = `Set size reduced to ${setSize} pages due to 2mm thickness limit.`;
+  }
+
+  return result;
 }
