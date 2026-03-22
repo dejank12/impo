@@ -67,6 +67,7 @@ const Index = () => {
     const sortedCover = getBestResults(allCoverResults);
     setBlockResults(sortedBlock);
     setCoverResults(sortedCover);
+    setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding });
 
     // Optimization suggestions for block
     const blockCalcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
