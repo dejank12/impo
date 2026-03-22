@@ -13,6 +13,13 @@ import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResu
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 
+const BINDING_LABELS: Record<BindingType, string> = {
+  'perfect': 'Perfect',
+  'perfect-sawing': 'Perfect + Sawing',
+  'hardcover': 'Hardcover',
+  'saddle-stitch': 'Saddle Stitch',
+};
+
 const Index = () => {
   const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
   const [bleed, setBleed] = useState(3);
@@ -30,6 +37,7 @@ const Index = () => {
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
   const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
   const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
+  const [lastCalcParams, setLastCalcParams] = useState<{ bleed: number; cutMarks: number; paperId: string; binding: BindingType } | null>(null);
 
   const realBlock = useMemo(() => {
     if (!pdfInfo) return null;
@@ -66,6 +74,7 @@ const Index = () => {
     const sortedCover = getBestResults(allCoverResults);
     setBlockResults(sortedBlock);
     setCoverResults(sortedCover);
+    setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding });
 
     // Optimization suggestions for block
     const blockCalcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
@@ -197,11 +206,21 @@ const Index = () => {
             </section>
 
             {/* Calculate button */}
-            <div className="pt-2">
+            <div className="pt-2 space-y-2">
               <Button size="lg" className="w-full gap-2 text-base" disabled={!canCalculate} onClick={calculate}>
                 <Calculator className="h-5 w-5" />
                 Calculate imposition
               </Button>
+              {lastCalcParams && (blockResults.length > 0 || coverResults.length > 0) && (() => {
+                const isStale = lastCalcParams.bleed !== bleed || lastCalcParams.cutMarks !== cutMarks || lastCalcParams.paperId !== selectedPaperId || lastCalcParams.binding !== binding;
+                const p = papers.find(pp => pp.id === lastCalcParams.paperId);
+                return (
+                  <div className={`text-xs font-mono px-3 py-2 rounded-md ${isStale ? 'bg-destructive/10 text-destructive' : 'bg-muted/50 text-muted-foreground'}`}>
+                    {isStale && <span className="font-semibold">⚠ Values changed — recalculate! </span>}
+                    Results for: bleed {lastCalcParams.bleed}mm, cut marks {lastCalcParams.cutMarks}mm, {p?.name || '—'}, {BINDING_LABELS[lastCalcParams.binding]}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Results */}
