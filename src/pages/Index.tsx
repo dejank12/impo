@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { BookOpen, Calculator } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import PdfImport from '@/components/PdfImport';
