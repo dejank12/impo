@@ -135,9 +135,9 @@ const Index = () => {
               </section>
             )}
 
-            {/* Step 4 — Cover */}
+            {/* Step — Cover */}
             <section className="space-y-3">
-              <StepHeader number={4} title="Cover calculation" />
+              <StepHeader number={(binding === 'perfect-sawing' || binding === 'hardcover') ? 5 : 4} title="Cover calculation" />
               <CoverSection
                 enabled={coverEnabled}
                 onEnabledChange={setCoverEnabled}
@@ -160,9 +160,9 @@ const Index = () => {
               )}
             </section>
 
-            {/* Step 5 — Devices */}
+            {/* Step — Devices */}
             <section className="space-y-3">
-              <StepHeader number={5} title="Printing devices" />
+              <StepHeader number={(binding === 'perfect-sawing' || binding === 'hardcover') ? 6 : 5} title="Printing devices" />
               <DeviceSelector
                 devices={devices}
                 onDevicesChange={setDevices}
@@ -173,9 +173,9 @@ const Index = () => {
               />
             </section>
 
-            {/* Step 6 — Cut marks */}
+            {/* Step — Cut marks */}
             <section className="space-y-3">
-              <StepHeader number={6} title="Outside cut marks" />
+              <StepHeader number={(binding === 'perfect-sawing' || binding === 'hardcover') ? 7 : 6} title="Outside cut marks" />
               <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label="Cut mark distance" />
             </section>
 
