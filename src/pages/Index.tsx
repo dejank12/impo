@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { BookOpen, Calculator } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import PdfImport from '@/components/PdfImport';
@@ -10,7 +10,7 @@ import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults } from '@/lib/calculations';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 
 const Index = () => {
@@ -28,6 +28,8 @@ const Index = () => {
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
+  const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
+  const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
 
   const realBlock = useMemo(() => {
     if (!pdfInfo) return null;
@@ -54,16 +56,35 @@ const Index = () => {
     for (const dev of selectedDev) {
       const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
       for (const paper of devPapers) {
-        const results = calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks);
-        allBlockResults.push(...results);
+        allBlockResults.push(...calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks));
         if (coverEnabled && realCover) {
-          const cResults = calcImposition(realCover.wr, realCover.hr, dev, paper, cutMarks);
-          allCoverResults.push(...cResults);
+          allCoverResults.push(...calcImposition(realCover.wr, realCover.hr, dev, paper, cutMarks));
         }
       }
     }
-    setBlockResults(getBestResults(allBlockResults));
-    setCoverResults(getBestResults(allCoverResults));
+    const sortedBlock = getBestResults(allBlockResults);
+    const sortedCover = getBestResults(allCoverResults);
+    setBlockResults(sortedBlock);
+    setCoverResults(sortedCover);
+
+    // Optimization suggestions for block
+    const blockCalcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
+    setBlockSuggestions(calcOptimizationSuggestions(
+      pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedBlock[0] || null, blockCalcDims
+    ));
+
+    // Optimization suggestions for cover
+    if (coverEnabled && selectedPaper && sortedCover.length > 0) {
+      const coverCalcDims = (b: number) => {
+        const rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
+        return calcCoverDimensions(pdfInfo, b, binding, rt);
+      };
+      setCoverSuggestions(calcOptimizationSuggestions(
+        pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedCover[0], coverCalcDims
+      ));
+    } else {
+      setCoverSuggestions([]);
+    }
   };
 
   // Dynamic step numbering
@@ -193,6 +214,8 @@ const Index = () => {
               hrCover={realCover?.hr}
               wpdf={pdfInfo.width}
               hpdf={pdfInfo.height}
+              blockSuggestions={blockSuggestions}
+              coverSuggestions={coverSuggestions}
             />
           </>
         )}
