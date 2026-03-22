@@ -1,0 +1,47 @@
+export type BindingType = 'perfect' | 'perfect-sawing' | 'hardcover' | 'saddle-stitch';
+
+export interface PdfInfo {
+  width: number;   // Wpdf in mm
+  height: number;  // Hpdf in mm
+  pages: number;
+}
+
+export interface PaperType {
+  id: string;
+  name: string;
+  weight: number;     // gsm
+  thickness: number;  // mm
+}
+
+export interface PrintDevice {
+  id: string;
+  name: string;
+  shortSideMargin: number; // mm
+  longSideMargin: number;  // mm
+}
+
+export interface PaperSize {
+  id: string;
+  deviceId: string;
+  name: string;
+  width: number;  // mm
+  height: number; // mm
+}
+
+export interface ImpositionResult {
+  device: PrintDevice;
+  paper: PaperSize;
+  cols: number;
+  rows: number;
+  orientation: 'portrait' | 'landscape';
+  waste: number; // percentage
+  totalPagesPerSheet: number;
+  usedWidth: number;
+  usedHeight: number;
+  printableWidth: number;
+  printableHeight: number;
+}
+
+export interface CoverResult extends ImpositionResult {
+  isCover: true;
+}
