@@ -14,7 +14,7 @@ export function calcRealDimensions(
     case 'hardcover':
       return { wr: 2 * w + 2 * bleed, hr: h + 2 * bleed };
     case 'saddle-stitch':
-      return { wr: 2 * w, hr: h + 2 * bleed };
+      return { wr: 2 * w + 2 * bleed, hr: h + 2 * bleed };
   }
 }
 
