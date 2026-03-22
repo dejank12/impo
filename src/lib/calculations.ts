@@ -77,48 +77,97 @@ export function calcImposition(
   const lw = Math.max(paper.width, paper.height);
 
   const effectiveShortMargin = getEffectiveShortMargin(device, sw);
-  const printableShort = sw - 2 * effectiveShortMargin - 2 * cutMarks;
-  const printableLong = lw - 2 * device.longSideMargin - 2 * cutMarks;
+  const printableW = sw - 2 * effectiveShortMargin - 2 * cutMarks;
+  const printableH = lw - 2 * device.longSideMargin - 2 * cutMarks;
 
-  if (printableShort <= 0 || printableLong <= 0) return [];
+  if (printableW <= 0 || printableH <= 0) return [];
 
-  // printable area (width=short, height=long is arbitrary, we try both orientations)
   const results: ImpositionResult[] = [];
 
-  for (const orient of ['portrait', 'landscape'] as const) {
-    // Try fitting on the sheet in both paper orientations (short×long vs long×short)
-    for (const [pw, ph] of [[printableShort, printableLong], [printableLong, printableShort]]) {
-      const fit = tryFit(wr, hr, pw, ph, orient);
-      if (fit.cols > 0 && fit.rows > 0) {
-        const total = fit.cols * fit.rows;
-        const sheetArea = paper.width * paper.height;
-        const usedArea = fit.usedW * fit.usedH;
-        const waste = ((sheetArea - usedArea) / sheetArea) * 100;
-        results.push({
-          device,
-          paper,
-          cols: fit.cols,
-          rows: fit.rows,
-          orientation: orient,
-          waste: Math.round(waste * 10) / 10,
-          totalPagesPerSheet: total,
-          usedWidth: fit.usedW,
-          usedHeight: fit.usedH,
-          printableWidth: pw,
-          printableHeight: ph,
+  // Portrait: pages placed with wr along short side, hr along long side
+  const colsP = Math.floor(printableW / wr);
+  const rowsP = Math.floor(printableH / hr);
+  if (colsP > 0 && rowsP > 0) {
+    const usedW = colsP * wr;
+    const usedH = rowsP * hr;
+    const waste = ((paper.width * paper.height - usedW * usedH) / (paper.width * paper.height)) * 100;
+    results.push({
+      device, paper, cols: colsP, rows: rowsP, orientation: 'portrait',
+      waste: Math.round(waste * 10) / 10, totalPagesPerSheet: colsP * rowsP,
+      usedWidth: usedW, usedHeight: usedH, printableWidth: printableW, printableHeight: printableH,
+    });
+  }
+
+  // Landscape: pages rotated 90° — hr along short side, wr along long side
+  const colsL = Math.floor(printableW / hr);
+  const rowsL = Math.floor(printableH / wr);
+  if (colsL > 0 && rowsL > 0) {
+    const usedW = colsL * hr;
+    const usedH = rowsL * wr;
+    const waste = ((paper.width * paper.height - usedW * usedH) / (paper.width * paper.height)) * 100;
+    results.push({
+      device, paper, cols: colsL, rows: rowsL, orientation: 'landscape',
+      waste: Math.round(waste * 10) / 10, totalPagesPerSheet: colsL * rowsL,
+      usedWidth: usedW, usedHeight: usedH, printableWidth: printableW, printableHeight: printableH,
+    });
+  }
+
+  return results;
+}
+
+export interface OptimizationSuggestion {
+  description: string;
+  pagesPerSheet: number;
+  waste: number;
+}
+
+export function calcOptimizationSuggestions(
+  pdf: PdfInfo,
+  bleed: number,
+  cutMarks: number,
+  binding: BindingType,
+  devices: PrintDevice[],
+  paperSizes: PaperSize[],
+  currentBest: ImpositionResult | null,
+  calcDims: (bleed: number) => { wr: number; hr: number }
+): OptimizationSuggestion[] {
+  if (!currentBest) return [];
+  const suggestions: OptimizationSuggestion[] = [];
+
+  const tweaks: { label: string; bAdj: number; cAdj: number }[] = [
+    { label: 'bleed by 1mm', bAdj: -1, cAdj: 0 },
+    { label: 'cut marks by 1mm', bAdj: 0, cAdj: -1 },
+    { label: 'bleed and cut marks by 1mm each', bAdj: -1, cAdj: -1 },
+  ];
+
+  for (const tweak of tweaks) {
+    const newBleed = bleed + tweak.bAdj;
+    const newCut = cutMarks + tweak.cAdj;
+    if (newBleed < 0 || newCut < 0) continue;
+
+    const dims = calcDims(newBleed);
+    let allResults: ImpositionResult[] = [];
+    for (const dev of devices) {
+      const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
+      for (const paper of devPapers) {
+        allResults.push(...calcImposition(dims.wr, dims.hr, dev, paper, newCut));
+      }
+    }
+    const sorted = getBestResults(allResults);
+    if (sorted.length > 0) {
+      const best = sorted[0];
+      if (best.totalPagesPerSheet > currentBest.totalPagesPerSheet ||
+          (best.totalPagesPerSheet === currentBest.totalPagesPerSheet && best.waste < currentBest.waste - 1)) {
+        suggestions.push({
+          description: `Reducing ${tweak.label}`,
+          pagesPerSheet: best.totalPagesPerSheet,
+          waste: best.waste,
         });
       }
     }
   }
 
-  // Deduplicate (same cols×rows×orientation)
-  const seen = new Set<string>();
-  return results.filter(r => {
-    const key = `${r.cols}x${r.rows}-${r.orientation}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return suggestions;
 }
 
 export function getBestResults(results: ImpositionResult[]): ImpositionResult[] {
