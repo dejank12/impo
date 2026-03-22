@@ -10,6 +10,7 @@ export function calcRealDimensions(
     case 'perfect':
       return { wr: w + 2 * bleed, hr: h + 2 * bleed };
     case 'perfect-sawing':
+      return { wr: 2 * w + 2 * bleed, hr: h + 2 * bleed };
     case 'hardcover':
       return { wr: 2 * w + 2 * bleed, hr: 2 * h + 2 * bleed };
     case 'saddle-stitch':
