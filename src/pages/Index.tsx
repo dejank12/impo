@@ -10,7 +10,7 @@ import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, OptimizationSuggestion } from '@/lib/calculations';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 
 const Index = () => {
@@ -216,6 +216,14 @@ const Index = () => {
               hpdf={pdfInfo.height}
               blockSuggestions={blockSuggestions}
               coverSuggestions={coverSuggestions}
+              pdfPages={pdfInfo.pages}
+              bleed={bleed}
+              binding={binding}
+              paper={selectedPaper!}
+              cutMarks={cutMarks}
+              coverEnabled={coverEnabled}
+              spineThickness={selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
+              signatureSplit={showSignature && selectedPaper ? calcSignatureSplit(pdfInfo.pages, selectedPaper.thickness) : undefined}
             />
           </>
         )}
