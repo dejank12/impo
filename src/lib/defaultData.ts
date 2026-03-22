@@ -29,7 +29,7 @@ export const defaultDevices: PrintDevice[] = [
   { id: 'd1', name: 'RICOH', shortSideMargin: 5, longSideMargin: 5 },
   { id: 'd2', name: 'HP Indigo (duplex)', shortSideMargin: 12, longSideMargin: 3 },
   { id: 'd3', name: 'HP Indigo (simplex)', shortSideMargin: 7, longSideMargin: 3 },
-  { id: 'd4', name: 'CANON', shortSideMargin: 18, longSideMargin: 6 },
+  { id: 'd4', name: 'CANON', shortSideMargin: 18, longSideMargin: 6, maxPrintableWidth: 314, minShortSideMargin: 6 },
 ];
 
 export const defaultPaperSizes: PaperSize[] = [

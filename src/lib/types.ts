@@ -18,6 +18,8 @@ export interface PrintDevice {
   name: string;
   shortSideMargin: number; // mm
   longSideMargin: number;  // mm
+  maxPrintableWidth?: number;  // mm — dynamic margin: caps printable width
+  minShortSideMargin?: number; // mm — floor for dynamic margin
 }
 
 export interface PaperSize {

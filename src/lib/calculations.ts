@@ -59,6 +59,13 @@ function tryFit(
   return { cols, rows, usedW: cols * pw, usedH: rows * ph };
 }
 
+function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number {
+  if (device.maxPrintableWidth != null && device.minShortSideMargin != null) {
+    return Math.max(device.minShortSideMargin, (shortSide - device.maxPrintableWidth) / 2);
+  }
+  return device.shortSideMargin;
+}
+
 export function calcImposition(
   wr: number,
   hr: number,
@@ -66,12 +73,11 @@ export function calcImposition(
   paper: PaperSize,
   cutMarks: number
 ): ImpositionResult[] {
-  // Determine which dimension is short/long side
   const sw = Math.min(paper.width, paper.height);
   const lw = Math.max(paper.width, paper.height);
 
-  // Subtract margins: short side margin from the short dimension, long from long
-  const printableShort = sw - 2 * device.shortSideMargin - 2 * cutMarks;
+  const effectiveShortMargin = getEffectiveShortMargin(device, sw);
+  const printableShort = sw - 2 * effectiveShortMargin - 2 * cutMarks;
   const printableLong = lw - 2 * device.longSideMargin - 2 * cutMarks;
 
   if (printableShort <= 0 || printableLong <= 0) return [];
