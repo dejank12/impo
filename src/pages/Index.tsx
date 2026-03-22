@@ -30,7 +30,6 @@ const Index = () => {
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
   const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
   const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
-  const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
 
   const realBlock = useMemo(() => {
     if (!pdfInfo) return null;
