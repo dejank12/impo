@@ -1,7 +1,8 @@
-import { ImpositionResult } from '@/lib/types';
+import { ImpositionResult, BindingType, PaperType, SignatureSplit } from '@/lib/types';
 import { OptimizationSuggestion } from '@/lib/calculations';
+import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization from './SheetVisualization';
-import { Download, Lightbulb } from 'lucide-react';
+import { Download, FileText, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface ResultsSectionProps {
@@ -15,11 +16,21 @@ interface ResultsSectionProps {
   hpdf: number;
   blockSuggestions?: OptimizationSuggestion[];
   coverSuggestions?: OptimizationSuggestion[];
+  // Extra context for PDF export
+  pdfPages: number;
+  bleed: number;
+  binding: BindingType;
+  paper: PaperType;
+  cutMarks: number;
+  coverEnabled: boolean;
+  spineThickness?: number;
+  signatureSplit?: SignatureSplit | null;
 }
 
 const ResultsSection = ({
   blockResults, coverResults, wrBlock, hrBlock, wrCover, hrCover, wpdf, hpdf,
-  blockSuggestions = [], coverSuggestions = []
+  blockSuggestions = [], coverSuggestions = [],
+  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, spineThickness, signatureSplit
 }: ResultsSectionProps) => {
   const bestBlock = blockResults[0] || null;
   const bestCover = coverResults[0] || null;
@@ -42,6 +53,29 @@ const ResultsSection = ({
     URL.revokeObjectURL(url);
   };
 
+  const exportPdf = () => {
+    exportResultsPdf({
+      pdfWidth: wpdf,
+      pdfHeight: hpdf,
+      pdfPages,
+      bleed,
+      binding,
+      paper,
+      cutMarks,
+      wrBlock,
+      hrBlock,
+      wrCover,
+      hrCover,
+      spineThickness,
+      coverEnabled,
+      signatureSplit,
+      bestBlock,
+      bestCover,
+      blockSuggestions,
+      coverSuggestions,
+    });
+  };
+
   if (!bestBlock && !bestCover) {
     return (
       <div className="text-center text-muted-foreground py-12">
@@ -54,10 +88,16 @@ const ResultsSection = ({
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold text-lg">Best Result</h3>
-        <Button variant="outline" size="sm" onClick={exportCSV} className="gap-1.5">
-          <Download className="h-3.5 w-3.5" />
-          Export CSV
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={exportPdf} className="gap-1.5">
+            <FileText className="h-3.5 w-3.5" />
+            Export PDF
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportCSV} className="gap-1.5">
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       {bestBlock && (
