@@ -1,16 +1,10 @@
 
 
-## Fix: Hardcover and Saddle Stitch height formulas
+## Fix: Saddle Stitch real block width formula
 
 **File:** `src/lib/calculations.ts` — `calcRealDimensions` function
 
-**Hardcover:**
-- Current: `hr: 2 * h + 2 * bleed` ✗
-- Correct: `hr: h + 2 * bleed` ✓
+**Current:** `wr: 2 * w` → **Correct:** `wr: 2 * w + 2 * bleed`
 
-**Saddle Stitch:**
-- Current: `hr: 2 * h` ✗
-- Correct: `hr: h + 2 * bleed` ✓
-
-Width formulas remain unchanged.
+This makes saddle stitch consistent: `Wr = 2 × Wpdf + 2 × bleed`, `Hr = Hpdf + 2 × bleed`.
 
