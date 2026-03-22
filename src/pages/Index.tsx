@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
 import BindingSelector from '@/components/BindingSelector';
+import PaperSelector from '@/components/PaperSelector';
 import CoverSection from '@/components/CoverSection';
 import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
@@ -13,30 +14,21 @@ import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposi
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 
 const Index = () => {
-  // Step 1
   const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
-  // Step 2
   const [bleed, setBleed] = useState(3);
-  // Step 3
   const [binding, setBinding] = useState<BindingType>('perfect');
-  // Step 4
-  const [coverEnabled, setCoverEnabled] = useState(false);
   const [papers, setPapers] = useState<PaperType[]>(defaultPapers);
   const [selectedPaperId, setSelectedPaperId] = useState(defaultPapers[0].id);
-  // Step 5
+  const [coverEnabled, setCoverEnabled] = useState(false);
   const [devices, setDevices] = useState<PrintDevice[]>(defaultDevices);
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
-  // Step 7
   const [cutMarks, setCutMarks] = useState(3);
-  // Signature overrides
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
-  // Results
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
 
-  // Computed real dimensions
   const realBlock = useMemo(() => {
     if (!pdfInfo) return null;
     return calcRealDimensions(pdfInfo, bleed, binding);
@@ -52,33 +44,33 @@ const Index = () => {
 
   const canCalculate = pdfInfo && realBlock && selectedDeviceIds.length > 0;
 
+  const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
+
   const calculate = () => {
     if (!pdfInfo || !realBlock) return;
-
     const selectedDev = devices.filter(d => selectedDeviceIds.includes(d.id));
     const allBlockResults: ImpositionResult[] = [];
     const allCoverResults: ImpositionResult[] = [];
-
     for (const dev of selectedDev) {
       const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
       for (const paper of devPapers) {
         const results = calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks);
         allBlockResults.push(...results);
-
         if (coverEnabled && realCover) {
           const cResults = calcImposition(realCover.wr, realCover.hr, dev, paper, cutMarks);
           allCoverResults.push(...cResults);
         }
       }
     }
-
     setBlockResults(getBestResults(allBlockResults));
     setCoverResults(getBestResults(allCoverResults));
   };
 
+  // Dynamic step numbering
+  let step = 1;
+
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
       <header className="border-b bg-card">
         <div className="container max-w-4xl py-6">
           <div className="flex items-center gap-3">
@@ -94,23 +86,23 @@ const Index = () => {
       </header>
 
       <main className="container max-w-4xl py-8 space-y-8">
-        {/* Step 1 — PDF Import */}
+        {/* Step — PDF Import */}
         <section className="space-y-3">
-          <StepHeader number={1} title="Book PDF" />
+          <StepHeader number={step++} title="Book PDF" />
           <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} />
         </section>
 
         {pdfInfo && (
           <>
-            {/* Step 2 — Bleed */}
+            {/* Step — Bleed */}
             <section className="space-y-3">
-              <StepHeader number={2} title="Bleed" />
+              <StepHeader number={step++} title="Bleed" />
               <NumberInput value={bleed} onChange={setBleed} min={0} max={20} step={0.5} label="Bleed size" />
             </section>
 
-            {/* Step 3 — Binding */}
+            {/* Step — Binding */}
             <section className="space-y-3">
-              <StepHeader number={3} title="Binding type" />
+              <StepHeader number={step++} title="Binding type" />
               <BindingSelector value={binding} onChange={setBinding} />
               {realBlock && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm">
@@ -120,10 +112,21 @@ const Index = () => {
               )}
             </section>
 
-            {/* Signature split — only for perfect-sawing and hardcover */}
-            {(binding === 'perfect-sawing' || binding === 'hardcover') && selectedPaper && (
+            {/* Step — Book block paper */}
+            <section className="space-y-3">
+              <StepHeader number={step++} title="Book block paper" />
+              <PaperSelector
+                papers={papers}
+                onPapersChange={setPapers}
+                selectedPaperId={selectedPaperId}
+                onSelectedPaperChange={setSelectedPaperId}
+              />
+            </section>
+
+            {/* Step — Signature sets (only for sawing/hardcover) */}
+            {showSignature && selectedPaper && (
               <section className="space-y-3">
-                <StepHeader number={4} title="Signature sets" />
+                <StepHeader number={step++} title="Signature sets" />
                 <SignatureSection
                   pages={pdfInfo.pages}
                   paperThickness={selectedPaper.thickness}
@@ -137,15 +140,8 @@ const Index = () => {
 
             {/* Step — Cover */}
             <section className="space-y-3">
-              <StepHeader number={(binding === 'perfect-sawing' || binding === 'hardcover') ? 5 : 4} title="Cover calculation" />
-              <CoverSection
-                enabled={coverEnabled}
-                onEnabledChange={setCoverEnabled}
-                papers={papers}
-                onPapersChange={setPapers}
-                selectedPaperId={selectedPaperId}
-                onSelectedPaperChange={setSelectedPaperId}
-              />
+              <StepHeader number={step++} title="Cover calculation" />
+              <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} />
               {realCover && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm">
                   <span className="text-muted-foreground">Real cover: </span>
@@ -162,7 +158,7 @@ const Index = () => {
 
             {/* Step — Devices */}
             <section className="space-y-3">
-              <StepHeader number={(binding === 'perfect-sawing' || binding === 'hardcover') ? 6 : 5} title="Printing devices" />
+              <StepHeader number={step++} title="Printing devices" />
               <DeviceSelector
                 devices={devices}
                 onDevicesChange={setDevices}
@@ -175,18 +171,13 @@ const Index = () => {
 
             {/* Step — Cut marks */}
             <section className="space-y-3">
-              <StepHeader number={(binding === 'perfect-sawing' || binding === 'hardcover') ? 7 : 6} title="Outside cut marks" />
+              <StepHeader number={step++} title="Outside cut marks" />
               <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label="Cut mark distance" />
             </section>
 
             {/* Calculate button */}
             <div className="pt-2">
-              <Button
-                size="lg"
-                className="w-full gap-2 text-base"
-                disabled={!canCalculate}
-                onClick={calculate}
-              >
+              <Button size="lg" className="w-full gap-2 text-base" disabled={!canCalculate} onClick={calculate}>
                 <Calculator className="h-5 w-5" />
                 Calculate imposition
               </Button>
