@@ -216,6 +216,14 @@ const Index = () => {
               hpdf={pdfInfo.height}
               blockSuggestions={blockSuggestions}
               coverSuggestions={coverSuggestions}
+              pdfPages={pdfInfo.pages}
+              bleed={bleed}
+              binding={binding}
+              paper={selectedPaper!}
+              cutMarks={cutMarks}
+              coverEnabled={coverEnabled}
+              spineThickness={selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
+              signatureSplit={showSignature && selectedPaper ? undefined : undefined}
             />
           </>
         )}
