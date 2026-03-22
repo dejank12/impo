@@ -4,61 +4,61 @@ let _id = 0;
 const id = () => String(++_id);
 
 export const defaultPapers: PaperType[] = [
-  { id: id(), name: 'Uncoated offset', weight: 80, thickness: 0.10 },
-  { id: id(), name: 'Uncoated offset', weight: 90, thickness: 0.11 },
-  { id: id(), name: 'Uncoated offset', weight: 100, thickness: 0.12 },
-  { id: id(), name: 'Uncoated offset', weight: 120, thickness: 0.14 },
-  { id: id(), name: 'Coated matte', weight: 90, thickness: 0.07 },
-  { id: id(), name: 'Coated matte', weight: 115, thickness: 0.09 },
-  { id: id(), name: 'Coated matte', weight: 130, thickness: 0.10 },
-  { id: id(), name: 'Coated matte', weight: 150, thickness: 0.12 },
-  { id: id(), name: 'Coated gloss', weight: 90, thickness: 0.06 },
-  { id: id(), name: 'Coated gloss', weight: 115, thickness: 0.08 },
-  { id: id(), name: 'Coated gloss', weight: 130, thickness: 0.09 },
-  { id: id(), name: 'Coated gloss', weight: 150, thickness: 0.11 },
-  { id: id(), name: 'Coated gloss', weight: 170, thickness: 0.13 },
-  { id: id(), name: 'Coated gloss', weight: 200, thickness: 0.16 },
-  { id: id(), name: 'Coated gloss', weight: 250, thickness: 0.20 },
-  { id: id(), name: 'Coated gloss', weight: 300, thickness: 0.25 },
+  { id: id(), name: '70g offset', weight: 70, thickness: 0.0833 },
+  { id: id(), name: '80g offset', weight: 80, thickness: 0.1000 },
+  { id: id(), name: '90g offset', weight: 90, thickness: 0.1111 },
+  { id: id(), name: '100g offset', weight: 100, thickness: 0.1250 },
+  { id: id(), name: '120g offset', weight: 120, thickness: 0.1429 },
+  { id: id(), name: '140g offset', weight: 140, thickness: 0.1667 },
+  { id: id(), name: '170g offset', weight: 170, thickness: 0.2000 },
+  { id: id(), name: '200g offset', weight: 200, thickness: 0.2500 },
+  { id: id(), name: '250g offset', weight: 250, thickness: 0.3333 },
+  { id: id(), name: '300g offset', weight: 300, thickness: 0.5000 },
+  { id: id(), name: '90g kun', weight: 90, thickness: 0.0833 },
+  { id: id(), name: '115g kun', weight: 115, thickness: 0.1053 },
+  { id: id(), name: '130g kun', weight: 130, thickness: 0.1111 },
+  { id: id(), name: '150g kun', weight: 150, thickness: 0.1250 },
+  { id: id(), name: '170g kun', weight: 170, thickness: 0.1667 },
+  { id: id(), name: '200g kun', weight: 200, thickness: 0.1818 },
+  { id: id(), name: '250g kun', weight: 250, thickness: 0.3333 },
+  { id: id(), name: '300g kun', weight: 300, thickness: 0.3333 },
+  { id: id(), name: '350g kun', weight: 350, thickness: 0.4000 },
 ];
 
 export const defaultDevices: PrintDevice[] = [
-  { id: 'd1', name: 'RICOH Pro C9500', shortSideMargin: 4, longSideMargin: 4 },
-  { id: 'd2', name: 'RICOH Pro C7500', shortSideMargin: 4, longSideMargin: 4 },
-  { id: 'd3', name: 'Canon imagePRESS V1350', shortSideMargin: 4, longSideMargin: 4 },
-  { id: 'd4', name: 'Canon imagePRESS C8000VP', shortSideMargin: 4, longSideMargin: 4 },
-  { id: 'd5', name: 'Konica Minolta C14000', shortSideMargin: 3, longSideMargin: 3 },
-  { id: 'd6', name: 'Xerox Iridesse', shortSideMargin: 5, longSideMargin: 5 },
-  { id: 'd7', name: 'HP Indigo 15K', shortSideMargin: 4, longSideMargin: 4 },
-  { id: 'd8', name: 'Heidelberg Speedmaster (offset)', shortSideMargin: 10, longSideMargin: 10 },
+  { id: 'd1', name: 'RICOH', shortSideMargin: 5, longSideMargin: 5 },
+  { id: 'd2', name: 'HP Indigo (duplex)', shortSideMargin: 12, longSideMargin: 3 },
+  { id: 'd3', name: 'HP Indigo (simplex)', shortSideMargin: 7, longSideMargin: 3 },
+  { id: 'd4', name: 'CANON', shortSideMargin: 18, longSideMargin: 6 },
 ];
 
 export const defaultPaperSizes: PaperSize[] = [
-  // RICOH Pro C9500
-  { id: 'ps1', deviceId: 'd1', name: 'SRA3', width: 320, height: 450 },
-  { id: 'ps2', deviceId: 'd1', name: 'SRA3+', width: 330, height: 487 },
-  { id: 'ps3', deviceId: 'd1', name: '700×330', width: 700, height: 330 },
-  // RICOH Pro C7500
-  { id: 'ps4', deviceId: 'd2', name: 'SRA3', width: 320, height: 450 },
-  { id: 'ps5', deviceId: 'd2', name: 'A3+', width: 330, height: 488 },
-  // Canon imagePRESS V1350
-  { id: 'ps6', deviceId: 'd3', name: 'SRA3', width: 320, height: 450 },
-  { id: 'ps7', deviceId: 'd3', name: 'SRA3+', width: 330, height: 487 },
-  { id: 'ps8', deviceId: 'd3', name: '660×330', width: 660, height: 330 },
-  // Canon C8000VP
-  { id: 'ps9', deviceId: 'd4', name: 'SRA3', width: 320, height: 450 },
-  { id: 'ps10', deviceId: 'd4', name: '500×350', width: 500, height: 350 },
-  // Konica Minolta
-  { id: 'ps11', deviceId: 'd5', name: 'SRA3', width: 320, height: 450 },
-  { id: 'ps12', deviceId: 'd5', name: '330×660', width: 330, height: 660 },
-  // Xerox Iridesse
-  { id: 'ps13', deviceId: 'd6', name: 'SRA3', width: 320, height: 450 },
-  { id: 'ps14', deviceId: 'd6', name: 'SRA3+', width: 330, height: 487 },
-  // HP Indigo
-  { id: 'ps15', deviceId: 'd7', name: 'B3+', width: 330, height: 482 },
-  { id: 'ps16', deviceId: 'd7', name: 'SRA3', width: 320, height: 450 },
-  // Heidelberg
-  { id: 'ps17', deviceId: 'd8', name: '700×500', width: 700, height: 500 },
-  { id: 'ps18', deviceId: 'd8', name: '720×510', width: 720, height: 510 },
-  { id: 'ps19', deviceId: 'd8', name: '1020×720', width: 1020, height: 720 },
+  // RICOH
+  { id: 'ps1', deviceId: 'd1', name: 'A4', width: 210, height: 297 },
+  { id: 'ps2', deviceId: 'd1', name: 'A3', width: 297, height: 420 },
+  { id: 'ps3', deviceId: 'd1', name: 'SRA3', width: 330, height: 488 },
+  { id: 'ps4', deviceId: 'd1', name: '318x438', width: 318, height: 438 },
+  { id: 'ps5', deviceId: 'd1', name: '248x348', width: 248, height: 348 },
+  { id: 'ps6', deviceId: 'd1', name: '330x700', width: 330, height: 700 },
+  // HP Indigo (duplex)
+  { id: 'ps7', deviceId: 'd2', name: '640x460', width: 460, height: 640 },
+  { id: 'ps8', deviceId: 'd2', name: '705x520', width: 520, height: 705 },
+  { id: 'ps9', deviceId: 'd2', name: '750x530', width: 530, height: 750 },
+  { id: 'ps10', deviceId: 'd2', name: '700x500', width: 500, height: 700 },
+  { id: 'ps11', deviceId: 'd2', name: '640x480', width: 480, height: 640 },
+  { id: 'ps12', deviceId: 'd2', name: '640x440', width: 440, height: 640 },
+  // HP Indigo (simplex)
+  { id: 'ps13', deviceId: 'd3', name: '640x460', width: 460, height: 640 },
+  { id: 'ps14', deviceId: 'd3', name: '705x520', width: 520, height: 705 },
+  { id: 'ps15', deviceId: 'd3', name: '750x530', width: 530, height: 750 },
+  { id: 'ps16', deviceId: 'd3', name: '700x500', width: 500, height: 700 },
+  { id: 'ps17', deviceId: 'd3', name: '640x480', width: 480, height: 640 },
+  { id: 'ps18', deviceId: 'd3', name: '640x440', width: 440, height: 640 },
+  // CANON
+  { id: 'ps19', deviceId: 'd4', name: 'A4', width: 210, height: 297 },
+  { id: 'ps20', deviceId: 'd4', name: 'A3', width: 297, height: 420 },
+  { id: 'ps21', deviceId: 'd4', name: 'SRA3', width: 330, height: 480 },
+  { id: 'ps22', deviceId: 'd4', name: '318x428', width: 318, height: 428 },
+  { id: 'ps23', deviceId: 'd4', name: '248x348', width: 248, height: 348 },
+  { id: 'ps24', deviceId: 'd4', name: '350x500', width: 350, height: 500 },
 ];
