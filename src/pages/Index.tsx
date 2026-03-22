@@ -37,7 +37,7 @@ const Index = () => {
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
   const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
   const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
-  const [lastCalcParams, setLastCalcParams] = useState<{ bleed: number; cutMarks: number; paperId: string; binding: BindingType } | null>(null);
+  const [lastCalcParams, setLastCalcParams] = useState<{ bleed: number; cutMarks: number; paperId: string; binding: BindingType; pdfWidth: number; pdfHeight: number; pdfPages: number; deviceIds: string[] } | null>(null);
 
   const realBlock = useMemo(() => {
     if (!pdfInfo) return null;
@@ -74,7 +74,7 @@ const Index = () => {
     const sortedCover = getBestResults(allCoverResults);
     setBlockResults(sortedBlock);
     setCoverResults(sortedCover);
-    setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding });
+    setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() });
 
     // Optimization suggestions for block
     const blockCalcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
@@ -212,12 +212,13 @@ const Index = () => {
                 Calculate imposition
               </Button>
               {lastCalcParams && (blockResults.length > 0 || coverResults.length > 0) && (() => {
-                const isStale = lastCalcParams.bleed !== bleed || lastCalcParams.cutMarks !== cutMarks || lastCalcParams.paperId !== selectedPaperId || lastCalcParams.binding !== binding;
+                const currentDeviceIds = [...selectedDeviceIds].sort();
+                const isStale = lastCalcParams.bleed !== bleed || lastCalcParams.cutMarks !== cutMarks || lastCalcParams.paperId !== selectedPaperId || lastCalcParams.binding !== binding || !pdfInfo || lastCalcParams.pdfWidth !== pdfInfo.width || lastCalcParams.pdfHeight !== pdfInfo.height || lastCalcParams.pdfPages !== pdfInfo.pages || JSON.stringify(lastCalcParams.deviceIds) !== JSON.stringify(currentDeviceIds);
                 const p = papers.find(pp => pp.id === lastCalcParams.paperId);
                 return (
                   <div className={`text-xs font-mono px-3 py-2 rounded-md ${isStale ? 'bg-destructive/10 text-destructive' : 'bg-muted/50 text-muted-foreground'}`}>
                     {isStale && <span className="font-semibold">⚠ Values changed — recalculate! </span>}
-                    Results for: bleed {lastCalcParams.bleed}mm, cut marks {lastCalcParams.cutMarks}mm, {p?.name || '—'}, {BINDING_LABELS[lastCalcParams.binding]}
+                    Results for: {lastCalcParams.pdfWidth}×{lastCalcParams.pdfHeight}mm, {lastCalcParams.pdfPages}p, bleed {lastCalcParams.bleed}mm, cut marks {lastCalcParams.cutMarks}mm, {p?.name || '—'}, {BINDING_LABELS[lastCalcParams.binding]}
                   </div>
                 );
               })()}
