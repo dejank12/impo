@@ -13,6 +13,13 @@ import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResu
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 
+const BINDING_LABELS: Record<BindingType, string> = {
+  'perfect': 'Perfect',
+  'perfect-sawing': 'Perfect + Sawing',
+  'hardcover': 'Hardcover',
+  'saddle-stitch': 'Saddle Stitch',
+};
+
 const Index = () => {
   const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
   const [bleed, setBleed] = useState(3);
