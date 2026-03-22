@@ -29,6 +29,9 @@ const Index = () => {
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
   // Step 7
   const [cutMarks, setCutMarks] = useState(3);
+  // Signature overrides
+  const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
+  const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   // Results
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
