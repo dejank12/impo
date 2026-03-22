@@ -28,6 +28,9 @@ const Index = () => {
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
+  const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
+  const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
+  const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
 
   const realBlock = useMemo(() => {
     if (!pdfInfo) return null;
