@@ -57,16 +57,35 @@ const Index = () => {
     for (const dev of selectedDev) {
       const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
       for (const paper of devPapers) {
-        const results = calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks);
-        allBlockResults.push(...results);
+        allBlockResults.push(...calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks));
         if (coverEnabled && realCover) {
-          const cResults = calcImposition(realCover.wr, realCover.hr, dev, paper, cutMarks);
-          allCoverResults.push(...cResults);
+          allCoverResults.push(...calcImposition(realCover.wr, realCover.hr, dev, paper, cutMarks));
         }
       }
     }
-    setBlockResults(getBestResults(allBlockResults));
-    setCoverResults(getBestResults(allCoverResults));
+    const sortedBlock = getBestResults(allBlockResults);
+    const sortedCover = getBestResults(allCoverResults);
+    setBlockResults(sortedBlock);
+    setCoverResults(sortedCover);
+
+    // Optimization suggestions for block
+    const blockCalcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
+    setBlockSuggestions(calcOptimizationSuggestions(
+      pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedBlock[0] || null, blockCalcDims
+    ));
+
+    // Optimization suggestions for cover
+    if (coverEnabled && selectedPaper && sortedCover.length > 0) {
+      const coverCalcDims = (b: number) => {
+        const rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
+        return calcCoverDimensions(pdfInfo, b, binding, rt);
+      };
+      setCoverSuggestions(calcOptimizationSuggestions(
+        pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedCover[0], coverCalcDims
+      ));
+    } else {
+      setCoverSuggestions([]);
+    }
   };
 
   // Dynamic step numbering
