@@ -30,14 +30,37 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
       let box: number[] | null = null;
       try {
         const pageDict = (page as any).pageDict;
+        const xref = (page as any)._xref || (page as any).xref;
+
         if (pageDict) {
           for (const key of ['TrimBox', 'CropBox', 'MediaBox']) {
             try {
-              const val = pageDict.getArray(key);
+              // Method 1: getArray (resolves refs in some versions)
+              let val = pageDict.getArray(key);
+
+              // Method 2: get + manual resolve
+              if (!val || !Array.isArray(val)) {
+                val = pageDict.get(key);
+                if (val && xref && typeof val === 'object' && !Array.isArray(val)) {
+                  val = xref.fetch(val);
+                }
+              }
+
               if (val && Array.isArray(val) && val.length === 4) {
-                box = val;
-                console.log(`PDF box used: ${key}`, val);
-                break;
+                // Resolve individual elements if they're refs
+                const resolved = val.map((v: any) => {
+                  if (typeof v === 'number') return v;
+                  if (xref && typeof v === 'object') {
+                    try { return xref.fetch(v); } catch { return v; }
+                  }
+                  return typeof v === 'string' ? parseFloat(v) : v;
+                });
+
+                if (resolved.every((v: any) => typeof v === 'number' && !isNaN(v))) {
+                  box = resolved;
+                  console.log(`PDF box used: ${key}`, box);
+                  break;
+                }
               }
             } catch { /* key not found, try next */ }
           }
