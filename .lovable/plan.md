@@ -1,74 +1,34 @@
 
+## Plan: Make PDF import reliably use TrimBox (fallback CropBox)
 
-## Fix: TrimBox Not Being Read from PDF
+### What I found
+- In your uploaded `test.pdf`, page 1 clearly contains:
+  - `TrimBox [0 0 595.277 420.945]` → **210 × 148.5 mm**
+  - `BleedBox/MediaBox [-8.504 -8.504 603.781 429.449]` → **216 × 154.5 mm**
+- Console shows current app is using `page.view (fallback)`, so the current `pdfjs-dist` private access (`pageDict`) is not reliably available in this runtime.
 
-### Problem
-From the screenshot, the PDF has:
-- MediaBox: [0, 0, 244.0002, 244.0002]
-- TrimBox: [1.9999, 1.9999, 240, 240]
+### Implementation approach
+1. **Replace box extraction logic in `src/components/PdfImport.tsx`**
+   - Stop relying on `page.pageDict` / `xref` private internals from pdf.js.
+   - Parse with a box-aware API that supports page boxes directly.
+   - Read first page dimensions using **TrimBox first**, then fallback chain.
 
-The app reads 244×244 (MediaBox) instead of 240×240 (TrimBox). The `pageDict.getArray('TrimBox')` call is silently failing — likely because the values are stored as PDF reference objects that `getArray` can't resolve, or the method behaves differently across pdfjs-dist versions.
+2. **Use deterministic fallback order**
+   - Effective order will be:
+     1. TrimBox  
+     2. CropBox  
+     3. MediaBox (only if CropBox is missing)
+   - This matches your requirement (“use trim, if no trim then crop”).
 
-### Solution
-Use multiple access methods with explicit fallbacks. Try `getArray()`, then `get()`, and manually resolve array values if they're reference objects.
+3. **Keep existing UI flow unchanged**
+   - Keep same Import button, manual fallback dialog, and output fields.
+   - No extra prompt dialogs.
+   - Only dimension source logic changes.
 
-### Change: `src/components/PdfImport.tsx` (lines 29-52)
+4. **Validation with your file**
+   - Re-test with your attached PDF and verify imported size becomes **210 × 148.5 mm** (not 216 × 154.5).
+   - Confirm page count behavior remains unchanged.
 
-Replace the box detection logic with:
-
-```ts
-// Try TrimBox first, then CropBox, then MediaBox
-let box: number[] | null = null;
-try {
-  const pageDict = (page as any).pageDict;
-  const xref = (page as any)._xref || (page as any).xref;
-  
-  if (pageDict) {
-    for (const key of ['TrimBox', 'CropBox', 'MediaBox']) {
-      try {
-        // Method 1: getArray (resolves refs in some versions)
-        let val = pageDict.getArray(key);
-        
-        // Method 2: get + manual resolve
-        if (!val || !Array.isArray(val)) {
-          val = pageDict.get(key);
-          // Resolve if it's a ref
-          if (val && xref && typeof val === 'object' && !Array.isArray(val)) {
-            val = xref.fetch(val);
-          }
-        }
-        
-        if (val && Array.isArray(val) && val.length === 4) {
-          // Resolve individual elements if they're refs
-          const resolved = val.map((v: any) => {
-            if (typeof v === 'number') return v;
-            if (xref && typeof v === 'object') {
-              try { return xref.fetch(v); } catch { return v; }
-            }
-            return typeof v === 'string' ? parseFloat(v) : v;
-          });
-          
-          if (resolved.every((v: any) => typeof v === 'number' && !isNaN(v))) {
-            box = resolved;
-            console.log(`PDF box used: ${key}`, box);
-            break;
-          }
-        }
-      } catch { /* key not found, try next */ }
-    }
-  }
-} catch (e) {
-  console.warn('Could not read page dictionary:', e);
-}
-
-if (!box) {
-  box = (page as any).view;
-  console.log('PDF box used: page.view (fallback)', box);
-}
-```
-
-Key differences:
-- Falls back from `getArray()` to `get()` + manual ref resolution
-- Resolves individual array elements that might be ref objects
-- Validates all values are actual numbers before accepting
-
+### Technical details
+- `src/components/PdfImport.tsx`: replace current `pageDict/getArray/get/view` block with a robust box API path and keep current mm conversion/rounding logic.
+- If needed, add a small helper in `src/lib` to keep parsing logic isolated and easier to maintain.
