@@ -14,7 +14,7 @@ interface PdfImportProps {
 const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
   const [loading, setLoading] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
-  const [manual, setManual] = useState<PdfInfo>({ width: 148, height: 210, pages: 100 });
+  const [manual, setManual] = useState<PdfInfo>({ width: 176, height: 250, pages: 100 });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (file: File) => {
