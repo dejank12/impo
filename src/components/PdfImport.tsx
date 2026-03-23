@@ -14,7 +14,7 @@ interface PdfImportProps {
 const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
   const [loading, setLoading] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
-  const [manual, setManual] = useState<PdfInfo>({ width: 148, height: 210, pages: 100 });
+  const [manual, setManual] = useState<PdfInfo>({ width: 176, height: 250, pages: 100 });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (file: File) => {
@@ -65,6 +65,15 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
     }
   };
 
+  const openManual = () => {
+    if (pdfInfo) {
+      setManual({ width: pdfInfo.width, height: pdfInfo.height, pages: pdfInfo.pages });
+    } else {
+      setManual({ width: 176, height: 250, pages: 100 });
+    }
+    setManualOpen(true);
+  };
+
   const applyManual = () => {
     onChange(manual);
     setManualOpen(false);
@@ -86,12 +95,10 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
         </Button>
 
         <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-          <DialogTrigger asChild>
-            <Button variant="outline" className="gap-2">
-              <Edit3 className="h-4 w-4" />
-              Enter manually
-            </Button>
-          </DialogTrigger>
+          <Button variant="outline" className="gap-2" onClick={openManual}>
+            <Edit3 className="h-4 w-4" />
+            Enter manually
+          </Button>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Enter book dimensions</DialogTitle>
