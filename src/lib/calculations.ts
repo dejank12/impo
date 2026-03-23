@@ -200,35 +200,27 @@ export function calcSignatureSplit(pages: number, paperThickness: number): Signa
 
     if (thicknessLarge > MAX_THICKNESS) return null;
 
-    const remainder = totalPages % setSize;
-    if (remainder === 0) {
-      return {
-        setsA: totalPages / setSize,
-        pagesA: setSize,
-        setsB: 0,
-        pagesB: setSize + 4,
-        thicknessA: thicknessSmall,
-        thicknessB: thicknessLarge,
-        totalPages,
-        warning: null,
-      };
+    const largeSize = setSize + 4;
+    // Solve: setsA * setSize + setsB * largeSize = totalPages (integer solutions)
+    const maxB = Math.floor(totalPages / largeSize);
+    for (let setsB = 0; setsB <= maxB; setsB++) {
+      const remaining = totalPages - setsB * largeSize;
+      if (remaining >= 0 && remaining % setSize === 0) {
+        const setsA = remaining / setSize;
+        return {
+          setsA,
+          pagesA: setSize,
+          setsB,
+          pagesB: largeSize,
+          thicknessA: thicknessSmall,
+          thicknessB: thicknessLarge,
+          totalPages,
+          warning: null,
+        };
+      }
     }
 
-    // remainder must be divisible by 4
-    const extraSets = remainder / 4;
-    const setsA = (totalPages / setSize) - extraSets;
-    if (setsA < 0) return null;
-
-    return {
-      setsA,
-      pagesA: setSize,
-      setsB: extraSets,
-      pagesB: setSize + 4,
-      thicknessA: thicknessSmall,
-      thicknessB: thicknessLarge,
-      totalPages,
-      warning: null,
-    };
+    return null;
   }
 
   let setSize = getDefaultSetSize(totalPages);
