@@ -26,12 +26,32 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
       const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       const page = await doc.getPage(1);
 
-      // Try TrimBox first, then MediaBox
-      let width: number, height: number;
-      const trimBox = (page as any).view; // default view uses TrimBox if available
-      // pdf.js page.view returns [x1, y1, x2, y2] based on TrimBox/CropBox/MediaBox
-      width = Math.abs(trimBox[2] - trimBox[0]);
-      height = Math.abs(trimBox[3] - trimBox[1]);
+      // Try TrimBox first, then CropBox, then MediaBox
+      const pageDict = (page as any).pageDict;
+      let box: number[] | null = null;
+
+      const trimBoxRef = pageDict.get('TrimBox');
+      if (trimBoxRef) {
+        box = trimBoxRef;
+      }
+
+      if (!box) {
+        const cropBoxRef = pageDict.get('CropBox');
+        if (cropBoxRef) {
+          box = cropBoxRef;
+        }
+      }
+
+      if (!box) {
+        box = pageDict.get('MediaBox');
+      }
+
+      if (!box) {
+        box = (page as any).view;
+      }
+
+      let width = Math.abs(box![2] - box![0]);
+      let height = Math.abs(box![3] - box![1]);
 
       // Convert from points to mm (1 point = 0.352778 mm)
       const ptToMm = 0.352778;
