@@ -27,27 +27,28 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
       const page = await doc.getPage(1);
 
       // Try TrimBox first, then CropBox, then MediaBox
-      const pageDict = (page as any).pageDict;
       let box: number[] | null = null;
-
-      const trimBoxRef = pageDict.get('TrimBox');
-      if (trimBoxRef) {
-        box = trimBoxRef;
-      }
-
-      if (!box) {
-        const cropBoxRef = pageDict.get('CropBox');
-        if (cropBoxRef) {
-          box = cropBoxRef;
+      try {
+        const pageDict = (page as any).pageDict;
+        if (pageDict) {
+          for (const key of ['TrimBox', 'CropBox', 'MediaBox']) {
+            try {
+              const val = pageDict.getArray(key);
+              if (val && Array.isArray(val) && val.length === 4) {
+                box = val;
+                console.log(`PDF box used: ${key}`, val);
+                break;
+              }
+            } catch { /* key not found, try next */ }
+          }
         }
-      }
-
-      if (!box) {
-        box = pageDict.get('MediaBox');
+      } catch (e) {
+        console.warn('Could not read page dictionary:', e);
       }
 
       if (!box) {
         box = (page as any).view;
+        console.log('PDF box used: page.view (fallback)', box);
       }
 
       let width = Math.abs(box![2] - box![0]);
