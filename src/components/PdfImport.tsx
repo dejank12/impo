@@ -95,12 +95,10 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
         </Button>
 
         <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-          <DialogTrigger asChild>
-            <Button variant="outline" className="gap-2">
-              <Edit3 className="h-4 w-4" />
-              Enter manually
-            </Button>
-          </DialogTrigger>
+          <Button variant="outline" className="gap-2" onClick={openManual}>
+            <Edit3 className="h-4 w-4" />
+            Enter manually
+          </Button>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Enter book dimensions</DialogTitle>
