@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { PdfInfo } from '@/lib/types';
+import { extractPageBox } from '@/lib/pdfBoxParser';
 
 interface PdfImportProps {
   pdfInfo: PdfInfo | null;
