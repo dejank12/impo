@@ -65,6 +65,15 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
     }
   };
 
+  const openManual = () => {
+    if (pdfInfo) {
+      setManual({ width: pdfInfo.width, height: pdfInfo.height, pages: pdfInfo.pages });
+    } else {
+      setManual({ width: 176, height: 250, pages: 100 });
+    }
+    setManualOpen(true);
+  };
+
   const applyManual = () => {
     onChange(manual);
     setManualOpen(false);
