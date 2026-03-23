@@ -24,59 +24,32 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
       pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
       const arrayBuffer = await file.arrayBuffer();
-      const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const page = await doc.getPage(1);
 
-      // Try TrimBox first, then CropBox, then MediaBox
-      let box: number[] | null = null;
-      try {
-        const pageDict = (page as any).pageDict;
-        const xref = (page as any)._xref || (page as any).xref;
+      // 1) Try raw byte parsing for TrimBox → CropBox → MediaBox
+      const rawBox = extractPageBox(arrayBuffer);
 
-        if (pageDict) {
-          for (const key of ['TrimBox', 'CropBox', 'MediaBox']) {
-            try {
-              // Method 1: getArray (resolves refs in some versions)
-              let val = pageDict.getArray(key);
+      let width: number;
+      let height: number;
+      let numPages: number;
 
-              // Method 2: get + manual resolve
-              if (!val || !Array.isArray(val)) {
-                val = pageDict.get(key);
-                if (val && xref && typeof val === 'object' && !Array.isArray(val)) {
-                  val = xref.fetch(val);
-                }
-              }
+      if (rawBox) {
+        console.log(`PDF box used (raw parse): ${rawBox.type}`, rawBox.values);
+        width = Math.abs(rawBox.values[2] - rawBox.values[0]);
+        height = Math.abs(rawBox.values[3] - rawBox.values[1]);
 
-              if (val && Array.isArray(val) && val.length === 4) {
-                // Resolve individual elements if they're refs
-                const resolved = val.map((v: any) => {
-                  if (typeof v === 'number') return v;
-                  if (xref && typeof v === 'object') {
-                    try { return xref.fetch(v); } catch { return v; }
-                  }
-                  return typeof v === 'string' ? parseFloat(v) : v;
-                });
-
-                if (resolved.every((v: any) => typeof v === 'number' && !isNaN(v))) {
-                  box = resolved;
-                  console.log(`PDF box used: ${key}`, box);
-                  break;
-                }
-              }
-            } catch { /* key not found, try next */ }
-          }
-        }
-      } catch (e) {
-        console.warn('Could not read page dictionary:', e);
+        // Still need pdfjs for page count
+        const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        numPages = doc.numPages;
+      } else {
+        // 2) Fallback: use pdfjs page.view
+        const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const page = await doc.getPage(1);
+        const view = (page as any).view as number[];
+        console.log('PDF box used: page.view (fallback)', view);
+        width = Math.abs(view[2] - view[0]);
+        height = Math.abs(view[3] - view[1]);
+        numPages = doc.numPages;
       }
-
-      if (!box) {
-        box = (page as any).view;
-        console.log('PDF box used: page.view (fallback)', box);
-      }
-
-      let width = Math.abs(box![2] - box![0]);
-      let height = Math.abs(box![3] - box![1]);
 
       // Convert from points to mm (1 point = 0.352778 mm)
       const ptToMm = 0.352778;
