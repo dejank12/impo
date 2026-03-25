@@ -1,24 +1,23 @@
 
 
-## Plan: Default manual entry values from PDF or B5
+## Plan: Add lamination margin control for cover
 
-### Changes: `src/components/PdfImport.tsx`
+### Changes
 
-1. Change initial `manual` state to use B5 dimensions: `{ width: 176, height: 250, pages: 100 }`
+**1. `src/pages/Index.tsx`**
+- Add state: `const [lamination, setLamination] = useState(5);`
+- Pass `lamination` to `CoverSection` component
+- In `realCover` memo and imposition calculation, add lamination: use `realCover.wr + 2 * lamination` and `realCover.hr + 2 * lamination` when passing to `calcImposition`
+- Display the lamination-adjusted dimensions in the cover info box
 
-2. When the "Enter manually" dialog opens, pre-fill with current `pdfInfo` values if a PDF was previously imported. Add an effect or handler on `setManualOpen(true)` that sets `manual` to `pdfInfo` if it exists, otherwise keeps B5 defaults.
+**2. `src/components/CoverSection.tsx`**
+- Add `lamination` and `onLaminationChange` props
+- When cover is enabled, show a `NumberInput` control (same as bleed/cut marks) labeled "Lamination margin" with default 5mm, min 0, max 30, step 0.5
 
-Specifically: add a handler for the dialog open that does:
-```ts
-const openManual = () => {
-  if (pdfInfo) {
-    setManual({ width: pdfInfo.width, height: pdfInfo.height, pages: pdfInfo.pages });
-  } else {
-    setManual({ width: 176, height: 250, pages: 100 });
-  }
-  setManualOpen(true);
-};
-```
+**3. Cover imposition calculation (`Index.tsx` lines 68-69)**
+- Change from `calcImposition(realCover.wr, realCover.hr, ...)` to `calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, ...)`
+- Same adjustment in the cover optimization suggestions block
 
-Then use `openManual()` instead of relying on `DialogTrigger` to open the dialog.
+**4. Display update (lines 175-186)**
+- Show both raw cover dims and lamination-adjusted dims, e.g. "Real cover: 450.2 × 160.5 mm (with lamination: 460.2 × 170.5 mm)"
 
