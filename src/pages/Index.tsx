@@ -87,7 +87,8 @@ const Index = () => {
     if (coverEnabled && selectedPaper && sortedCover.length > 0) {
       const coverCalcDims = (b: number) => {
         const rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
-        return calcCoverDimensions(pdfInfo, b, binding, rt);
+        const dims = calcCoverDimensions(pdfInfo, b, binding, rt);
+        return { wr: dims.wr + 2 * lamination, hr: dims.hr + 2 * lamination };
       };
       setCoverSuggestions(calcOptimizationSuggestions(
         pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedCover[0], coverCalcDims
