@@ -67,7 +67,7 @@ const Index = () => {
       for (const paper of devPapers) {
         allBlockResults.push(...calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks));
         if (coverEnabled && realCover) {
-          allCoverResults.push(...calcImposition(realCover.wr, realCover.hr, dev, paper, cutMarks));
+          allCoverResults.push(...calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, dev, paper, cutMarks));
         }
       }
     }
