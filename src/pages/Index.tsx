@@ -175,14 +175,22 @@ const Index = () => {
               <StepHeader number={step++} title="Cover calculation" />
               <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} lamination={lamination} onLaminationChange={setLamination} />
               {realCover && (
-                <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm">
-                  <span className="text-muted-foreground">Real cover: </span>
-                  <span className="font-semibold">{realCover.wr.toFixed(1)} × {realCover.hr.toFixed(1)} mm</span>
-                  {selectedPaper && (
-                    <>
-                      <span className="text-muted-foreground ml-4">Spine: </span>
-                      <span className="font-semibold">{calcSpineThickness(pdfInfo.pages, selectedPaper.thickness).toFixed(1)} mm</span>
-                    </>
+                <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm space-y-1">
+                  <div>
+                    <span className="text-muted-foreground">Real cover: </span>
+                    <span className="font-semibold">{realCover.wr.toFixed(1)} × {realCover.hr.toFixed(1)} mm</span>
+                    {selectedPaper && (
+                      <>
+                        <span className="text-muted-foreground ml-4">Spine: </span>
+                        <span className="font-semibold">{calcSpineThickness(pdfInfo.pages, selectedPaper.thickness).toFixed(1)} mm</span>
+                      </>
+                    )}
+                  </div>
+                  {lamination > 0 && (
+                    <div>
+                      <span className="text-muted-foreground">With lamination: </span>
+                      <span className="font-semibold">{(realCover.wr + 2 * lamination).toFixed(1)} × {(realCover.hr + 2 * lamination).toFixed(1)} mm</span>
+                    </div>
                   )}
                 </div>
               )}
