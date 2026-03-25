@@ -27,6 +27,7 @@ const Index = () => {
   const [papers, setPapers] = useState<PaperType[]>(defaultPapers);
   const [selectedPaperId, setSelectedPaperId] = useState(defaultPapers[0].id);
   const [coverEnabled, setCoverEnabled] = useState(false);
+  const [lamination, setLamination] = useState(5);
   const [devices, setDevices] = useState<PrintDevice[]>(defaultDevices);
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
@@ -66,7 +67,7 @@ const Index = () => {
       for (const paper of devPapers) {
         allBlockResults.push(...calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks));
         if (coverEnabled && realCover) {
-          allCoverResults.push(...calcImposition(realCover.wr, realCover.hr, dev, paper, cutMarks));
+          allCoverResults.push(...calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, dev, paper, cutMarks));
         }
       }
     }
@@ -86,7 +87,8 @@ const Index = () => {
     if (coverEnabled && selectedPaper && sortedCover.length > 0) {
       const coverCalcDims = (b: number) => {
         const rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
-        return calcCoverDimensions(pdfInfo, b, binding, rt);
+        const dims = calcCoverDimensions(pdfInfo, b, binding, rt);
+        return { wr: dims.wr + 2 * lamination, hr: dims.hr + 2 * lamination };
       };
       setCoverSuggestions(calcOptimizationSuggestions(
         pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedCover[0], coverCalcDims
@@ -171,16 +173,24 @@ const Index = () => {
             {/* Step — Cover */}
             <section className="space-y-3">
               <StepHeader number={step++} title="Cover calculation" />
-              <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} />
+              <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} lamination={lamination} onLaminationChange={setLamination} />
               {realCover && (
-                <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm">
-                  <span className="text-muted-foreground">Real cover: </span>
-                  <span className="font-semibold">{realCover.wr.toFixed(1)} × {realCover.hr.toFixed(1)} mm</span>
-                  {selectedPaper && (
-                    <>
-                      <span className="text-muted-foreground ml-4">Spine: </span>
-                      <span className="font-semibold">{calcSpineThickness(pdfInfo.pages, selectedPaper.thickness).toFixed(1)} mm</span>
-                    </>
+                <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm space-y-1">
+                  <div>
+                    <span className="text-muted-foreground">Real cover: </span>
+                    <span className="font-semibold">{realCover.wr.toFixed(1)} × {realCover.hr.toFixed(1)} mm</span>
+                    {selectedPaper && (
+                      <>
+                        <span className="text-muted-foreground ml-4">Spine: </span>
+                        <span className="font-semibold">{calcSpineThickness(pdfInfo.pages, selectedPaper.thickness).toFixed(1)} mm</span>
+                      </>
+                    )}
+                  </div>
+                  {lamination > 0 && (
+                    <div>
+                      <span className="text-muted-foreground">With lamination: </span>
+                      <span className="font-semibold">{(realCover.wr + 2 * lamination).toFixed(1)} × {(realCover.hr + 2 * lamination).toFixed(1)} mm</span>
+                    </div>
                   )}
                 </div>
               )}
@@ -230,8 +240,8 @@ const Index = () => {
               coverResults={coverResults}
               wrBlock={realBlock?.wr || 0}
               hrBlock={realBlock?.hr || 0}
-              wrCover={realCover?.wr}
-              hrCover={realCover?.hr}
+              wrCover={realCover ? realCover.wr + 2 * lamination : undefined}
+              hrCover={realCover ? realCover.hr + 2 * lamination : undefined}
               wpdf={pdfInfo.width}
               hpdf={pdfInfo.height}
               blockSuggestions={blockSuggestions}
