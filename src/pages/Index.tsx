@@ -240,8 +240,8 @@ const Index = () => {
               coverResults={coverResults}
               wrBlock={realBlock?.wr || 0}
               hrBlock={realBlock?.hr || 0}
-              wrCover={realCover?.wr}
-              hrCover={realCover?.hr}
+              wrCover={realCover ? realCover.wr + 2 * lamination : undefined}
+              hrCover={realCover ? realCover.hr + 2 * lamination : undefined}
               wpdf={pdfInfo.width}
               hpdf={pdfInfo.height}
               blockSuggestions={blockSuggestions}
