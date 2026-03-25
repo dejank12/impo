@@ -27,6 +27,7 @@ const Index = () => {
   const [papers, setPapers] = useState<PaperType[]>(defaultPapers);
   const [selectedPaperId, setSelectedPaperId] = useState(defaultPapers[0].id);
   const [coverEnabled, setCoverEnabled] = useState(false);
+  const [lamination, setLamination] = useState(5);
   const [devices, setDevices] = useState<PrintDevice[]>(defaultDevices);
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
