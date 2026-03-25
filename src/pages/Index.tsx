@@ -173,7 +173,7 @@ const Index = () => {
             {/* Step — Cover */}
             <section className="space-y-3">
               <StepHeader number={step++} title="Cover calculation" />
-              <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} />
+              <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} lamination={lamination} onLaminationChange={setLamination} />
               {realCover && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm">
                   <span className="text-muted-foreground">Real cover: </span>
