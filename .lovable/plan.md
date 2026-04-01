@@ -1,45 +1,31 @@
 
 
-## Plan: Add full cover dimension formulas to PDF export
+## Plan: Add PDF filename to export report
 
 ### Problem
-The PDF export only shows `Spine = (pages / 2) × paper_thickness` but doesn't show the full cover width/height calculation formulas per binding type.
+The exported PDF report doesn't show which PDF file the calculation was for.
 
-### Changes: `src/lib/pdfExport.ts` (lines 175-186)
+### Changes
 
-After the spine formula line, add the binding-specific cover dimension formulas:
-
-**Perfect binding:**
-```
-Wr = 2 × Wpdf + Rt + 1 + 2 × bleed = 2 × 210 + 15.6 + 1 + 2 × 3 = 442.6 mm
-Hr = Hpdf + 2 × bleed = 297 + 2 × 3 = 303 mm
-```
-
-**Perfect + Sawing:**
-```
-Wr = 2 × Wpdf + 1.15 × Rt + 1 + 2 × bleed = ...
-Hr = Hpdf + 2 × bleed = ...
+**1. `src/lib/types.ts`** — Add optional `fileName` to `PdfInfo`:
+```ts
+export interface PdfInfo {
+  width: number;
+  height: number;
+  pages: number;
+  fileName?: string;  // NEW
+}
 ```
 
-**Hardcover:**
-```
-Wr = 2 × (Wpdf - 4 + 10) + 1.15 × Rt + 4 + 2 × 20 = ...
-Hr = Hpdf + 6 + 2 × 20 = ...
-```
+**2. `src/components/PdfImport.tsx`** — Capture filename on import:
+- In `handleFile`, pass `file.name` into `onChange`: `onChange({ width, height, pages: numPages, fileName: file.name })`
+- Manual entry sets no fileName (or clears it)
 
-**Saddle Stitch:**
-```
-Wr = Wpdf + 2 × bleed = ...
-Hr = Hpdf + 2 × bleed = ...
-```
+**3. `src/lib/pdfExport.ts`** — Add `pdfFileName` to `ExportData` and display it:
+- Add `pdfFileName?: string` to the `ExportData` interface
+- After the "Generated:" date line, add: `Source file: {pdfFileName}` (or "Manual entry" if none)
 
-Also add lamination info if lamination > 0:
-```
-With lamination: Wr + 2 × lam = ... mm, Hr + 2 × lam = ... mm
-```
+**4. `src/pages/Index.tsx`** — Pass `pdfInfo?.fileName` through to `ResultsSection`
 
-### Implementation
-- Add `lamination` to `ExportData` interface (passed from `ResultsSection`)
-- Build a `describeCoverFormula()` function (similar to existing `describeBlockFormula()`) that returns formula lines based on binding type, substituting actual values
-- Render each line after the spine calculation
+**5. `src/components/ResultsSection.tsx`** — Forward `pdfFileName` prop to `exportResultsPdf`
 
