@@ -1,31 +1,35 @@
 
 
-## Plan: Add PDF filename to export report
+## Plan: Transliterate Cyrillic filenames using Serbian Latin map
 
-### Problem
-The exported PDF report doesn't show which PDF file the calculation was for.
+### Change: `src/lib/pdfExport.ts`
 
-### Changes
+1. Add transliteration function before `exportResultsPdf`:
 
-**1. `src/lib/types.ts`** — Add optional `fileName` to `PdfInfo`:
 ```ts
-export interface PdfInfo {
-  width: number;
-  height: number;
-  pages: number;
-  fileName?: string;  // NEW
+function transliterate(str: string): string {
+  const map: Record<string, string> = {
+    'А':'A','Б':'B','В':'V','Г':'G','Д':'D',
+    'Ђ':'Đ','Е':'E','Ж':'Ž','З':'Z','И':'I',
+    'Ј':'J','К':'K','Л':'L','Љ':'Lj','М':'M',
+    'Н':'N','Њ':'Nj','О':'O','П':'P','Р':'R',
+    'С':'S','Т':'T','Ћ':'Ć','У':'U','Ф':'F',
+    'Х':'H','Ц':'C','Ч':'Č','Џ':'Dž','Ш':'Š',
+    'а':'a','б':'b','в':'v','г':'g','д':'d',
+    'ђ':'đ','е':'e','ж':'ž','з':'z','и':'i',
+    'ј':'j','к':'k','л':'l','љ':'lj','м':'m',
+    'н':'n','њ':'nj','о':'o','п':'p','р':'r',
+    'с':'s','т':'t','ћ':'ć','у':'u','ф':'f',
+    'х':'h','ц':'c','ч':'č','џ':'dž','ш':'š',
+  };
+  return str.split('').map(c => map[c] ?? c).join('');
 }
 ```
 
-**2. `src/components/PdfImport.tsx`** — Capture filename on import:
-- In `handleFile`, pass `file.name` into `onChange`: `onChange({ width, height, pages: numPages, fileName: file.name })`
-- Manual entry sets no fileName (or clears it)
+2. Apply to filename on the source line (~line 56):
+```ts
+doc.text(`Source: ${transliterate(data.pdfFileName || 'Manual entry')}`, margin, y);
+```
 
-**3. `src/lib/pdfExport.ts`** — Add `pdfFileName` to `ExportData` and display it:
-- Add `pdfFileName?: string` to the `ExportData` interface
-- After the "Generated:" date line, add: `Source file: {pdfFileName}` (or "Manual entry" if none)
-
-**4. `src/pages/Index.tsx`** — Pass `pdfInfo?.fileName` through to `ResultsSection`
-
-**5. `src/components/ResultsSection.tsx`** — Forward `pdfFileName` prop to `exportResultsPdf`
+**Note**: Characters like Đ, Ž, Č, Ć, Š, đ, ž, č, ć, š are standard Latin and supported by Helvetica in jsPDF, so they will render correctly.
 
