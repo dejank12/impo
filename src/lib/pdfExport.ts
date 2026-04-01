@@ -18,6 +18,7 @@ interface ExportData {
   coverEnabled: boolean;
   lamination: number;
   signatureSplit?: SignatureSplit | null;
+  pdfFileName?: string;
   bestBlock: ImpositionResult | null;
   bestCover: ImpositionResult | null;
   blockSuggestions: OptimizationSuggestion[];
@@ -55,6 +56,8 @@ export function exportResultsPdf(data: ExportData) {
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(120);
   doc.text(`Generated: ${new Date().toLocaleString()}`, margin, y);
+  y += 4;
+  doc.text(`Source: ${data.pdfFileName || 'Manual entry'}`, margin, y);
   doc.setTextColor(0);
   y += 10;
 

@@ -26,12 +26,13 @@ interface ResultsSectionProps {
   lamination: number;
   spineThickness?: number;
   signatureSplit?: SignatureSplit | null;
+  pdfFileName?: string;
 }
 
 const ResultsSection = ({
   blockResults, coverResults, wrBlock, hrBlock, wrCover, hrCover, wpdf, hpdf,
   blockSuggestions = [], coverSuggestions = [],
-  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit
+  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName
 }: ResultsSectionProps) => {
   const bestBlock = blockResults[0] || null;
   const bestCover = coverResults[0] || null;
@@ -71,6 +72,7 @@ const ResultsSection = ({
       coverEnabled,
       lamination,
       signatureSplit,
+      pdfFileName,
       bestBlock,
       bestCover,
       blockSuggestions,
