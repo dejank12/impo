@@ -16,6 +16,7 @@ interface ExportData {
   hrCover?: number;
   spineThickness?: number;
   coverEnabled: boolean;
+  lamination: number;
   signatureSplit?: SignatureSplit | null;
   bestBlock: ImpositionResult | null;
   bestCover: ImpositionResult | null;
@@ -181,8 +182,50 @@ export function exportResultsPdf(data: ExportData) {
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     checkPage(6);
-    doc.text(`Spine = (pages / 2) x paper_thickness = (${data.pdfPages} / 2) x ${data.paper.thickness} = ${data.spineThickness?.toFixed(1)} mm`, margin, y);
-    y += 8;
+    const Rt = data.spineThickness?.toFixed(1) || '0';
+    doc.text(`Spine Rt = (pages / 2) x paper_thickness = (${data.pdfPages} / 2) x ${data.paper.thickness} = ${Rt} mm`, margin, y);
+    y += 5;
+
+    // Cover dimension formulas per binding type
+    const w = data.pdfWidth;
+    const h = data.pdfHeight;
+    const b = data.bleed;
+    const rt = data.spineThickness || 0;
+    const coverLines: string[] = [];
+
+    switch (data.binding) {
+      case 'perfect':
+        coverLines.push(`Wr = 2 x Wpdf + Rt + 1 + 2 x bleed = 2 x ${w} + ${Rt} + 1 + 2 x ${b} = ${(2 * w + rt + 1 + 2 * b).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
+        break;
+      case 'perfect-sawing':
+        coverLines.push(`Wr = 2 x Wpdf + 1.15 x Rt + 1 + 2 x bleed = 2 x ${w} + 1.15 x ${Rt} + 1 + 2 x ${b} = ${(2 * w + 1.15 * rt + 1 + 2 * b).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
+        break;
+      case 'hardcover':
+        coverLines.push(`Wr = 2 x (Wpdf - 4 + 10) + 1.15 x Rt + 4 + 2 x 20 = 2 x (${w} - 4 + 10) + 1.15 x ${Rt} + 4 + 2 x 20 = ${(2 * (w - 4 + 10) + 1.15 * rt + 4 + 2 * 20).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 6 + 2 x 20 = ${h} + 6 + 40 = ${(h + 6 + 40).toFixed(1)} mm`);
+        break;
+      case 'saddle-stitch':
+        coverLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${(w + 2 * b).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
+        break;
+    }
+
+    for (const line of coverLines) {
+      checkPage(6);
+      doc.text(line, margin, y);
+      y += 5;
+    }
+
+    if (data.lamination > 0) {
+      checkPage(6);
+      const lam = data.lamination;
+      doc.text(`With lamination (${lam} mm): ${data.wrCover!.toFixed(1)} x ${data.hrCover!.toFixed(1)} mm`, margin, y);
+      y += 5;
+    }
+
+    y += 3;
   }
 
   // --- Section: Best Block Result ---

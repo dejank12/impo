@@ -23,6 +23,7 @@ interface ResultsSectionProps {
   paper: PaperType;
   cutMarks: number;
   coverEnabled: boolean;
+  lamination: number;
   spineThickness?: number;
   signatureSplit?: SignatureSplit | null;
 }
@@ -30,7 +31,7 @@ interface ResultsSectionProps {
 const ResultsSection = ({
   blockResults, coverResults, wrBlock, hrBlock, wrCover, hrCover, wpdf, hpdf,
   blockSuggestions = [], coverSuggestions = [],
-  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, spineThickness, signatureSplit
+  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit
 }: ResultsSectionProps) => {
   const bestBlock = blockResults[0] || null;
   const bestCover = coverResults[0] || null;
@@ -68,6 +69,7 @@ const ResultsSection = ({
       hrCover,
       spineThickness,
       coverEnabled,
+      lamination,
       signatureSplit,
       bestBlock,
       bestCover,
