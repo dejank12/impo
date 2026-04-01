@@ -18,6 +18,7 @@ interface ExportData {
   coverEnabled: boolean;
   lamination: number;
   signatureSplit?: SignatureSplit | null;
+  pdfFileName?: string;
   bestBlock: ImpositionResult | null;
   bestCover: ImpositionResult | null;
   blockSuggestions: OptimizationSuggestion[];
