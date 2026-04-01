@@ -16,6 +16,7 @@ interface ExportData {
   hrCover?: number;
   spineThickness?: number;
   coverEnabled: boolean;
+  lamination: number;
   signatureSplit?: SignatureSplit | null;
   bestBlock: ImpositionResult | null;
   bestCover: ImpositionResult | null;
