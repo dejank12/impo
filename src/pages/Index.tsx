@@ -252,6 +252,7 @@ const Index = () => {
               paper={selectedPaper!}
               cutMarks={cutMarks}
               coverEnabled={coverEnabled}
+              lamination={lamination}
               spineThickness={selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
               signatureSplit={showSignature && selectedPaper ? calcSignatureSplit(pdfInfo.pages, selectedPaper.thickness) : undefined}
             />
