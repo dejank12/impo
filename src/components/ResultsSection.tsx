@@ -26,6 +26,7 @@ interface ResultsSectionProps {
   lamination: number;
   spineThickness?: number;
   signatureSplit?: SignatureSplit | null;
+  pdfFileName?: string;
 }
 
 const ResultsSection = ({
