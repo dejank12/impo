@@ -23,6 +23,7 @@ interface ResultsSectionProps {
   paper: PaperType;
   cutMarks: number;
   coverEnabled: boolean;
+  lamination: number;
   spineThickness?: number;
   signatureSplit?: SignatureSplit | null;
 }
