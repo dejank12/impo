@@ -221,7 +221,7 @@ export function exportResultsPdf(data: ExportData) {
     if (data.lamination > 0) {
       checkPage(6);
       const lam = data.lamination;
-      doc.text(`With lamination (${lam} mm): ${(data.wrCover! + 2 * lam).toFixed(1)} x ${(data.hrCover! + 2 * lam).toFixed(1)} mm`, margin, y);
+      doc.text(`With lamination (${lam} mm): ${data.wrCover!.toFixed(1)} x ${data.hrCover!.toFixed(1)} mm`, margin, y);
       y += 5;
     }
 
