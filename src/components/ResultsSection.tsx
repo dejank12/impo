@@ -69,6 +69,7 @@ const ResultsSection = ({
       hrCover,
       spineThickness,
       coverEnabled,
+      lamination,
       signatureSplit,
       bestBlock,
       bestCover,
