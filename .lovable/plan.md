@@ -1,57 +1,45 @@
 
 
-## Plan: Validate user override signature sets with alternatives
+## Plan: Add full cover dimension formulas to PDF export
 
 ### Problem
-When user changes Set A / Set B page counts, the current code sometimes produces fractional or invalid set counts. Need to properly validate whether the chosen sizes can sum to totalPages with integer counts, and if not, suggest working alternatives.
+The PDF export only shows `Spine = (pages / 2) × paper_thickness` but doesn't show the full cover width/height calculation formulas per binding type.
 
-### Changes: `src/components/SignatureSection.tsx`
+### Changes: `src/lib/pdfExport.ts` (lines 175-186)
 
-**1. Replace override recalculation logic (lines 34-73)**
-- Try to solve: `setsA * pagesA + setsB * pagesB = totalPages` for non-negative integers
-- Iterate `setsB` from 0 to `floor(totalPages / pagesB)`, check if remainder divides evenly by `pagesA`
-- Also try single-size: if `totalPages % pagesA === 0`, that's valid with setsB=0
-- If no integer solution exists, mark as **impossible**
+After the spine formula line, add the binding-specific cover dimension formulas:
 
-**2. Generate alternatives when impossible**
-- When the chosen A/B combo doesn't work, scan nearby set sizes (±4 from each) and find combos that do produce integer solutions
-- Show up to 3 alternatives as suggestions
-
-**3. UI updates**
-- When valid: show the split as currently done (sets × pages with thickness)
-- When impossible: show a destructive alert "Cannot split {totalPages} pages into sets of {A} and {B}" followed by a list of alternative combos that work, e.g. "Try: 12×16 + 1×20" as clickable suggestions that apply the values
-
-### Technical detail
-
-```ts
-// Solver function
-function solveIntegerSplit(total: number, a: number, b: number): { setsA: number; setsB: number } | null {
-  // Try b=0 first (single size)
-  if (total % a === 0) return { setsA: total / a, setsB: 0 };
-  if (a === b) return null;
-  const maxB = Math.floor(total / b);
-  for (let nb = 1; nb <= maxB; nb++) {
-    const rem = total - nb * b;
-    if (rem >= 0 && rem % a === 0) return { setsA: rem / a, setsB: nb };
-  }
-  return null;
-}
-
-// Find alternatives: try pairs from [4,8,12,...,48]
-function findAlternatives(total: number, currentA: number, currentB: number): Array<{a: number, b: number, setsA: number, setsB: number}> {
-  const sizes = [4,8,12,16,20,24,28,32,36,40,44,48];
-  const alts = [];
-  for (const a of sizes) {
-    for (const b of sizes) {
-      if (a === currentA && b === currentB) continue;
-      const sol = solveIntegerSplit(total, a, b);
-      if (sol && sol.setsA + sol.setsB > 0) alts.push({a, b, ...sol});
-    }
-  }
-  // Sort by fewest total sets, return top 3
-  return alts.sort((x,y) => (x.setsA+x.setsB) - (y.setsA+y.setsB)).slice(0, 3);
-}
+**Perfect binding:**
+```
+Wr = 2 × Wpdf + Rt + 1 + 2 × bleed = 2 × 210 + 15.6 + 1 + 2 × 3 = 442.6 mm
+Hr = Hpdf + 2 × bleed = 297 + 2 × 3 = 303 mm
 ```
 
-Alternatives shown as clickable items that call `onOverrideA`/`onOverrideB` to apply.
+**Perfect + Sawing:**
+```
+Wr = 2 × Wpdf + 1.15 × Rt + 1 + 2 × bleed = ...
+Hr = Hpdf + 2 × bleed = ...
+```
+
+**Hardcover:**
+```
+Wr = 2 × (Wpdf - 4 + 10) + 1.15 × Rt + 4 + 2 × 20 = ...
+Hr = Hpdf + 6 + 2 × 20 = ...
+```
+
+**Saddle Stitch:**
+```
+Wr = Wpdf + 2 × bleed = ...
+Hr = Hpdf + 2 × bleed = ...
+```
+
+Also add lamination info if lamination > 0:
+```
+With lamination: Wr + 2 × lam = ... mm, Hr + 2 × lam = ... mm
+```
+
+### Implementation
+- Add `lamination` to `ExportData` interface (passed from `ResultsSection`)
+- Build a `describeCoverFormula()` function (similar to existing `describeBlockFormula()`) that returns formula lines based on binding type, substituting actual values
+- Render each line after the spine calculation
 
