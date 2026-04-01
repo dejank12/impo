@@ -72,6 +72,7 @@ const ResultsSection = ({
       coverEnabled,
       lamination,
       signatureSplit,
+      pdfFileName,
       bestBlock,
       bestCover,
       blockSuggestions,

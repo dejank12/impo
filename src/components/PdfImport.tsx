@@ -56,7 +56,7 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
       width = Math.round(width * ptToMm * 10) / 10;
       height = Math.round(height * ptToMm * 10) / 10;
 
-      onChange({ width, height, pages: numPages });
+      onChange({ width, height, pages: numPages, fileName: file.name });
     } catch (err) {
       console.error('PDF parsing error:', err);
       setManualOpen(true);

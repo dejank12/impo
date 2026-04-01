@@ -4,6 +4,7 @@ export interface PdfInfo {
   width: number;   // Wpdf in mm
   height: number;  // Hpdf in mm
   pages: number;
+  fileName?: string;
 }
 
 export interface PaperType {
