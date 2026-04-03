@@ -1,7 +1,7 @@
-import { ImpositionResult, BindingType, PaperType, SignatureSplit } from '@/lib/types';
+import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult } from '@/lib/types';
 import { OptimizationSuggestion } from '@/lib/calculations';
 import { exportResultsPdf } from '@/lib/pdfExport';
-import SheetVisualization from './SheetVisualization';
+import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Download, FileText, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -16,7 +16,6 @@ interface ResultsSectionProps {
   hpdf: number;
   blockSuggestions?: OptimizationSuggestion[];
   coverSuggestions?: OptimizationSuggestion[];
-  // Extra context for PDF export
   pdfPages: number;
   bleed: number;
   binding: BindingType;
@@ -31,13 +30,16 @@ interface ResultsSectionProps {
   singleCheckCover?: ImpositionResult | null;
   singleCheckDeviceName?: string;
   singleCheckPaperName?: string;
+  mixedBlockResult?: MixedImpositionResult | null;
+  mixedCoverResult?: MixedImpositionResult | null;
 }
 
 const ResultsSection = ({
   blockResults, coverResults, wrBlock, hrBlock, wrCover, hrCover, wpdf, hpdf,
   blockSuggestions = [], coverSuggestions = [],
   pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName,
-  singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName
+  singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName,
+  mixedBlockResult, mixedCoverResult
 }: ResultsSectionProps) => {
   const bestBlock = blockResults[0] || null;
   const bestCover = coverResults[0] || null;
@@ -86,6 +88,8 @@ const ResultsSection = ({
       singleCheckCover,
       singleCheckDeviceName,
       singleCheckPaperName,
+      mixedBlockResult,
+      mixedCoverResult,
     });
   };
 
@@ -130,6 +134,20 @@ const ResultsSection = ({
         </div>
       )}
 
+      {mixedBlockResult && (
+        <div className="space-y-3">
+          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Book block — mixed orientation</h4>
+          <div className="max-w-md">
+            <MixedSheetVisualization
+              result={mixedBlockResult}
+              wr={wrBlock}
+              hr={hrBlock}
+              label="⚡ Mixed"
+            />
+          </div>
+        </div>
+      )}
+
       {bestCover && (
         <div className="space-y-3">
           <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Cover imposition</h4>
@@ -144,6 +162,20 @@ const ResultsSection = ({
             />
           </div>
           <SuggestionsList suggestions={coverSuggestions} />
+        </div>
+      )}
+
+      {mixedCoverResult && (
+        <div className="space-y-3">
+          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Cover — mixed orientation</h4>
+          <div className="max-w-md">
+            <MixedSheetVisualization
+              result={mixedCoverResult}
+              wr={wrCover || 0}
+              hr={hrCover || 0}
+              label="⚡ Mixed"
+            />
+          </div>
         </div>
       )}
     </div>

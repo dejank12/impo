@@ -1,4 +1,4 @@
-import { ImpositionResult } from '@/lib/types';
+import { ImpositionResult, MixedImpositionResult } from '@/lib/types';
 
 interface SheetVisualizationProps {
   result: ImpositionResult;
@@ -12,7 +12,6 @@ interface SheetVisualizationProps {
 const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualizationProps) => {
   const { paper, cols, rows, orientation, waste, totalPagesPerSheet, device } = result;
 
-  // Scale to fit within a max box
   const maxW = 320;
   const maxH = 200;
   const scale = Math.min(maxW / paper.width, maxH / paper.height);
@@ -22,7 +21,6 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualiz
   const pageW = (orientation === 'portrait' ? wr : hr) * scale;
   const pageH = (orientation === 'portrait' ? hr : wr) * scale;
 
-  // Center the grid
   const gridW = cols * pageW;
   const gridH = rows * pageH;
   const offsetX = (sw - gridW) / 2;
@@ -44,10 +42,7 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualiz
 
       <div className="flex justify-center">
         <svg width={sw + 2} height={sh + 2} className="border border-border rounded">
-          {/* Sheet background */}
           <rect x={1} y={1} width={sw} height={sh} fill="hsl(var(--muted))" rx={2} />
-
-          {/* Pages grid */}
           {Array.from({ length: cols }).map((_, c) =>
             Array.from({ length: rows }).map((_, r) => (
               <rect
@@ -87,6 +82,122 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualiz
             PDF: <span className="text-foreground font-semibold">{wpdf} × {hpdf}</span>
           </div>
         )}
+      </div>
+    </div>
+  );
+};
+
+// --- Mixed orientation visualization ---
+
+interface MixedSheetVisualizationProps {
+  result: MixedImpositionResult;
+  wr: number;
+  hr: number;
+  label?: string;
+}
+
+export const MixedSheetVisualization = ({ result, wr, hr, label }: MixedSheetVisualizationProps) => {
+  const { paper, zoneA, zoneB, splitDirection, splitPosition, waste, totalPagesPerSheet, device } = result;
+
+  const maxW = 320;
+  const maxH = 200;
+  const scale = Math.min(maxW / paper.width, maxH / paper.height);
+  const sw = paper.width * scale;
+  const sh = paper.height * scale;
+
+  const pageWA = (zoneA.orientation === 'portrait' ? wr : hr) * scale;
+  const pageHA = (zoneA.orientation === 'portrait' ? hr : wr) * scale;
+  const pageWB = (zoneB.orientation === 'portrait' ? wr : hr) * scale;
+  const pageHB = (zoneB.orientation === 'portrait' ? hr : wr) * scale;
+
+  const splitPx = splitPosition * scale;
+
+  // Compute offsets for centering each zone within its area
+  let zoneAPages: { x: number; y: number; w: number; h: number; fill: string; stroke: string }[] = [];
+  let zoneBPages: { x: number; y: number; w: number; h: number; fill: string; stroke: string }[] = [];
+
+  if (splitDirection === 'horizontal') {
+    const aGridW = zoneA.cols * pageWA;
+    const aGridH = zoneA.rows * pageHA;
+    const aOffX = (sw - aGridW) / 2;
+    const aOffY = (splitPx - aGridH) / 2;
+    for (let c = 0; c < zoneA.cols; c++)
+      for (let r = 0; r < zoneA.rows; r++)
+        zoneAPages.push({ x: 1 + aOffX + c * pageWA + 1, y: 1 + aOffY + r * pageHA + 1, w: pageWA - 2, h: pageHA - 2, fill: 'hsl(var(--primary) / 0.15)', stroke: 'hsl(var(--primary))' });
+
+    const bGridW = zoneB.cols * pageWB;
+    const bGridH = zoneB.rows * pageHB;
+    const bOffX = (sw - bGridW) / 2;
+    const bOffY = splitPx + ((sh - splitPx) - bGridH) / 2;
+    for (let c = 0; c < zoneB.cols; c++)
+      for (let r = 0; r < zoneB.rows; r++)
+        zoneBPages.push({ x: 1 + bOffX + c * pageWB + 1, y: 1 + bOffY + r * pageHB + 1, w: pageWB - 2, h: pageHB - 2, fill: 'hsl(142 71% 45% / 0.15)', stroke: 'hsl(142 71% 45%)' });
+  } else {
+    const aGridW = zoneA.cols * pageWA;
+    const aGridH = zoneA.rows * pageHA;
+    const aOffX = (splitPx - aGridW) / 2;
+    const aOffY = (sh - aGridH) / 2;
+    for (let c = 0; c < zoneA.cols; c++)
+      for (let r = 0; r < zoneA.rows; r++)
+        zoneAPages.push({ x: 1 + aOffX + c * pageWA + 1, y: 1 + aOffY + r * pageHA + 1, w: pageWA - 2, h: pageHA - 2, fill: 'hsl(var(--primary) / 0.15)', stroke: 'hsl(var(--primary))' });
+
+    const bGridW = zoneB.cols * pageWB;
+    const bGridH = zoneB.rows * pageHB;
+    const bOffX = splitPx + ((sw - splitPx) - bGridW) / 2;
+    const bOffY = (sh - bGridH) / 2;
+    for (let c = 0; c < zoneB.cols; c++)
+      for (let r = 0; r < zoneB.rows; r++)
+        zoneBPages.push({ x: 1 + bOffX + c * pageWB + 1, y: 1 + bOffY + r * pageHB + 1, w: pageWB - 2, h: pageHB - 2, fill: 'hsl(142 71% 45% / 0.15)', stroke: 'hsl(142 71% 45%)' });
+  }
+
+  return (
+    <div className="rounded-lg border bg-card p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <div>
+          <h4 className="font-semibold text-sm">{device.name}</h4>
+          {label && <span className="text-xs text-primary font-medium">{label}</span>}
+        </div>
+        <span className={`text-xs font-mono px-2 py-1 rounded-full ${
+          waste < 15 ? 'bg-accent/10 text-accent' : waste < 30 ? 'bg-warning/10 text-warning' : 'bg-destructive/10 text-destructive'
+        }`}>
+          {waste}% waste
+        </span>
+      </div>
+
+      <div className="flex justify-center">
+        <svg width={sw + 2} height={sh + 2} className="border border-border rounded">
+          <rect x={1} y={1} width={sw} height={sh} fill="hsl(var(--muted))" rx={2} />
+          {zoneAPages.map((p, i) => (
+            <rect key={`a-${i}`} x={p.x} y={p.y} width={p.w} height={p.h} fill={p.fill} stroke={p.stroke} strokeWidth={1} rx={1} />
+          ))}
+          {zoneBPages.map((p, i) => (
+            <rect key={`b-${i}`} x={p.x} y={p.y} width={p.w} height={p.h} fill={p.fill} stroke={p.stroke} strokeWidth={1} rx={1} />
+          ))}
+          {/* Guillotine cut line */}
+          {splitDirection === 'horizontal' ? (
+            <line x1={1} y1={1 + splitPx} x2={1 + sw} y2={1 + splitPx} stroke="hsl(var(--destructive))" strokeWidth={1.5} strokeDasharray="6 3" />
+          ) : (
+            <line x1={1 + splitPx} y1={1} x2={1 + splitPx} y2={1 + sh} stroke="hsl(var(--destructive))" strokeWidth={1.5} strokeDasharray="6 3" />
+          )}
+        </svg>
+      </div>
+
+      <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
+        <div className="text-muted-foreground">
+          Zone A: <span className="text-foreground font-semibold">{zoneA.cols}×{zoneA.rows} {zoneA.orientation}</span>
+        </div>
+        <div className="text-muted-foreground">
+          Zone B: <span className="text-foreground font-semibold">{zoneB.cols}×{zoneB.rows} {zoneB.orientation}</span>
+        </div>
+        <div className="text-muted-foreground">
+          Per sheet: <span className="text-foreground font-semibold">{totalPagesPerSheet}</span>
+        </div>
+        <div className="text-muted-foreground">
+          Split: <span className="text-foreground font-semibold">{splitDirection} @ {splitPosition.toFixed(1)}mm</span>
+        </div>
+        <div className="text-muted-foreground">
+          Sheet: <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
+        </div>
       </div>
     </div>
   );

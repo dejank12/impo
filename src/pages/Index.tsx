@@ -35,6 +35,9 @@ const Index = () => {
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
   const [cutMarks, setCutMarks] = useState(3);
+  const [mixedOrientations, setMixedOrientations] = useState(false);
+  const [mixedBlockResult, setMixedBlockResult] = useState<MixedImpositionResult | null>(null);
+  const [mixedCoverResult, setMixedCoverResult] = useState<MixedImpositionResult | null>(null);
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
