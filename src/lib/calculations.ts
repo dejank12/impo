@@ -43,6 +43,8 @@ export function calcCoverDimensions(
       };
     case 'saddle-stitch':
       return { wr: w + 2 * bleed, hr: h + 2 * bleed };
+    case 'free-bind':
+      return { wr: w + 2 * bleed, hr: h + 2 * bleed };
   }
 }
 

@@ -34,6 +34,7 @@ const BINDING_LABELS: Record<BindingType, string> = {
   'perfect-sawing': 'Perfect Binding + Sawing',
   'hardcover': 'Hardcover',
   'saddle-stitch': 'Saddle Stitch',
+  'free-bind': 'Free Bind',
 };
 
 function transliterate(str: string): string {
