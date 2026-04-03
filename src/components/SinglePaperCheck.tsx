@@ -1,10 +1,17 @@
-import { useState, useMemo } from 'react';
-import { PrintDevice, PaperSize } from '@/lib/types';
+import { useState, useMemo, useEffect } from 'react';
+import { PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
 import { calcImposition } from '@/lib/calculations';
 import SheetVisualization from './SheetVisualization';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronDown, Search } from 'lucide-react';
+
+export interface SingleCheckResults {
+  blockResult: ImpositionResult | null;
+  coverResult: ImpositionResult | null;
+  deviceName: string;
+  paperName: string;
+}
 
 interface SinglePaperCheckProps {
   devices: PrintDevice[];
@@ -17,10 +24,11 @@ interface SinglePaperCheckProps {
   coverEnabled: boolean;
   wpdf: number;
   hpdf: number;
+  onResultsChange?: (results: SingleCheckResults | null) => void;
 }
 
 const SinglePaperCheck = ({
-  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf
+  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange
 }: SinglePaperCheckProps) => {
   const [open, setOpen] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
@@ -49,6 +57,26 @@ const SinglePaperCheck = ({
     if (!selectedDevice || !selectedPaper || !coverEnabled || !wrCover || !hrCover) return [];
     return calcImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
   }, [selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
+
+  // Notify parent of results
+  useEffect(() => {
+    if (!selectedDevice || !selectedPaper) {
+      onResultsChange?.(null);
+      return;
+    }
+    const bestBlock = blockResults[0] || null;
+    const bestCover = coverResultsList[0] || null;
+    if (!bestBlock && !bestCover) {
+      onResultsChange?.(null);
+      return;
+    }
+    onResultsChange?.({
+      blockResult: bestBlock,
+      coverResult: bestCover,
+      deviceName: selectedDevice.name,
+      paperName: `${selectedPaper.name} (${selectedPaper.width}×${selectedPaper.height})`,
+    });
+  }, [blockResults, coverResultsList, selectedDevice, selectedPaper, onResultsChange]);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>

@@ -9,7 +9,7 @@ import CoverSection from '@/components/CoverSection';
 import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
-import SinglePaperCheck from '@/components/SinglePaperCheck';
+import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
@@ -39,6 +39,7 @@ const Index = () => {
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
   const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
   const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
+  const [singleCheckResults, setSingleCheckResults] = useState<SingleCheckResults | null>(null);
   const [lastCalcParams, setLastCalcParams] = useState<{ bleed: number; cutMarks: number; paperId: string; binding: BindingType; pdfWidth: number; pdfHeight: number; pdfPages: number; deviceIds: string[] } | null>(null);
 
   const realBlock = useMemo(() => {
@@ -257,6 +258,10 @@ const Index = () => {
               spineThickness={selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
               signatureSplit={showSignature && selectedPaper ? calcSignatureSplit(pdfInfo.pages, selectedPaper.thickness) : undefined}
               pdfFileName={pdfInfo.fileName}
+              singleCheckBlock={singleCheckResults?.blockResult}
+              singleCheckCover={singleCheckResults?.coverResult}
+              singleCheckDeviceName={singleCheckResults?.deviceName}
+              singleCheckPaperName={singleCheckResults?.paperName}
             />
 
             {/* Single paper check */}
@@ -272,6 +277,7 @@ const Index = () => {
                 coverEnabled={coverEnabled}
                 wpdf={pdfInfo.width}
                 hpdf={pdfInfo.height}
+                onResultsChange={setSingleCheckResults}
               />
             )}
           </>

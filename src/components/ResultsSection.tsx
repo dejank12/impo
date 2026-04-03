@@ -27,12 +27,17 @@ interface ResultsSectionProps {
   spineThickness?: number;
   signatureSplit?: SignatureSplit | null;
   pdfFileName?: string;
+  singleCheckBlock?: ImpositionResult | null;
+  singleCheckCover?: ImpositionResult | null;
+  singleCheckDeviceName?: string;
+  singleCheckPaperName?: string;
 }
 
 const ResultsSection = ({
   blockResults, coverResults, wrBlock, hrBlock, wrCover, hrCover, wpdf, hpdf,
   blockSuggestions = [], coverSuggestions = [],
-  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName
+  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName,
+  singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName
 }: ResultsSectionProps) => {
   const bestBlock = blockResults[0] || null;
   const bestCover = coverResults[0] || null;
@@ -77,6 +82,10 @@ const ResultsSection = ({
       bestCover,
       blockSuggestions,
       coverSuggestions,
+      singleCheckBlock,
+      singleCheckCover,
+      singleCheckDeviceName,
+      singleCheckPaperName,
     });
   };
 

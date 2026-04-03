@@ -23,6 +23,10 @@ interface ExportData {
   bestCover: ImpositionResult | null;
   blockSuggestions: OptimizationSuggestion[];
   coverSuggestions: OptimizationSuggestion[];
+  singleCheckBlock?: ImpositionResult | null;
+  singleCheckCover?: ImpositionResult | null;
+  singleCheckDeviceName?: string;
+  singleCheckPaperName?: string;
 }
 
 const BINDING_LABELS: Record<BindingType, string> = {
@@ -340,6 +344,45 @@ export function exportResultsPdf(data: ExportData) {
 
   if (data.bestCover && data.wrCover && data.hrCover) {
     drawResult('Best Cover Imposition Result', data.bestCover, data.wrCover, data.hrCover, data.coverSuggestions);
+  }
+
+  // --- Section: Single Paper Check ---
+  if (data.singleCheckBlock || data.singleCheckCover) {
+    sectionTitle('Single Paper Check');
+    if (data.singleCheckDeviceName) {
+      labelValue('Device', data.singleCheckDeviceName);
+    }
+    if (data.singleCheckPaperName) {
+      labelValue('Paper', data.singleCheckPaperName);
+    }
+
+    if (data.singleCheckBlock) {
+      y += 2;
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      checkPage(8);
+      doc.text('Block:', margin, y);
+      y += 5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      labelValue('Layout', `${data.singleCheckBlock.cols} x ${data.singleCheckBlock.rows} = ${data.singleCheckBlock.totalPagesPerSheet} pages/sheet`);
+      labelValue('Orientation', data.singleCheckBlock.orientation);
+      labelValue('Waste', `${data.singleCheckBlock.waste}%`);
+    }
+
+    if (data.singleCheckCover) {
+      y += 2;
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      checkPage(8);
+      doc.text('Cover:', margin, y);
+      y += 5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      labelValue('Layout', `${data.singleCheckCover.cols} x ${data.singleCheckCover.rows} = ${data.singleCheckCover.totalPagesPerSheet} pages/sheet`);
+      labelValue('Orientation', data.singleCheckCover.orientation);
+      labelValue('Waste', `${data.singleCheckCover.waste}%`);
+    }
   }
 
   doc.save('imposition-report.pdf');
