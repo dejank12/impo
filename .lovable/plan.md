@@ -1,26 +1,72 @@
 
 
-## Plan: Add search filter and inline editing to paper types dialog
+## Plan: Add optional mixed-orientation imposition calculation
 
-### What changes
-In the "Manage paper types" dialog, add a search input at the top to filter papers by name/weight, and make each table row editable inline (click to edit, save on blur/enter).
+### What it does
+Adds a toggle checkbox "Try mixed orientations" that, when enabled, also calculates layouts where portrait and landscape pages share the same sheet — split by a single full-width or full-height guillotine cut. Only shown when the mixed result beats the best single-orientation result.
 
-### Changes — all in `src/components/PaperSelector.tsx`
+### New type — `src/lib/types.ts`
 
-**1. Add search filter**
-- New `searchTerm` state
-- Search input at top of dialog (before the table)
-- Filter `papers` list by matching name or weight against the search term (case-insensitive)
+```ts
+interface MixedImpositionResult {
+  device: PrintDevice;
+  paper: PaperSize;
+  splitDirection: 'horizontal' | 'vertical';
+  splitPosition: number; // mm from top or left
+  zoneA: { cols: number; rows: number; orientation: 'portrait' | 'landscape' };
+  zoneB: { cols: number; rows: number; orientation: 'portrait' | 'landscape' };
+  totalPagesPerSheet: number;
+  waste: number;
+  printableWidth: number;
+  printableHeight: number;
+}
+```
 
-**2. Add inline editing**
-- New `editingId` state to track which row is being edited
-- New `editDraft` state holding the draft values
-- Clicking a row (or a pencil icon) enters edit mode — cells become `<Input>` fields
-- On blur, Enter, or clicking a check icon: save changes via `onPapersChange` with updated values
-- On Escape: cancel editing
-- Add `Pencil` and `Check` icons from lucide-react
+### New function — `src/lib/calculations.ts`
 
-**3. Table row behavior**
-- Non-editing rows: display text as before, with pencil + trash icons
-- Editing row: show input fields for name, weight, thickness, with check + cancel buttons
+`calcMixedImposition(wr, hr, device, paper, cutMarks) → MixedImpositionResult | null`
+
+Algorithm:
+1. Compute printable area (same as existing)
+2. **Horizontal splits**: for each number of portrait rows (1..max), compute portrait cols fitting full width, then in remaining height compute landscape rows/cols. Also try landscape-on-top + portrait-below.
+3. **Vertical splits**: same logic but columns left/right
+4. Pick the combination with most total pages (then least waste)
+5. Return only if total > best single-orientation count from `calcImposition`
+
+### UI toggle — `src/pages/Index.tsx`
+
+- New state: `mixedOrientations: boolean` (default false)
+- Checkbox near the cut marks input: "Try mixed orientations"
+- When enabled + calculating: call `calcMixedImposition` for each device/paper combo, collect best mixed results for block and cover
+- Pass mixed results to `ResultsSection`
+
+### Display — `src/components/ResultsSection.tsx`
+
+- Accept optional `mixedBlockResult` and `mixedCoverResult` props
+- If present, show a card labeled "Mixed orientation" below the standard best result, with the visualization
+
+### Visualization — `src/components/SheetVisualization.tsx`
+
+- New variant or component `MixedSheetVisualization` accepting `MixedImpositionResult`
+- Renders two colored zones (blue/green) with a dashed red line at the split
+- Labels each zone with orientation and count
+
+### SinglePaperCheck — `src/components/SinglePaperCheck.tsx`
+
+- Accept `mixedOrientations` prop
+- When enabled, also compute and display mixed result for the selected device/paper
+
+### PDF Export — `src/lib/pdfExport.ts`
+
+- Accept optional mixed results in `ExportData`
+- Render mixed section after standard results with zone details
+
+### Files to change
+1. `src/lib/types.ts` — add `MixedImpositionResult`
+2. `src/lib/calculations.ts` — add `calcMixedImposition`
+3. `src/components/SheetVisualization.tsx` — add mixed rendering
+4. `src/pages/Index.tsx` — toggle state, compute mixed results
+5. `src/components/ResultsSection.tsx` — display mixed results
+6. `src/components/SinglePaperCheck.tsx` — compute mixed for single check
+7. `src/lib/pdfExport.ts` — include in export
 
