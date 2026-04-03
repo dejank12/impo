@@ -258,6 +258,10 @@ const Index = () => {
               spineThickness={selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
               signatureSplit={showSignature && selectedPaper ? calcSignatureSplit(pdfInfo.pages, selectedPaper.thickness) : undefined}
               pdfFileName={pdfInfo.fileName}
+              singleCheckBlock={singleCheckResults?.blockResult}
+              singleCheckCover={singleCheckResults?.coverResult}
+              singleCheckDeviceName={singleCheckResults?.deviceName}
+              singleCheckPaperName={singleCheckResults?.paperName}
             />
 
             {/* Single paper check */}
