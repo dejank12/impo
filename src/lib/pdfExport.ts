@@ -1,5 +1,5 @@
 import jsPDF from 'jspdf';
-import { ImpositionResult, BindingType, PaperType, SignatureSplit } from './types';
+import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult } from './types';
 import { OptimizationSuggestion } from './calculations';
 
 interface ExportData {
