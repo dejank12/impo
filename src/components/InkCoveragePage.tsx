@@ -98,8 +98,25 @@ const InkCoveragePage = () => {
     }
   };
 
-  const colorSheets = sheetResults?.filter(s => s.isColor).length ?? 0;
-  const kSheets = sheetResults ? sheetResults.length - colorSheets : 0;
+  const colorSheets = sheetResults?.filter(s => s.isColor) ?? [];
+  const kSheets = sheetResults?.filter(s => !s.isColor) ?? [];
+
+  const formatRanges = (sheets: SheetColorResult[]): string => {
+    if (sheets.length === 0) return '—';
+    const nums = sheets.map(s => s.sheetNumber).sort((a, b) => a - b);
+    const ranges: string[] = [];
+    let start = nums[0], end = nums[0];
+    for (let i = 1; i < nums.length; i++) {
+      if (nums[i] === end + 1) {
+        end = nums[i];
+      } else {
+        ranges.push(start === end ? `${start}` : `${start}-${end}`);
+        start = end = nums[i];
+      }
+    }
+    ranges.push(start === end ? `${start}` : `${start}-${end}`);
+    return ranges.join(', ');
+  };
 
   let step = 1;
 
@@ -226,75 +243,20 @@ const InkCoveragePage = () => {
 
               {/* Summary */}
               <div className="grid grid-cols-3 gap-4">
-                <SummaryCard label="Color sheets" value={colorSheets} className="border-orange-500/30 bg-orange-500/5" />
-                <SummaryCard label="K-only sheets" value={kSheets} className="border-emerald-500/30 bg-emerald-500/5" />
+                <SummaryCard label="Color sheets" value={colorSheets.length} className="border-orange-500/30 bg-orange-500/5" />
+                <SummaryCard label="K-only sheets" value={kSheets.length} className="border-emerald-500/30 bg-emerald-500/5" />
                 <SummaryCard label="Total sheets" value={sheetResults.length} className="" />
               </div>
 
-              {/* Page grid */}
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold">Page-level analysis</h3>
-                <div className="flex flex-wrap gap-1">
-                  {pageResults.map(p => (
-                    <div
-                      key={p.pageNumber}
-                      className={`w-9 h-9 flex items-center justify-center rounded text-xs font-mono font-medium border ${
-                        p.isColor
-                          ? 'bg-orange-500/15 border-orange-500/30 text-orange-700 dark:text-orange-400'
-                          : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
-                      }`}
-                      title={`Page ${p.pageNumber}: ${p.isColor ? 'Color' : 'K'} (${p.colorPixelRatio}%)`}
-                    >
-                      {p.pageNumber}
-                    </div>
-                  ))}
+              {/* Sheet lists */}
+              <div className="space-y-3">
+                <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
+                  <div className="text-sm font-semibold mb-1">Color sheets ({colorSheets.length})</div>
+                  <div className="text-sm font-mono text-muted-foreground">{formatRanges(colorSheets)}</div>
                 </div>
-                <div className="flex gap-4 text-xs text-muted-foreground pt-1">
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-3 h-3 rounded bg-emerald-500/20 border border-emerald-500/30" />
-                    K-only
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-3 h-3 rounded bg-orange-500/20 border border-orange-500/30" />
-                    Color
-                  </div>
-                </div>
-              </div>
-
-              {/* Sheet composition table */}
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold">Sheet composition</h3>
-                <div className="rounded-lg border overflow-hidden">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="bg-muted/50 border-b">
-                        <th className="text-left px-3 py-2 font-medium">Sheet</th>
-                        <th className="text-left px-3 py-2 font-medium">Pages</th>
-                        <th className="text-left px-3 py-2 font-medium">Type</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sheetResults.map(s => (
-                        <tr key={s.sheetNumber} className="border-b last:border-0">
-                          <td className="px-3 py-2 font-mono">{s.sheetNumber}</td>
-                          <td className="px-3 py-2 font-mono text-muted-foreground">
-                            {s.pages.join(', ')}
-                          </td>
-                          <td className="px-3 py-2">
-                            <Badge
-                              variant={s.isColor ? 'default' : 'secondary'}
-                              className={s.isColor
-                                ? 'bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20'
-                                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
-                              }
-                            >
-                              {s.isColor ? 'Color' : 'K'}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+                  <div className="text-sm font-semibold mb-1">K-only sheets ({kSheets.length})</div>
+                  <div className="text-sm font-mono text-muted-foreground">{formatRanges(kSheets)}</div>
                 </div>
               </div>
             </section>
