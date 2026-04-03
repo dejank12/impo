@@ -242,6 +242,10 @@ export function exportResultsPdf(data: ExportData) {
         coverLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${(w + 2 * b).toFixed(1)} mm`);
         coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
         break;
+      case 'free-bind':
+        coverLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${(w + 2 * b).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
+        break;
     }
 
     for (const line of coverLines) {
