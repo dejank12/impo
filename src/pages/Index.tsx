@@ -248,7 +248,16 @@ const Index = () => {
             <section className="space-y-3">
               <StepHeader number={step++} title="Outside cut marks" />
               <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label="Cut mark distance" />
-            </section>
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="mixed-orientations"
+                  checked={mixedOrientations}
+                  onCheckedChange={(checked) => setMixedOrientations(checked === true)}
+                />
+                <label htmlFor="mixed-orientations" className="text-sm text-muted-foreground cursor-pointer">
+                  Try mixed orientations (guillotine-compatible)
+                </label>
+              </div>
 
             {/* Calculate button */}
             <div className="pt-2 space-y-2">
