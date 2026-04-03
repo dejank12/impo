@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import { BookOpen, Calculator } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
 import BindingSelector from '@/components/BindingSelector';
@@ -10,8 +11,8 @@ import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
-import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
+import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult } from '@/lib/types';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 
 const BINDING_LABELS: Record<BindingType, string> = {
