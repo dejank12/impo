@@ -1,35 +1,31 @@
 
 
-## Plan: Transliterate Cyrillic filenames using Serbian Latin map
+## Plan: Add single paper size quick-check mode
 
-### Change: `src/lib/pdfExport.ts`
+### What it does
+Adds a section in the results area where the user can pick one device and one of its paper sizes, then instantly see how many pages fit and the waste for that specific combination. This is separate from the "best result" which searches across all selected devices/papers.
 
-1. Add transliteration function before `exportResultsPdf`:
+### Changes
 
-```ts
-function transliterate(str: string): string {
-  const map: Record<string, string> = {
-    'А':'A','Б':'B','В':'V','Г':'G','Д':'D',
-    'Ђ':'Đ','Е':'E','Ж':'Ž','З':'Z','И':'I',
-    'Ј':'J','К':'K','Л':'L','Љ':'Lj','М':'M',
-    'Н':'N','Њ':'Nj','О':'O','П':'P','Р':'R',
-    'С':'S','Т':'T','Ћ':'Ć','У':'U','Ф':'F',
-    'Х':'H','Ц':'C','Ч':'Č','Џ':'Dž','Ш':'Š',
-    'а':'a','б':'b','в':'v','г':'g','д':'d',
-    'ђ':'đ','е':'e','ж':'ž','з':'z','и':'i',
-    'ј':'j','к':'k','л':'l','љ':'lj','м':'m',
-    'н':'n','њ':'nj','о':'o','п':'p','р':'r',
-    'с':'s','т':'t','ћ':'ć','у':'u','ф':'f',
-    'х':'h','ц':'c','ч':'č','џ':'dž','ш':'š',
-  };
-  return str.split('').map(c => map[c] ?? c).join('');
-}
-```
+**1. New component: `src/components/SinglePaperCheck.tsx`**
+- Two dropdowns: Device (from selected devices) and Paper Size (filtered by chosen device)
+- On selection, runs `calcImposition` for that single device+paper combo and displays:
+  - Layout (cols x rows), orientation, pages per sheet, waste %
+  - A `SheetVisualization` for the result
+- Shows both portrait and landscape options if both fit
 
-2. Apply to filename on the source line (~line 56):
-```ts
-doc.text(`Source: ${transliterate(data.pdfFileName || 'Manual entry')}`, margin, y);
-```
+**2. `src/pages/Index.tsx`**
+- Import and render `SinglePaperCheck` below the main results section
+- Pass: `devices` (filtered to selected), `paperSizes`, `realBlock` dims, `realCover` dims, `cutMarks`, `coverEnabled`, `lamination`
+- Only visible after calculation has run (when results exist)
 
-**Note**: Characters like Đ, Ž, Č, Ć, Š, đ, ž, č, ć, š are standard Latin and supported by Helvetica in jsPDF, so they will render correctly.
+**3. Component details**
+- State: `selectedDeviceId`, `selectedPaperSizeId`
+- On change of either dropdown, immediately compute imposition using `calcImposition(wr, hr, device, paper, cutMarks)` — no need to press Calculate again
+- Show block result, and if cover enabled, cover result too
+- Styled as a collapsible section with header "Check specific paper size"
+
+### Technical notes
+- Reuses existing `calcImposition` and `SheetVisualization` — no new calculation logic needed
+- The dropdowns filter: paper sizes shown only for the selected device
 
