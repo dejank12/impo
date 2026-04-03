@@ -1,36 +1,24 @@
 
 
-## Plan: Include Single Paper Check results in PDF export
+## Plan: Add "Free Bind" binding type
 
-### What changes
-Add the single paper check result as an additional section in the exported PDF report, after the best block/cover results.
+### Formulas
+- **Block**: Same as perfect binding: `Wr = Wpdf + 2*bleed`, `Hr = Hpdf + 2*bleed`
+- **Cover**: `Wr = Wpdf + 2*bleed`, `Hr = Hpdf + 2*bleed` (single sheet cover, no spine)
+- **Spine thickness**: 0
+- **Signature split**: Not applicable
 
 ### Changes
 
-**1. `src/lib/pdfExport.ts`**
-- Add optional `singleCheckBlock?: ImpositionResult | null` and `singleCheckCover?: ImpositionResult | null` fields to `ExportData`
-- Add optional `singleCheckDeviceName?: string` and `singleCheckPaperName?: string` for labeling
-- After the best block/cover sections, add a new section "Single Paper Check" using the existing `drawResult` helper
-- Only rendered if singleCheckBlock or singleCheckCover exist
+**1. `src/lib/types.ts`** — Add `'free-bind'` to `BindingType` union
 
-**2. `src/components/SinglePaperCheck.tsx`**
-- Expose the computed block/cover results and selected device/paper info via a callback prop (e.g., `onResultsChange`) or lift state up
+**2. `src/components/BindingSelector.tsx`** — Add option: `{ value: 'free-bind', label: 'Free Bind', desc: 'Loose sheets with cover' }`
 
-**3. `src/pages/Index.tsx`**
-- Store single check results in state (lifted from SinglePaperCheck)
-- Pass them to `ResultsSection`
+**3. `src/lib/calculations.ts`**
+- `calcRealDimensions`: Add `case 'free-bind'` — same as `'perfect'`
+- `calcCoverDimensions`: Add `case 'free-bind'` — return `{ wr: w + 2*bleed, hr: h + 2*bleed }`
 
-**4. `src/components/ResultsSection.tsx`**
-- Accept new optional props for single check results
-- Pass them through to `exportResultsPdf`
+**4. `src/lib/pdfExport.ts`** — Add `'free-bind': 'Free Bind'` to labels and formula descriptions
 
-### Section in PDF
-```
-Single Paper Check
-  Device: [selected device]
-  Paper: [selected paper size]
-  Block: cols x rows, pages/sheet, waste%
-  Cover: cols x rows, pages/sheet, waste% (if applicable)
-  [Sheet visualization]
-```
+**5. `src/pages/Index.tsx`** — Add label, skip signature split for `'free-bind'`
 
