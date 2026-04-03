@@ -98,8 +98,25 @@ const InkCoveragePage = () => {
     }
   };
 
-  const colorSheets = sheetResults?.filter(s => s.isColor).length ?? 0;
-  const kSheets = sheetResults ? sheetResults.length - colorSheets : 0;
+  const colorSheets = sheetResults?.filter(s => s.isColor) ?? [];
+  const kSheets = sheetResults?.filter(s => !s.isColor) ?? [];
+
+  const formatRanges = (sheets: SheetColorResult[]): string => {
+    if (sheets.length === 0) return '—';
+    const nums = sheets.map(s => s.sheetNumber).sort((a, b) => a - b);
+    const ranges: string[] = [];
+    let start = nums[0], end = nums[0];
+    for (let i = 1; i < nums.length; i++) {
+      if (nums[i] === end + 1) {
+        end = nums[i];
+      } else {
+        ranges.push(start === end ? `${start}` : `${start}-${end}`);
+        start = end = nums[i];
+      }
+    }
+    ranges.push(start === end ? `${start}` : `${start}-${end}`);
+    return ranges.join(', ');
+  };
 
   let step = 1;
 
