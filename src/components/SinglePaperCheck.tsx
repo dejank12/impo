@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
 import { calcImposition } from '@/lib/calculations';
 import SheetVisualization from './SheetVisualization';
