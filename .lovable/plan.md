@@ -1,31 +1,36 @@
 
 
-## Plan: Add single paper size quick-check mode
+## Plan: Include Single Paper Check results in PDF export
 
-### What it does
-Adds a section in the results area where the user can pick one device and one of its paper sizes, then instantly see how many pages fit and the waste for that specific combination. This is separate from the "best result" which searches across all selected devices/papers.
+### What changes
+Add the single paper check result as an additional section in the exported PDF report, after the best block/cover results.
 
 ### Changes
 
-**1. New component: `src/components/SinglePaperCheck.tsx`**
-- Two dropdowns: Device (from selected devices) and Paper Size (filtered by chosen device)
-- On selection, runs `calcImposition` for that single device+paper combo and displays:
-  - Layout (cols x rows), orientation, pages per sheet, waste %
-  - A `SheetVisualization` for the result
-- Shows both portrait and landscape options if both fit
+**1. `src/lib/pdfExport.ts`**
+- Add optional `singleCheckBlock?: ImpositionResult | null` and `singleCheckCover?: ImpositionResult | null` fields to `ExportData`
+- Add optional `singleCheckDeviceName?: string` and `singleCheckPaperName?: string` for labeling
+- After the best block/cover sections, add a new section "Single Paper Check" using the existing `drawResult` helper
+- Only rendered if singleCheckBlock or singleCheckCover exist
 
-**2. `src/pages/Index.tsx`**
-- Import and render `SinglePaperCheck` below the main results section
-- Pass: `devices` (filtered to selected), `paperSizes`, `realBlock` dims, `realCover` dims, `cutMarks`, `coverEnabled`, `lamination`
-- Only visible after calculation has run (when results exist)
+**2. `src/components/SinglePaperCheck.tsx`**
+- Expose the computed block/cover results and selected device/paper info via a callback prop (e.g., `onResultsChange`) or lift state up
 
-**3. Component details**
-- State: `selectedDeviceId`, `selectedPaperSizeId`
-- On change of either dropdown, immediately compute imposition using `calcImposition(wr, hr, device, paper, cutMarks)` — no need to press Calculate again
-- Show block result, and if cover enabled, cover result too
-- Styled as a collapsible section with header "Check specific paper size"
+**3. `src/pages/Index.tsx`**
+- Store single check results in state (lifted from SinglePaperCheck)
+- Pass them to `ResultsSection`
 
-### Technical notes
-- Reuses existing `calcImposition` and `SheetVisualization` — no new calculation logic needed
-- The dropdowns filter: paper sizes shown only for the selected device
+**4. `src/components/ResultsSection.tsx`**
+- Accept new optional props for single check results
+- Pass them through to `exportResultsPdf`
+
+### Section in PDF
+```
+Single Paper Check
+  Device: [selected device]
+  Paper: [selected paper size]
+  Block: cols x rows, pages/sheet, waste%
+  Cover: cols x rows, pages/sheet, waste% (if applicable)
+  [Sheet visualization]
+```
 
