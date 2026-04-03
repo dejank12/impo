@@ -34,7 +34,7 @@ const BINDING_LABELS: Record<BindingType, string> = {
   'perfect-sawing': 'Perfect Binding + Sawing',
   'hardcover': 'Hardcover',
   'saddle-stitch': 'Saddle Stitch',
-  'free-bind': 'Free Bind',
+  'free-bind': 'Open Binding',
 };
 
 function transliterate(str: string): string {
@@ -138,7 +138,7 @@ export function exportResultsPdf(data: ExportData) {
         ];
       case 'free-bind':
         return [
-          `Binding: Free Bind — loose sheets with cover, same block layout as perfect binding.`,
+          `Binding: Open Binding — loose sheets with cover, same block layout as perfect binding.`,
           `Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
           `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
         ];

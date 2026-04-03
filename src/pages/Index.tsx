@@ -19,7 +19,7 @@ const BINDING_LABELS: Record<BindingType, string> = {
   'perfect-sawing': 'Perfect + Sawing',
   'hardcover': 'Hardcover',
   'saddle-stitch': 'Saddle Stitch',
-  'free-bind': 'Free Bind',
+  'free-bind': 'Open Binding',
 };
 
 const Index = () => {

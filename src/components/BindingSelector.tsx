@@ -10,7 +10,7 @@ const bindings: { value: BindingType; label: string; desc: string }[] = [
   { value: 'perfect-sawing', label: 'Perfect binding + sawing', desc: 'Glued spine with sawing' },
   { value: 'hardcover', label: 'Hardcover', desc: 'Case binding' },
   { value: 'saddle-stitch', label: 'Saddle stitch', desc: 'Stapled at fold' },
-  { value: 'free-bind', label: 'Free Bind', desc: 'Loose sheets with cover' },
+  { value: 'free-bind', label: 'Open binding', desc: 'Loose sheets with cover' },
 ];
 
 const BindingSelector = ({ value, onChange }: BindingSelectorProps) => (
