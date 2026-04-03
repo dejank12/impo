@@ -27,6 +27,10 @@ interface ResultsSectionProps {
   spineThickness?: number;
   signatureSplit?: SignatureSplit | null;
   pdfFileName?: string;
+  singleCheckBlock?: ImpositionResult | null;
+  singleCheckCover?: ImpositionResult | null;
+  singleCheckDeviceName?: string;
+  singleCheckPaperName?: string;
 }
 
 const ResultsSection = ({
