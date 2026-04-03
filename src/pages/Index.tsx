@@ -84,6 +84,34 @@ const Index = () => {
     setCoverResults(sortedCover);
     setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() });
 
+    // Mixed orientation calculation
+    if (mixedOrientations) {
+      let bestMixedBlock: MixedImpositionResult | null = null;
+      let bestMixedCover: MixedImpositionResult | null = null;
+      for (const dev of selectedDev) {
+        const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
+        for (const paper of devPapers) {
+          const mb = calcMixedImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks);
+          if (mb && (!bestMixedBlock || mb.totalPagesPerSheet > bestMixedBlock.totalPagesPerSheet || (mb.totalPagesPerSheet === bestMixedBlock.totalPagesPerSheet && mb.waste < bestMixedBlock.waste))) {
+            bestMixedBlock = mb;
+          }
+          if (coverEnabled && realCover) {
+            const cwr = realCover.wr + 2 * lamination;
+            const chr = realCover.hr + 2 * lamination;
+            const mc = calcMixedImposition(cwr, chr, dev, paper, cutMarks);
+            if (mc && (!bestMixedCover || mc.totalPagesPerSheet > bestMixedCover.totalPagesPerSheet || (mc.totalPagesPerSheet === bestMixedCover.totalPagesPerSheet && mc.waste < bestMixedCover.waste))) {
+              bestMixedCover = mc;
+            }
+          }
+        }
+      }
+      setMixedBlockResult(bestMixedBlock);
+      setMixedCoverResult(bestMixedCover);
+    } else {
+      setMixedBlockResult(null);
+      setMixedCoverResult(null);
+    }
+
     // Optimization suggestions for block
     const blockCalcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
     setBlockSuggestions(calcOptimizationSuggestions(
