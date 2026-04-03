@@ -60,9 +60,10 @@ const InkCoveragePage = () => {
 
   const handleFile = async (file: File) => {
     const arrayBuffer = await file.arrayBuffer();
-    const cs = detectColorSpace(arrayBuffer);
+    const cs = detectColorSpace(arrayBuffer.slice(0));
     setColorSpace(cs);
-    setPdfData(arrayBuffer);
+    const storedCopy = arrayBuffer.slice(0);
+    setPdfData(storedCopy);
     setPdfFileName(file.name);
     setPageResults(null);
     setSheetResults(null);

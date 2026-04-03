@@ -7,7 +7,7 @@ export function detectColorSpace(data: ArrayBuffer): DetectedColorSpace {
   const bytes = new Uint8Array(data);
   const text = new TextDecoder('latin1').decode(bytes);
 
-  const hasCMYK = /\/DeviceCMYK/i.test(text) || /\/ICCBased/.test(text) && /CMYK/i.test(text);
+  const hasCMYK = /\/DeviceCMYK/i.test(text) || (/\/ICCBased/.test(text) && /CMYK/i.test(text)) || /\/Separation\s/.test(text);
   const hasRGB = /\/DeviceRGB/i.test(text);
   const hasGray = /\/DeviceGray/i.test(text);
 
@@ -28,7 +28,7 @@ export async function analyzePdfColors(
   const pdfjsLib = await import('pdfjs-dist');
   pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
-  const doc = await pdfjsLib.getDocument({ data }).promise;
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(data) }).promise;
   const results: PageColorResult[] = [];
   const DPI = 72;
   const SCALE = DPI / 72; // pdfjs default is 72 DPI, so scale=1
