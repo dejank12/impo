@@ -8,6 +8,7 @@ export function calcRealDimensions(
   const { width: w, height: h } = pdf;
   switch (binding) {
     case 'perfect':
+    case 'free-bind':
       return { wr: w + 2 * bleed, hr: h + 2 * bleed };
     case 'perfect-sawing':
       return { wr: 2 * w + 2 * bleed, hr: h + 2 * bleed };
