@@ -62,6 +62,20 @@ export interface MixedImpositionResult {
   printableHeight: number;
 }
 
+export interface PageColorResult {
+  pageNumber: number;
+  isColor: boolean;
+  colorPixelRatio: number;
+}
+
+export interface SheetColorResult {
+  sheetNumber: number;
+  isColor: boolean;
+  pages: number[];
+}
+
+export type DetectedColorSpace = 'CMYK' | 'RGB' | 'Gray' | 'Unknown';
+
 export interface SignatureSplit {
   setsA: number;
   pagesA: number;
