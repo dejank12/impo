@@ -258,6 +258,7 @@ const Index = () => {
                   Try mixed orientations (guillotine-compatible)
                 </label>
               </div>
+            </section>
 
             {/* Calculate button */}
             <div className="pt-2 space-y-2">
