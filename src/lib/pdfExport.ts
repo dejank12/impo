@@ -27,6 +27,8 @@ interface ExportData {
   singleCheckCover?: ImpositionResult | null;
   singleCheckDeviceName?: string;
   singleCheckPaperName?: string;
+  mixedBlockResult?: MixedImpositionResult | null;
+  mixedCoverResult?: MixedImpositionResult | null;
 }
 
 const BINDING_LABELS: Record<BindingType, string> = {

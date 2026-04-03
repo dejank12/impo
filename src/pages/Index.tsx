@@ -322,6 +322,7 @@ const Index = () => {
                 wpdf={pdfInfo.width}
                 hpdf={pdfInfo.height}
                 onResultsChange={setSingleCheckResults}
+                mixedOrientations={mixedOrientations}
               />
             )}
           </>
