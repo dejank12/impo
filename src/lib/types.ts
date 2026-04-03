@@ -49,7 +49,29 @@ export interface CoverResult extends ImpositionResult {
   isCover: true;
 }
 
+export interface MixedImpositionResult {
+  device: PrintDevice;
+  paper: PaperSize;
+  splitDirection: 'horizontal' | 'vertical';
+  splitPosition: number; // mm from top or left
+  zoneA: { cols: number; rows: number; orientation: 'portrait' | 'landscape' };
+  zoneB: { cols: number; rows: number; orientation: 'portrait' | 'landscape' };
+  totalPagesPerSheet: number;
+  waste: number;
+  printableWidth: number;
+  printableHeight: number;
+}
+
 export interface SignatureSplit {
+  setsA: number;
+  pagesA: number;
+  setsB: number;
+  pagesB: number;
+  thicknessA: number;
+  thicknessB: number;
+  totalPages: number;
+  warning: string | null;
+}
   setsA: number;
   pagesA: number;
   setsB: number;

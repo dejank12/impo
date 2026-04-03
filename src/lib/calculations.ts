@@ -1,4 +1,4 @@
-import { BindingType, PdfInfo, PrintDevice, PaperSize, ImpositionResult, SignatureSplit } from './types';
+import { BindingType, PdfInfo, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, SignatureSplit } from './types';
 
 export function calcRealDimensions(
   pdf: PdfInfo,
