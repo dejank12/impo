@@ -39,6 +39,7 @@ const Index = () => {
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
   const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
   const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
+  const [singleCheckResults, setSingleCheckResults] = useState<SingleCheckResults | null>(null);
   const [lastCalcParams, setLastCalcParams] = useState<{ bleed: number; cutMarks: number; paperId: string; binding: BindingType; pdfWidth: number; pdfHeight: number; pdfPages: number; deviceIds: string[] } | null>(null);
 
   const realBlock = useMemo(() => {
