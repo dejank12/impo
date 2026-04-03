@@ -23,6 +23,10 @@ interface ExportData {
   bestCover: ImpositionResult | null;
   blockSuggestions: OptimizationSuggestion[];
   coverSuggestions: OptimizationSuggestion[];
+  singleCheckBlock?: ImpositionResult | null;
+  singleCheckCover?: ImpositionResult | null;
+  singleCheckDeviceName?: string;
+  singleCheckPaperName?: string;
 }
 
 const BINDING_LABELS: Record<BindingType, string> = {

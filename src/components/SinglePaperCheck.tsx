@@ -6,6 +6,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronDown, Search } from 'lucide-react';
 
+export interface SingleCheckResults {
+  blockResult: ImpositionResult | null;
+  coverResult: ImpositionResult | null;
+  deviceName: string;
+  paperName: string;
+}
+
 interface SinglePaperCheckProps {
   devices: PrintDevice[];
   paperSizes: PaperSize[];
@@ -17,10 +24,11 @@ interface SinglePaperCheckProps {
   coverEnabled: boolean;
   wpdf: number;
   hpdf: number;
+  onResultsChange?: (results: SingleCheckResults | null) => void;
 }
 
 const SinglePaperCheck = ({
-  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf
+  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange
 }: SinglePaperCheckProps) => {
   const [open, setOpen] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
