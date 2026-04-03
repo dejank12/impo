@@ -136,6 +136,12 @@ export function exportResultsPdf(data: ExportData) {
           `Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
           `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
         ];
+      case 'free-bind':
+        return [
+          `Binding: Free Bind — loose sheets with cover, same block layout as perfect binding.`,
+          `Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
+          `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
+        ];
       case 'perfect-sawing':
         return [
           `Binding: Perfect + Sawing — pages printed in pairs (2-up), bleed on outer edges.`,
