@@ -1,30 +1,25 @@
 
 
-## Plan: Rebrand header with logos and tagline
+## Plan: Fix detached ArrayBuffer and Unknown color space bugs
 
-### Layout
+### Bug 1: Detached ArrayBuffer
+In `handleFile` (line 73), `pdfjsLib.getDocument({ data: arrayBuffer })` transfers the ArrayBuffer, making it unusable later. Fix: clone it with `arrayBuffer.slice(0)` before storing, so the stored copy remains valid for analysis.
 
-```text
-┌──────────────────────────────────────────────────────┐
-│ [imposinator_logo]  BiroGraf Imposinator   [birograf]│
-│                     Hasta la vista, waste.           │
-└──────────────────────────────────────────────────────┘
-```
-
-Left side: Imposinator logo + title/tagline. Right side: BiroGraf logo.
+### Bug 2: Unknown color space
+The regex scan misses ICCBased profiles that don't contain literal "CMYK" text. Also the operator precedence in the `hasCMYK` check is wrong — `||` and `&&` need parentheses. Fix: add parentheses and also detect `/Separation` entries (spot colors imply CMYK workflow).
 
 ### Files to change
 
-**1. Copy assets**
-- `user-uploads://imposinator_logo.png` → `public/imposinator_logo.png`
-- `user-uploads://birograf_logo.png` → `public/birograf_logo.png`
+**1. `src/components/InkCoveragePage.tsx`** (lines 61-74)
+- Clone the ArrayBuffer before passing to pdfjs: `const data = arrayBuffer.slice(0);`
+- Store the clone in state, pass original to pdfjs (or vice versa)
+- Also clone before passing to `detectColorSpace` to be safe
 
-**2. `src/pages/Index.tsx`** (header section, lines 144-156)
-- Remove `BookOpen` import (no longer used in header)
-- Replace header content with flex layout: left group (imposinator logo ~h-10 + title "BiroGraf Imposinator" + tagline "Hasta la vista, waste.") and right group (birograf logo ~h-10), using `justify-between`
+**2. `src/lib/inkAnalysis.ts`** (lines 6-18)
+- Fix operator precedence: `const hasCMYK = /\/DeviceCMYK/i.test(text) || (/\/ICCBased/.test(text) && /CMYK/i.test(text));`
+- Also clone the ArrayBuffer at the start of `analyzePdfColors` to prevent detach issues there too
 
-**3. `index.html`**
-- Update `<title>` to "BiroGraf Imposinator"
-- Update `og:title` to "BiroGraf Imposinator"
-- Update `meta description` to "Hasta la vista, waste."
+**3. `src/lib/inkAnalysis.ts`** — `analyzePdfColors` (line 31)
+- Clone data before passing to pdfjs: `pdfjsLib.getDocument({ data: new Uint8Array(data) })`
+- Using `new Uint8Array(data)` creates a copy that pdfjs can transfer without affecting the original
 
