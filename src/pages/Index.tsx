@@ -304,6 +304,8 @@ const Index = () => {
               singleCheckCover={singleCheckResults?.coverResult}
               singleCheckDeviceName={singleCheckResults?.deviceName}
               singleCheckPaperName={singleCheckResults?.paperName}
+              mixedBlockResult={mixedBlockResult}
+              mixedCoverResult={mixedCoverResult}
             />
 
             {/* Single paper check */}
