@@ -1,0 +1,138 @@
+import { useState, useMemo } from 'react';
+import { PrintDevice, PaperSize } from '@/lib/types';
+import { calcImposition } from '@/lib/calculations';
+import SheetVisualization from './SheetVisualization';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { ChevronDown, Search } from 'lucide-react';
+
+interface SinglePaperCheckProps {
+  devices: PrintDevice[];
+  paperSizes: PaperSize[];
+  wrBlock: number;
+  hrBlock: number;
+  wrCover?: number;
+  hrCover?: number;
+  cutMarks: number;
+  coverEnabled: boolean;
+  wpdf: number;
+  hpdf: number;
+}
+
+const SinglePaperCheck = ({
+  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf
+}: SinglePaperCheckProps) => {
+  const [open, setOpen] = useState(false);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [selectedPaperId, setSelectedPaperId] = useState<string>('');
+
+  const filteredPapers = useMemo(
+    () => paperSizes.filter(p => p.deviceId === selectedDeviceId),
+    [paperSizes, selectedDeviceId]
+  );
+
+  const selectedDevice = devices.find(d => d.id === selectedDeviceId);
+  const selectedPaper = filteredPapers.find(p => p.id === selectedPaperId);
+
+  // Reset paper when device changes
+  const handleDeviceChange = (id: string) => {
+    setSelectedDeviceId(id);
+    setSelectedPaperId('');
+  };
+
+  const blockResults = useMemo(() => {
+    if (!selectedDevice || !selectedPaper) return [];
+    return calcImposition(wrBlock, hrBlock, selectedDevice, selectedPaper, cutMarks);
+  }, [selectedDevice, selectedPaper, wrBlock, hrBlock, cutMarks]);
+
+  const coverResultsList = useMemo(() => {
+    if (!selectedDevice || !selectedPaper || !coverEnabled || !wrCover || !hrCover) return [];
+    return calcImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
+  }, [selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="flex items-center gap-2 w-full text-left py-2 group">
+        <Search className="h-4 w-4 text-muted-foreground" />
+        <span className="font-semibold text-sm">Check specific paper size</span>
+        <ChevronDown className={`h-4 w-4 text-muted-foreground ml-auto transition-transform ${open ? 'rotate-180' : ''}`} />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-4 pt-3">
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-muted-foreground">Device</label>
+            <Select value={selectedDeviceId} onValueChange={handleDeviceChange}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select device" />
+              </SelectTrigger>
+              <SelectContent>
+                {devices.map(d => (
+                  <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-muted-foreground">Paper size</label>
+            <Select value={selectedPaperId} onValueChange={setSelectedPaperId} disabled={!selectedDeviceId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select paper" />
+              </SelectTrigger>
+              <SelectContent>
+                {filteredPapers.map(p => (
+                  <SelectItem key={p.id} value={p.id}>{p.name} ({p.width}×{p.height})</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {selectedDevice && selectedPaper && blockResults.length === 0 && (
+          <div className="text-sm text-muted-foreground text-center py-4">
+            Pages don't fit on this paper size.
+          </div>
+        )}
+
+        {blockResults.length > 0 && (
+          <div className="space-y-3">
+            <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Block</h4>
+            <div className="grid gap-3 md:grid-cols-2">
+              {blockResults.map((r, i) => (
+                <SheetVisualization
+                  key={`block-${i}`}
+                  result={r}
+                  wr={wrBlock}
+                  hr={hrBlock}
+                  wpdf={wpdf}
+                  hpdf={hpdf}
+                  label={r.orientation}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {coverResultsList.length > 0 && (
+          <div className="space-y-3">
+            <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Cover</h4>
+            <div className="grid gap-3 md:grid-cols-2">
+              {coverResultsList.map((r, i) => (
+                <SheetVisualization
+                  key={`cover-${i}`}
+                  result={r}
+                  wr={wrCover || 0}
+                  hr={hrCover || 0}
+                  wpdf={wpdf}
+                  hpdf={hpdf}
+                  label={r.orientation}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+};
+
+export default SinglePaperCheck;

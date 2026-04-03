@@ -9,6 +9,7 @@ import CoverSection from '@/components/CoverSection';
 import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
+import SinglePaperCheck from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
@@ -257,6 +258,22 @@ const Index = () => {
               signatureSplit={showSignature && selectedPaper ? calcSignatureSplit(pdfInfo.pages, selectedPaper.thickness) : undefined}
               pdfFileName={pdfInfo.fileName}
             />
+
+            {/* Single paper check */}
+            {(blockResults.length > 0 || coverResults.length > 0) && (
+              <SinglePaperCheck
+                devices={devices.filter(d => selectedDeviceIds.includes(d.id))}
+                paperSizes={paperSizes}
+                wrBlock={realBlock?.wr || 0}
+                hrBlock={realBlock?.hr || 0}
+                wrCover={realCover ? realCover.wr + 2 * lamination : undefined}
+                hrCover={realCover ? realCover.hr + 2 * lamination : undefined}
+                cutMarks={cutMarks}
+                coverEnabled={coverEnabled}
+                wpdf={pdfInfo.width}
+                hpdf={pdfInfo.height}
+              />
+            )}
           </>
         )}
       </main>
