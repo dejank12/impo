@@ -1,7 +1,8 @@
-import { useState, useMemo, useCallback } from 'react';
-import { BookOpen, Calculator } from 'lucide-react';
+import { useState, useMemo, useCallback, lazy, Suspense } from 'react';
+import { BookOpen, Calculator, Droplets } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
 import BindingSelector from '@/components/BindingSelector';
@@ -14,6 +15,8 @@ import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCh
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult } from '@/lib/types';
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
+
+const InkCoveragePage = lazy(() => import('@/components/InkCoveragePage'));
 
 const BINDING_LABELS: Record<BindingType, string> = {
   'perfect': 'Perfect',
@@ -145,14 +148,27 @@ const Index = () => {
               <BookOpen className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight">Imposition Calculator</h1>
-              <p className="text-sm text-muted-foreground">Calculate optimal page layout to minimize paper waste</p>
+              <h1 className="text-xl font-bold tracking-tight">Print Production Calculator</h1>
+              <p className="text-sm text-muted-foreground">Imposition layout & ink coverage analysis</p>
             </div>
           </div>
         </div>
       </header>
 
-      <main className="container max-w-4xl py-8 space-y-8">
+      <main className="container max-w-4xl py-8">
+        <Tabs defaultValue="imposition" className="space-y-6">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="imposition" className="gap-2">
+              <Calculator className="h-4 w-4" />
+              Imposition
+            </TabsTrigger>
+            <TabsTrigger value="ink-coverage" className="gap-2">
+              <Droplets className="h-4 w-4" />
+              Ink Coverage
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="imposition" className="space-y-8">
         {/* Step — PDF Import */}
         <section className="space-y-3">
           <StepHeader number={step++} title="Book PDF" />
@@ -328,6 +344,14 @@ const Index = () => {
             )}
           </>
         )}
+          </TabsContent>
+
+          <TabsContent value="ink-coverage">
+            <Suspense fallback={<div className="py-12 text-center text-muted-foreground">Loading…</div>}>
+              <InkCoveragePage />
+            </Suspense>
+          </TabsContent>
+        </Tabs>
       </main>
     </div>
   );
