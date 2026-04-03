@@ -344,6 +344,14 @@ const Index = () => {
             )}
           </>
         )}
+          </TabsContent>
+
+          <TabsContent value="ink-coverage">
+            <Suspense fallback={<div className="py-12 text-center text-muted-foreground">Loading…</div>}>
+              <InkCoveragePage />
+            </Suspense>
+          </TabsContent>
+        </Tabs>
       </main>
     </div>
   );
