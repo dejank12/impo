@@ -58,6 +58,26 @@ const SinglePaperCheck = ({
     return calcImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
   }, [selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
 
+  // Notify parent of results
+  useEffect(() => {
+    if (!selectedDevice || !selectedPaper) {
+      onResultsChange?.(null);
+      return;
+    }
+    const bestBlock = blockResults[0] || null;
+    const bestCover = coverResultsList[0] || null;
+    if (!bestBlock && !bestCover) {
+      onResultsChange?.(null);
+      return;
+    }
+    onResultsChange?.({
+      blockResult: bestBlock,
+      coverResult: bestCover,
+      deviceName: selectedDevice.name,
+      paperName: `${selectedPaper.name} (${selectedPaper.width}×${selectedPaper.height})`,
+    });
+  }, [blockResults, coverResultsList, selectedDevice, selectedPaper, onResultsChange]);
+
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="flex items-center gap-2 w-full text-left py-2 group">

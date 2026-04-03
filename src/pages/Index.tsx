@@ -277,6 +277,7 @@ const Index = () => {
                 coverEnabled={coverEnabled}
                 wpdf={pdfInfo.width}
                 hpdf={pdfInfo.height}
+                onResultsChange={setSingleCheckResults}
               />
             )}
           </>
