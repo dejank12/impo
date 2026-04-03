@@ -143,14 +143,15 @@ const Index = () => {
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card">
         <div className="container max-w-4xl py-6">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary text-primary-foreground">
-              <BookOpen className="h-5 w-5" />
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <img src="/imposinator_logo.png" alt="Imposinator" className="h-10 w-auto" />
+              <div>
+                <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator</h1>
+                <p className="text-sm text-muted-foreground italic">Hasta la vista, waste.</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">Print Production Calculator</h1>
-              <p className="text-sm text-muted-foreground">Imposition layout & ink coverage analysis</p>
-            </div>
+            <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
           </div>
         </div>
       </header>
