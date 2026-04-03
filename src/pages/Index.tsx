@@ -9,6 +9,7 @@ import CoverSection from '@/components/CoverSection';
 import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
+import SinglePaperCheck from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
