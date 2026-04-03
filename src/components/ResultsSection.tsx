@@ -82,6 +82,10 @@ const ResultsSection = ({
       bestCover,
       blockSuggestions,
       coverSuggestions,
+      singleCheckBlock,
+      singleCheckCover,
+      singleCheckDeviceName,
+      singleCheckPaperName,
     });
   };
 
