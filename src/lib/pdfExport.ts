@@ -1,5 +1,5 @@
 import jsPDF from 'jspdf';
-import { ImpositionResult, BindingType, PaperType, SignatureSplit } from './types';
+import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult } from './types';
 import { OptimizationSuggestion } from './calculations';
 
 interface ExportData {
@@ -27,6 +27,8 @@ interface ExportData {
   singleCheckCover?: ImpositionResult | null;
   singleCheckDeviceName?: string;
   singleCheckPaperName?: string;
+  mixedBlockResult?: MixedImpositionResult | null;
+  mixedCoverResult?: MixedImpositionResult | null;
 }
 
 const BINDING_LABELS: Record<BindingType, string> = {
@@ -394,6 +396,26 @@ export function exportResultsPdf(data: ExportData) {
       labelValue('Orientation', data.singleCheckCover.orientation);
       labelValue('Waste', `${data.singleCheckCover.waste}%`);
     }
+  }
+
+  // --- Section: Mixed Orientation Results ---
+  const drawMixed = (title: string, mixed: MixedImpositionResult) => {
+    sectionTitle(title);
+    labelValue('Device', mixed.device.name);
+    labelValue('Sheet', `${mixed.paper.name} (${mixed.paper.width} x ${mixed.paper.height} mm)`);
+    labelValue('Split', `${mixed.splitDirection} at ${mixed.splitPosition.toFixed(1)} mm`);
+    labelValue('Zone A', `${mixed.zoneA.cols} x ${mixed.zoneA.rows} ${mixed.zoneA.orientation} (${mixed.zoneA.cols * mixed.zoneA.rows} pages)`);
+    labelValue('Zone B', `${mixed.zoneB.cols} x ${mixed.zoneB.rows} ${mixed.zoneB.orientation} (${mixed.zoneB.cols * mixed.zoneB.rows} pages)`);
+    labelValue('Total per sheet', `${mixed.totalPagesPerSheet}`);
+    labelValue('Waste', `${mixed.waste}%`);
+    y += 3;
+  };
+
+  if (data.mixedBlockResult) {
+    drawMixed('Block — Mixed Orientation', data.mixedBlockResult);
+  }
+  if (data.mixedCoverResult) {
+    drawMixed('Cover — Mixed Orientation', data.mixedCoverResult);
   }
 
   doc.save('imposition-report.pdf');

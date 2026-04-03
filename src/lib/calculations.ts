@@ -1,4 +1,4 @@
-import { BindingType, PdfInfo, PrintDevice, PaperSize, ImpositionResult, SignatureSplit } from './types';
+import { BindingType, PdfInfo, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, SignatureSplit } from './types';
 
 export function calcRealDimensions(
   pdf: PdfInfo,
@@ -116,6 +116,105 @@ export function calcImposition(
   }
 
   return results;
+}
+
+export function calcMixedImposition(
+  wr: number,
+  hr: number,
+  device: PrintDevice,
+  paper: PaperSize,
+  cutMarks: number
+): MixedImpositionResult | null {
+  const sw = Math.min(paper.width, paper.height);
+  const lw = Math.max(paper.width, paper.height);
+  const effectiveShortMargin = getEffectiveShortMargin(device, sw);
+  const printableW = sw - 2 * effectiveShortMargin - 2 * cutMarks;
+  const printableH = lw - 2 * device.longSideMargin - 2 * cutMarks;
+
+  if (printableW <= 0 || printableH <= 0) return null;
+
+  // Get best single-orientation count
+  const singleResults = calcImposition(wr, hr, device, paper, cutMarks);
+  const bestSingle = singleResults.length > 0
+    ? Math.max(...singleResults.map(r => r.totalPagesPerSheet))
+    : 0;
+
+  let best: MixedImpositionResult | null = null;
+
+  const tryCandidate = (
+    dir: 'horizontal' | 'vertical',
+    splitPos: number,
+    zoneA: { cols: number; rows: number; orientation: 'portrait' | 'landscape' },
+    zoneB: { cols: number; rows: number; orientation: 'portrait' | 'landscape' }
+  ) => {
+    const total = zoneA.cols * zoneA.rows + zoneB.cols * zoneB.rows;
+    if (total <= bestSingle) return;
+    if (zoneA.cols * zoneA.rows === 0 || zoneB.cols * zoneB.rows === 0) return;
+
+    const usedA_W = zoneA.orientation === 'portrait' ? zoneA.cols * wr : zoneA.cols * hr;
+    const usedA_H = zoneA.orientation === 'portrait' ? zoneA.rows * hr : zoneA.rows * wr;
+    const usedB_W = zoneB.orientation === 'portrait' ? zoneB.cols * wr : zoneB.cols * hr;
+    const usedB_H = zoneB.orientation === 'portrait' ? zoneB.rows * hr : zoneB.rows * wr;
+    const usedArea = usedA_W * usedA_H + usedB_W * usedB_H;
+    const waste = Math.round(((paper.width * paper.height - usedArea) / (paper.width * paper.height)) * 1000) / 10;
+
+    if (!best || total > best.totalPagesPerSheet || (total === best.totalPagesPerSheet && waste < best.waste)) {
+      best = {
+        device, paper, splitDirection: dir, splitPosition: splitPos,
+        zoneA, zoneB, totalPagesPerSheet: total, waste,
+        printableWidth: printableW, printableHeight: printableH,
+      };
+    }
+  };
+
+  // Horizontal splits: zone A on top, zone B on bottom
+  // Try portrait on top + landscape on bottom, and vice versa
+  for (const [topOri, botOri] of [['portrait', 'landscape'], ['landscape', 'portrait']] as const) {
+    const topPageW = topOri === 'portrait' ? wr : hr;
+    const topPageH = topOri === 'portrait' ? hr : wr;
+    const botPageW = botOri === 'portrait' ? wr : hr;
+    const botPageH = botOri === 'portrait' ? hr : wr;
+
+    const topCols = Math.floor(printableW / topPageW);
+    const botCols = Math.floor(printableW / botPageW);
+    if (topCols === 0 || botCols === 0) continue;
+
+    const maxTopRows = Math.floor(printableH / topPageH);
+    for (let topRows = 1; topRows <= maxTopRows; topRows++) {
+      const remaining = printableH - topRows * topPageH;
+      const botRows = Math.floor(remaining / botPageH);
+      if (botRows === 0) continue;
+      tryCandidate('horizontal', topRows * topPageH,
+        { cols: topCols, rows: topRows, orientation: topOri },
+        { cols: botCols, rows: botRows, orientation: botOri }
+      );
+    }
+  }
+
+  // Vertical splits: zone A on left, zone B on right
+  for (const [leftOri, rightOri] of [['portrait', 'landscape'], ['landscape', 'portrait']] as const) {
+    const leftPageW = leftOri === 'portrait' ? wr : hr;
+    const leftPageH = leftOri === 'portrait' ? hr : wr;
+    const rightPageW = rightOri === 'portrait' ? wr : hr;
+    const rightPageH = rightOri === 'portrait' ? hr : wr;
+
+    const leftRows = Math.floor(printableH / leftPageH);
+    const rightRows = Math.floor(printableH / rightPageH);
+    if (leftRows === 0 || rightRows === 0) continue;
+
+    const maxLeftCols = Math.floor(printableW / leftPageW);
+    for (let leftCols = 1; leftCols <= maxLeftCols; leftCols++) {
+      const remaining = printableW - leftCols * leftPageW;
+      const rightCols = Math.floor(remaining / rightPageW);
+      if (rightCols === 0) continue;
+      tryCandidate('vertical', leftCols * leftPageW,
+        { cols: leftCols, rows: leftRows, orientation: leftOri },
+        { cols: rightCols, rows: rightRows, orientation: rightOri }
+      );
+    }
+  }
+
+  return best;
 }
 
 export interface OptimizationSuggestion {

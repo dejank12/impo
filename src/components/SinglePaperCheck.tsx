@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
-import { PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
-import { calcImposition } from '@/lib/calculations';
-import SheetVisualization from './SheetVisualization';
+import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult } from '@/lib/types';
+import { calcImposition, calcMixedImposition } from '@/lib/calculations';
+import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronDown, Search } from 'lucide-react';
@@ -25,10 +25,11 @@ interface SinglePaperCheckProps {
   wpdf: number;
   hpdf: number;
   onResultsChange?: (results: SingleCheckResults | null) => void;
+  mixedOrientations?: boolean;
 }
 
 const SinglePaperCheck = ({
-  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange
+  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange, mixedOrientations
 }: SinglePaperCheckProps) => {
   const [open, setOpen] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
@@ -42,7 +43,6 @@ const SinglePaperCheck = ({
   const selectedDevice = devices.find(d => d.id === selectedDeviceId);
   const selectedPaper = filteredPapers.find(p => p.id === selectedPaperId);
 
-  // Reset paper when device changes
   const handleDeviceChange = (id: string) => {
     setSelectedDeviceId(id);
     setSelectedPaperId('');
@@ -58,7 +58,16 @@ const SinglePaperCheck = ({
     return calcImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
   }, [selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
 
-  // Notify parent of results
+  const mixedBlock = useMemo(() => {
+    if (!mixedOrientations || !selectedDevice || !selectedPaper) return null;
+    return calcMixedImposition(wrBlock, hrBlock, selectedDevice, selectedPaper, cutMarks);
+  }, [mixedOrientations, selectedDevice, selectedPaper, wrBlock, hrBlock, cutMarks]);
+
+  const mixedCover = useMemo(() => {
+    if (!mixedOrientations || !selectedDevice || !selectedPaper || !coverEnabled || !wrCover || !hrCover) return null;
+    return calcMixedImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
+  }, [mixedOrientations, selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
+
   useEffect(() => {
     if (!selectedDevice || !selectedPaper) {
       onResultsChange?.(null);
@@ -137,6 +146,11 @@ const SinglePaperCheck = ({
                 />
               ))}
             </div>
+            {mixedBlock && (
+              <div className="mt-2">
+                <MixedSheetVisualization result={mixedBlock} wr={wrBlock} hr={hrBlock} label="⚡ Mixed" />
+              </div>
+            )}
           </div>
         )}
 
@@ -156,6 +170,11 @@ const SinglePaperCheck = ({
                 />
               ))}
             </div>
+            {mixedCover && (
+              <div className="mt-2">
+                <MixedSheetVisualization result={mixedCover} wr={wrCover || 0} hr={hrCover || 0} label="⚡ Mixed" />
+              </div>
+            )}
           </div>
         )}
       </CollapsibleContent>

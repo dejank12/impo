@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import { BookOpen, Calculator } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
 import BindingSelector from '@/components/BindingSelector';
@@ -10,8 +11,8 @@ import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
-import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
+import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult } from '@/lib/types';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 
 const BINDING_LABELS: Record<BindingType, string> = {
@@ -34,6 +35,9 @@ const Index = () => {
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
   const [cutMarks, setCutMarks] = useState(3);
+  const [mixedOrientations, setMixedOrientations] = useState(false);
+  const [mixedBlockResult, setMixedBlockResult] = useState<MixedImpositionResult | null>(null);
+  const [mixedCoverResult, setMixedCoverResult] = useState<MixedImpositionResult | null>(null);
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
@@ -79,6 +83,34 @@ const Index = () => {
     setBlockResults(sortedBlock);
     setCoverResults(sortedCover);
     setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() });
+
+    // Mixed orientation calculation
+    if (mixedOrientations) {
+      let bestMixedBlock: MixedImpositionResult | null = null;
+      let bestMixedCover: MixedImpositionResult | null = null;
+      for (const dev of selectedDev) {
+        const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
+        for (const paper of devPapers) {
+          const mb = calcMixedImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks);
+          if (mb && (!bestMixedBlock || mb.totalPagesPerSheet > bestMixedBlock.totalPagesPerSheet || (mb.totalPagesPerSheet === bestMixedBlock.totalPagesPerSheet && mb.waste < bestMixedBlock.waste))) {
+            bestMixedBlock = mb;
+          }
+          if (coverEnabled && realCover) {
+            const cwr = realCover.wr + 2 * lamination;
+            const chr = realCover.hr + 2 * lamination;
+            const mc = calcMixedImposition(cwr, chr, dev, paper, cutMarks);
+            if (mc && (!bestMixedCover || mc.totalPagesPerSheet > bestMixedCover.totalPagesPerSheet || (mc.totalPagesPerSheet === bestMixedCover.totalPagesPerSheet && mc.waste < bestMixedCover.waste))) {
+              bestMixedCover = mc;
+            }
+          }
+        }
+      }
+      setMixedBlockResult(bestMixedBlock);
+      setMixedCoverResult(bestMixedCover);
+    } else {
+      setMixedBlockResult(null);
+      setMixedCoverResult(null);
+    }
 
     // Optimization suggestions for block
     const blockCalcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
@@ -216,6 +248,16 @@ const Index = () => {
             <section className="space-y-3">
               <StepHeader number={step++} title="Outside cut marks" />
               <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label="Cut mark distance" />
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="mixed-orientations"
+                  checked={mixedOrientations}
+                  onCheckedChange={(checked) => setMixedOrientations(checked === true)}
+                />
+                <label htmlFor="mixed-orientations" className="text-sm text-muted-foreground cursor-pointer">
+                  Try mixed orientations (guillotine-compatible)
+                </label>
+              </div>
             </section>
 
             {/* Calculate button */}
@@ -263,6 +305,8 @@ const Index = () => {
               singleCheckCover={singleCheckResults?.coverResult}
               singleCheckDeviceName={singleCheckResults?.deviceName}
               singleCheckPaperName={singleCheckResults?.paperName}
+              mixedBlockResult={mixedBlockResult}
+              mixedCoverResult={mixedCoverResult}
             />
 
             {/* Single paper check */}
@@ -279,6 +323,7 @@ const Index = () => {
                 wpdf={pdfInfo.width}
                 hpdf={pdfInfo.height}
                 onResultsChange={setSingleCheckResults}
+                mixedOrientations={mixedOrientations}
               />
             )}
           </>
