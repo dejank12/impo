@@ -1,72 +1,68 @@
 
 
-## Plan: Add optional mixed-orientation imposition calculation
+## Plan: Ink Coverage Tab — Color vs K Sheet Analysis
 
 ### What it does
-Adds a toggle checkbox "Try mixed orientations" that, when enabled, also calculates layouts where portrait and landscape pages share the same sheet — split by a single full-width or full-height guillotine cut. Only shown when the mixed result beats the best single-orientation result.
 
-### New type — `src/lib/types.ts`
+Adds a second tab "Ink Coverage" that analyzes a PDF to count how many physical sheets are Color vs K-only, based on binding type. Uses MuPDF.js (WASM) to render pages and detect color content. Validates CMYK color space on upload.
 
-```ts
-interface MixedImpositionResult {
-  device: PrintDevice;
-  paper: PaperSize;
-  splitDirection: 'horizontal' | 'vertical';
-  splitPosition: number; // mm from top or left
-  zoneA: { cols: number; rows: number; orientation: 'portrait' | 'landscape' };
-  zoneB: { cols: number; rows: number; orientation: 'portrait' | 'landscape' };
-  totalPagesPerSheet: number;
-  waste: number;
-  printableWidth: number;
-  printableHeight: number;
-}
+### Sheet composition logic by binding type
+
+**Perfect / Open binding**: Pages paired sequentially — (1,2), (3,4), (5,6)... Each pair = 1 sheet. Sheet is K only if both pages are K.
+
+**Saddle-stitch**: Total pages padded to nearest multiple of 4. Pages composed in booklet order — sheet 1 gets pages 1, 2, N, N-1; sheet 2 gets 3, 4, N-2, N-3; etc. Each sheet has 4 pages. Sheet is color if any of the 4 pages is color.
+
+**Sawing (perfect-sawing / hardcover)**: PDF divided into signatures (sets of 12, 16, 20, 24... pages — user picks set A and set B sizes, same as imposition tab). Within each signature, use saddle-stitch booklet logic to compose pages onto sheets. Each sheet has 4 pages.
+
+### User flow
+
+```text
+1. Upload PDF → detect color space (CMYK? RGB? Gray?)
+   → If not CMYK: show warning, suggest re-uploading CMYK PDF
+   → If grayscale: show info "all pages K-only"
+2. Pick binding type
+3. If perfect/open: just click "Analyze"
+   If saddle-stitch: just click "Analyze" (auto-pads to multiple of 4)
+   If sawing/hardcover: pick paper weight + set A/B sizes, then "Analyze"
+4. Results: page-level grid (green=K, orange=Color) + sheet summary table
 ```
 
-### New function — `src/lib/calculations.ts`
+### Files to create/change
 
-`calcMixedImposition(wr, hr, device, paper, cutMarks) → MixedImpositionResult | null`
+**1. Install `mupdf` package**
 
-Algorithm:
-1. Compute printable area (same as existing)
-2. **Horizontal splits**: for each number of portrait rows (1..max), compute portrait cols fitting full width, then in remaining height compute landscape rows/cols. Also try landscape-on-top + portrait-below.
-3. **Vertical splits**: same logic but columns left/right
-4. Pick the combination with most total pages (then least waste)
-5. Return only if total > best single-orientation count from `calcImposition`
+**2. `src/lib/types.ts`**
+- Add `PageColorResult { pageNumber: number; isColor: boolean; colorPixelRatio: number }`
+- Add `SheetColorResult { sheetNumber: number; isColor: boolean; pages: number[] }`
 
-### UI toggle — `src/pages/Index.tsx`
+**3. `src/lib/inkAnalysis.ts`** (new)
+- `detectColorSpace(arrayBuffer)` — inspect PDF for CMYK/RGB/Gray color spaces via MuPDF
+- `analyzePdfColors(arrayBuffer, onProgress)` — render each page at ~72 DPI, scan pixels for color content (threshold: if `|R-G| > 10 || |R-B| > 10 || |G-B| > 10` and color pixel ratio > 0.3%, page is color)
+- `composeSheets(pages[], binding, signatureSetSizes?)` — maps pages to physical sheets:
+  - Perfect/Open: sequential pairs
+  - Saddle-stitch: booklet wrap order, pad to multiple of 4
+  - Sawing: split into signatures of set A/B size, then booklet order within each signature
 
-- New state: `mixedOrientations: boolean` (default false)
-- Checkbox near the cut marks input: "Try mixed orientations"
-- When enabled + calculating: call `calcMixedImposition` for each device/paper combo, collect best mixed results for block and cover
-- Pass mixed results to `ResultsSection`
+**4. `src/components/InkCoveragePage.tsx`** (new)
+- Steps 1-3 reused from imposition: PdfImport, bleed (not needed here actually — ink analysis doesn't care about bleed), BindingSelector
+- For sawing/hardcover: show PaperSelector (for thickness) + signature set size controls (reuse from SignatureSection)
+- Color space badge after upload (green=CMYK, orange=RGB warning)
+- "Analyze" button → progress bar → results
+- Results display:
+  - Page grid: color-coded cells with page numbers
+  - Sheet composition table: sheet number, pages on it, color/K status
+  - Summary: "X color sheets / Y K-only sheets / Z total"
 
-### Display — `src/components/ResultsSection.tsx`
+**5. `src/pages/Index.tsx`**
+- Wrap existing content in `<Tabs>` (shadcn tabs component)
+- Tab 1 "Imposition" = current content unchanged
+- Tab 2 "Ink Coverage" = `<InkCoveragePage />`
+- Header stays above tabs
 
-- Accept optional `mixedBlockResult` and `mixedCoverResult` props
-- If present, show a card labeled "Mixed orientation" below the standard best result, with the visualization
+### Technical details
 
-### Visualization — `src/components/SheetVisualization.tsx`
-
-- New variant or component `MixedSheetVisualization` accepting `MixedImpositionResult`
-- Renders two colored zones (blue/green) with a dashed red line at the split
-- Labels each zone with orientation and count
-
-### SinglePaperCheck — `src/components/SinglePaperCheck.tsx`
-
-- Accept `mixedOrientations` prop
-- When enabled, also compute and display mixed result for the selected device/paper
-
-### PDF Export — `src/lib/pdfExport.ts`
-
-- Accept optional mixed results in `ExportData`
-- Render mixed section after standard results with zone details
-
-### Files to change
-1. `src/lib/types.ts` — add `MixedImpositionResult`
-2. `src/lib/calculations.ts` — add `calcMixedImposition`
-3. `src/components/SheetVisualization.tsx` — add mixed rendering
-4. `src/pages/Index.tsx` — toggle state, compute mixed results
-5. `src/components/ResultsSection.tsx` — display mixed results
-6. `src/components/SinglePaperCheck.tsx` — compute mixed for single check
-7. `src/lib/pdfExport.ts` — include in export
+- MuPDF WASM (~5MB) loaded lazily only when Ink Coverage tab is first used
+- Analysis at 72 DPI for speed (~10-15s for 300 pages)
+- The `composeSheets` function for sawing reuses the same set-size logic from `calcSignatureSplit` in calculations.ts
+- For saddle-stitch booklet order with N pages: sheet i gets pages [2i+1, 2i+2, N-2i, N-2i-1] (0-indexed i)
 
