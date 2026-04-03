@@ -7,7 +7,7 @@ export function detectColorSpace(data: ArrayBuffer): DetectedColorSpace {
   const bytes = new Uint8Array(data);
   const text = new TextDecoder('latin1').decode(bytes);
 
-  const hasCMYK = /\/DeviceCMYK/i.test(text) || /\/ICCBased/.test(text) && /CMYK/i.test(text);
+  const hasCMYK = /\/DeviceCMYK/i.test(text) || (/\/ICCBased/.test(text) && /CMYK/i.test(text)) || /\/Separation\s/.test(text);
   const hasRGB = /\/DeviceRGB/i.test(text);
   const hasGray = /\/DeviceGray/i.test(text);
 
