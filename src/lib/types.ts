@@ -1,4 +1,4 @@
-export type BindingType = 'perfect' | 'perfect-sawing' | 'hardcover' | 'saddle-stitch';
+export type BindingType = 'perfect' | 'perfect-sawing' | 'hardcover' | 'saddle-stitch' | 'free-bind';
 
 export interface PdfInfo {
   width: number;   // Wpdf in mm

@@ -34,6 +34,7 @@ const BINDING_LABELS: Record<BindingType, string> = {
   'perfect-sawing': 'Perfect Binding + Sawing',
   'hardcover': 'Hardcover',
   'saddle-stitch': 'Saddle Stitch',
+  'free-bind': 'Free Bind',
 };
 
 function transliterate(str: string): string {
@@ -135,6 +136,12 @@ export function exportResultsPdf(data: ExportData) {
           `Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
           `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
         ];
+      case 'free-bind':
+        return [
+          `Binding: Free Bind — loose sheets with cover, same block layout as perfect binding.`,
+          `Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
+          `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
+        ];
       case 'perfect-sawing':
         return [
           `Binding: Perfect + Sawing — pages printed in pairs (2-up), bleed on outer edges.`,
@@ -232,6 +239,10 @@ export function exportResultsPdf(data: ExportData) {
         coverLines.push(`Hr = Hpdf + 6 + 2 x 20 = ${h} + 6 + 40 = ${(h + 6 + 40).toFixed(1)} mm`);
         break;
       case 'saddle-stitch':
+        coverLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${(w + 2 * b).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
+        break;
+      case 'free-bind':
         coverLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${(w + 2 * b).toFixed(1)} mm`);
         coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
         break;
