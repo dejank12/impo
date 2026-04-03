@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Settings, Plus, Trash2 } from 'lucide-react';
+import { Settings, Plus, Trash2, Pencil, Check, X, Search } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,14 @@ interface PaperSelectorProps {
 const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPaperChange }: PaperSelectorProps) => {
   const [editOpen, setEditOpen] = useState(false);
   const [newPaper, setNewPaper] = useState<Omit<PaperType, 'id'>>({ name: '', weight: 80, thickness: 0.1 });
+  const [searchTerm, setSearchTerm] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<PaperType | null>(null);
+
+  const filteredPapers = papers.filter(p =>
+    p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    p.weight.toString().includes(searchTerm)
+  );
 
   const addPaper = () => {
     if (!newPaper.name) return;
@@ -25,6 +33,28 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
   };
 
   const removePaper = (id: string) => onPapersChange(papers.filter(p => p.id !== id));
+
+  const startEdit = (p: PaperType) => {
+    setEditingId(p.id);
+    setEditDraft({ ...p });
+  };
+
+  const saveEdit = () => {
+    if (!editDraft || !editDraft.name) return;
+    onPapersChange(papers.map(p => p.id === editDraft.id ? editDraft : p));
+    setEditingId(null);
+    setEditDraft(null);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditDraft(null);
+  };
+
+  const handleEditKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') saveEdit();
+    if (e.key === 'Escape') cancelEdit();
+  };
 
   return (
     <div className="flex items-end gap-3">
@@ -44,7 +74,7 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
         </Select>
       </div>
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+      <Dialog open={editOpen} onOpenChange={(open) => { setEditOpen(open); if (!open) { setSearchTerm(''); cancelEdit(); } }}>
         <DialogTrigger asChild>
           <Button variant="outline" size="icon"><Settings className="h-4 w-4" /></Button>
         </DialogTrigger>
@@ -53,26 +83,86 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
             <DialogTitle>Manage paper types</DialogTitle>
           </DialogHeader>
 
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search by name or weight…"
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Weight</TableHead>
                 <TableHead>Thickness</TableHead>
-                <TableHead className="w-10"></TableHead>
+                <TableHead className="w-20"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {papers.map(p => (
+              {filteredPapers.map(p => (
                 <TableRow key={p.id}>
-                  <TableCell className="font-mono text-sm">{p.name}</TableCell>
-                  <TableCell className="font-mono text-sm">{p.weight} gsm</TableCell>
-                  <TableCell className="font-mono text-sm">{p.thickness} mm</TableCell>
-                  <TableCell>
-                    <Button variant="ghost" size="icon" onClick={() => removePaper(p.id)}>
-                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                    </Button>
-                  </TableCell>
+                  {editingId === p.id && editDraft ? (
+                    <>
+                      <TableCell>
+                        <Input
+                          value={editDraft.name}
+                          onChange={e => setEditDraft(d => d ? { ...d, name: e.target.value } : d)}
+                          onKeyDown={handleEditKeyDown}
+                          className="h-8 text-sm"
+                          autoFocus
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          value={editDraft.weight}
+                          onChange={e => setEditDraft(d => d ? { ...d, weight: +e.target.value } : d)}
+                          onKeyDown={handleEditKeyDown}
+                          className="h-8 w-20 text-sm"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          value={editDraft.thickness}
+                          step="0.01"
+                          onChange={e => setEditDraft(d => d ? { ...d, thickness: +e.target.value } : d)}
+                          onKeyDown={handleEditKeyDown}
+                          className="h-8 w-20 text-sm"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={saveEdit}>
+                            <Check className="h-3.5 w-3.5 text-green-600" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={cancelEdit}>
+                            <X className="h-3.5 w-3.5 text-muted-foreground" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </>
+                  ) : (
+                    <>
+                      <TableCell className="font-mono text-sm">{p.name}</TableCell>
+                      <TableCell className="font-mono text-sm">{p.weight} gsm</TableCell>
+                      <TableCell className="font-mono text-sm">{p.thickness} mm</TableCell>
+                      <TableCell>
+                        <div className="flex gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(p)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removePaper(p.id)}>
+                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
