@@ -75,22 +75,37 @@ const InkCoveragePage = () => {
     setPdfPages(doc.numPages);
   };
 
-  const handleAnalyze = async () => {
-    if (!pdfData) return;
-    setAnalyzing(true);
-    setProgress({ current: 0, total: pdfPages });
-    try {
-      const results = await analyzePdfColors(pdfData, (current, total) => {
-        setProgress({ current, total });
-      });
-      setPageResults(results);
-
+  // Auto-recompose sheets when binding/signature changes
+  useEffect(() => {
+    if (pageResults) {
       const sheets = composeSheets(
-        results,
+        pageResults,
         binding,
         showSignature && sigSplit ? sigSplit : undefined
       );
       setSheetResults(sheets);
+    }
+  }, [pageResults, binding, sigSplit, showSignature]);
+
+  const handleAnalyze = async () => {
+    if (!pdfData) return;
+    if (pageResults) {
+      // Already have page results, just recompose
+      const sheets = composeSheets(
+        pageResults,
+        binding,
+        showSignature && sigSplit ? sigSplit : undefined
+      );
+      setSheetResults(sheets);
+      return;
+    }
+    setAnalyzing(true);
+    setProgress({ current: 0, total: pdfPages });
+    try {
+      const results = await analyzePdfColors(pdfData.slice(0), (current, total) => {
+        setProgress({ current, total });
+      });
+      setPageResults(results);
     } catch (err) {
       console.error('Analysis error:', err);
     } finally {
