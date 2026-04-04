@@ -194,7 +194,7 @@ const InkCoveragePage = () => {
           {/* Step — Binding */}
           <section className="space-y-3">
             <StepHeader number={step++} title="Binding type" />
-            <BindingSelector value={binding} onChange={b => { setBinding(b); setPageResults(null); setSheetResults(null); }} />
+            <BindingSelector value={binding} onChange={b => { setBinding(b); setSheetResults(null); }} />
           </section>
 
           {/* Step — Paper (for sawing/hardcover) */}
