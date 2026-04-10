@@ -3,7 +3,7 @@ import jsPDF from 'jspdf';
 import { SheetColorResult, BindingType } from './types';
 
 export function downloadBlob(data: Uint8Array | ArrayBuffer, filename: string, mime = 'application/pdf') {
-  const blob = new Blob([data], { type: mime });
+  const blob = new Blob([data instanceof ArrayBuffer ? data : (data as any).buffer ?? data], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
