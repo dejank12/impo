@@ -1,31 +1,27 @@
 
 
-## Plan: Rename tab to "Color Whisperer" and add Fiery insertion guide
+## Plan: Add page pairs under color/BW page lists
 
-### Changes
+### What changes
 
-**1. Rename tab — `src/pages/Index.tsx` (line 168)**
-- Change `Ink Coverage` to `Color Whisperer`
+**`src/components/InkCoveragePage.tsx`** — In the "Page-level detail" collapsible section (lines 322-331), add a second line under each page list showing the **page pairs** (i.e., the physical sheet pairs that contain those pages).
 
-**2. Add page-level lists and Fiery insertion guide — `src/components/InkCoveragePage.tsx`**
+### How it works
 
-After the existing sheet summary/ranges, add three collapsible sections:
+- **Color page pairs**: Take `colorSheets` (already computed), map each sheet's `.pages` array into pair notation (e.g., `1-2`, `3-4`), join with commas. Count = `colorSheets.length`.
+- **BW page pairs**: Same using `kSheets`.
 
-**a) Color pages list** — derive from `pageResults`, show compact ranges of color page numbers
+This shows the user:
+```
+Color pages (18): 1, 3-4, 11-12, 21, 28-31, ...
+Color page PAIRS (12): 1-2, 3-4, 11-12, 21-22, 28-32, ...
 
-**b) BW pages list** — same for BW pages
+BW pages (82): 2, 5-10, 13-20, ...
+BW page PAIRS (38): ...
+```
 
-**c) Fiery insertion guide** — computed from `pageResults`:
-- Walk pages 1..N in order
-- Count cumulative BW pages
-- When a color page group starts, record `{ afterBwPage: cumulativeBw, insertCount: groupSize }`
-- Display as table: `after 2 /2/, after 8 /2/`
+### Implementation
 
-The logic: color pages are pre-printed and loaded in a tray. The BW job runs, and at each insertion point Fiery pulls from the color tray. So positions are relative to the BW-only page stream.
-
-**Helper functions** (added to `InkCoveragePage.tsx`):
-- `formatPageRanges(pages: number[])` — reuse range-formatting logic for page numbers
-- `computeInsertionGuide(pageResults)` — returns array of `{ afterBwPage, insertCount }`
-
-**UI**: Use Collapsible components (already available) for the three sections, keeping the main view clean.
+- Compute two `useMemo` values: `colorPairs` and `bwPairs` from `colorSheets`/`kSheets`, formatting each sheet's pages as `min-max` (or single number if only 1 page).
+- Add a muted secondary line under each existing page range in the collapsible.
 
