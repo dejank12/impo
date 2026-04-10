@@ -1,27 +1,37 @@
 
 
-## Plan: Add page pairs under color/BW page lists
+## Plan: Split PDF by color/BW and export analysis report
 
-### What changes
+### What the user gets
 
-**`src/components/InkCoveragePage.tsx`** — In the "Page-level detail" collapsible section (lines 322-331), add a second line under each page list showing the **page pairs** (i.e., the physical sheet pairs that contain those pages).
+1. **Split PDF** — Two buttons: "Download Color pages PDF" and "Download BW pages PDF" that extract the respective pages from the uploaded PDF into separate downloadable files
+2. **Export Analysis PDF** — A button that generates a PDF report containing: sheet summary, color/BW page lists, page pairs, and the Fiery insertion guide
 
-### How it works
+### Technical approach
 
-- **Color page pairs**: Take `colorSheets` (already computed), map each sheet's `.pages` array into pair notation (e.g., `1-2`, `3-4`), join with commas. Count = `colorSheets.length`.
-- **BW page pairs**: Same using `kSheets`.
+**New dependency**: `pdf-lib` (lightweight, client-side PDF manipulation — extract pages by index)
 
-This shows the user:
-```
-Color pages (18): 1, 3-4, 11-12, 21, 28-31, ...
-Color page PAIRS (12): 1-2, 3-4, 11-12, 21-22, 28-32, ...
+**File changes**:
 
-BW pages (82): 2, 5-10, 13-20, ...
-BW page PAIRS (38): ...
-```
+**1. `src/components/InkCoveragePage.tsx`**
+- Add three export buttons in the Results section (after the summary cards):
+  - "Download Color PDF" — extracts color sheet pages into a new PDF
+  - "Download BW PDF" — extracts BW sheet pages into a new PDF  
+  - "Export Analysis PDF" — generates a text-based report PDF
+- Import and call new helper functions for each
 
-### Implementation
+**2. New file: `src/lib/colorWhispererExport.ts`**
+- `splitPdfByColor(pdfData: ArrayBuffer, colorPageNumbers: number[], bwPageNumbers: number[])` — uses `pdf-lib` to create two PDFs, returns `{ colorPdf: Uint8Array, bwPdf: Uint8Array }`
+- `exportAnalysisPdf(data)` — uses `jsPDF` (already installed) to generate a report containing:
+  - File name, page count, binding type
+  - Color sheets count + ranges
+  - BW sheets count + ranges
+  - Color pages list + pairs
+  - BW pages list + pairs
+  - Fiery insertion guide table + summary string
+- Utility: `downloadBlob(data, filename)` helper
 
-- Compute two `useMemo` values: `colorPairs` and `bwPairs` from `colorSheets`/`kSheets`, formatting each sheet's pages as `min-max` (or single number if only 1 page).
-- Add a muted secondary line under each existing page range in the collapsible.
+### Page extraction logic
+
+For the split PDFs, we use the **pages from sheets** (not individual color/BW pages), since physical printing is sheet-based. Color PDF gets all pages belonging to color sheets, BW PDF gets all pages belonging to BW sheets. This matches the Fiery workflow.
 
