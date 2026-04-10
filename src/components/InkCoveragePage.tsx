@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight } from 'lucide-react';
+import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,6 +15,7 @@ import { BindingType, PaperType, PageColorResult, SheetColorResult, DetectedColo
 import { detectColorSpace, analyzePdfColors, composeSheets } from '@/lib/inkAnalysis';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
+import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
 
 const InkCoveragePage = () => {
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
