@@ -127,6 +127,26 @@ const InkCoveragePage = () => {
     return pageResults.filter(p => !p.isColor).map(p => p.pageNumber);
   }, [pageResults]);
 
+  const colorPairsStr = useMemo(() => {
+    if (!sheetResults) return '';
+    const pairs = sheetResults.filter(s => s.isColor).map(s => {
+      const min = Math.min(...s.pages);
+      const max = Math.max(...s.pages);
+      return min === max ? `${min}` : `${min}-${max}`;
+    });
+    return pairs.join(', ');
+  }, [sheetResults]);
+
+  const bwPairsStr = useMemo(() => {
+    if (!sheetResults) return '';
+    const pairs = sheetResults.filter(s => !s.isColor).map(s => {
+      const min = Math.min(...s.pages);
+      const max = Math.max(...s.pages);
+      return min === max ? `${min}` : `${min}-${max}`;
+    });
+    return pairs.join(', ');
+  }, [sheetResults]);
+
   const insertionGuide = useMemo(() => {
     if (!pageResults) return [];
     const guide: { afterBwPage: number; insertCount: number }[] = [];
@@ -320,15 +340,27 @@ const InkCoveragePage = () => {
                   Page-level detail
                 </CollapsibleTrigger>
                 <CollapsibleContent className="pt-3 space-y-3">
-                  <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
-                    <div className="text-sm font-semibold mb-1">Color pages ({colorPages.length})</div>
-                    <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(colorPages)}</div>
-                  </div>
-                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
-                    <div className="text-sm font-semibold mb-1">BW pages ({bwPages.length})</div>
-                    <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(bwPages)}</div>
-                  </div>
-                </CollapsibleContent>
+                   <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
+                     <div className="text-sm font-semibold mb-1">Color pages ({colorPages.length})</div>
+                     <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(colorPages)}</div>
+                     {colorPairsStr && (
+                       <div className="mt-2 pt-2 border-t border-orange-500/20">
+                         <div className="text-sm font-semibold mb-1">Color page PAIRS ({colorSheets.length})</div>
+                         <div className="text-xs font-mono text-muted-foreground">{colorPairsStr}</div>
+                       </div>
+                     )}
+                   </div>
+                   <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+                     <div className="text-sm font-semibold mb-1">BW pages ({bwPages.length})</div>
+                     <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(bwPages)}</div>
+                     {bwPairsStr && (
+                       <div className="mt-2 pt-2 border-t border-emerald-500/20">
+                         <div className="text-sm font-semibold mb-1">BW page PAIRS ({kSheets.length})</div>
+                         <div className="text-xs font-mono text-muted-foreground">{bwPairsStr}</div>
+                       </div>
+                     )}
+                   </div>
+                 </CollapsibleContent>
               </Collapsible>
 
               {/* Fiery insertion guide */}
