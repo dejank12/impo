@@ -326,7 +326,7 @@ const InkCoveragePage = () => {
               <div className="flex flex-wrap gap-3">
                 <Button
                   variant="outline"
-                  className="gap-2"
+                  className="gap-2 bg-orange-500 text-white hover:bg-orange-600 border-orange-500"
                   onClick={async () => {
                     if (!pdfData || !sheetResults) return;
                     const colorPageNums = sheetResults.filter(s => s.isColor).flatMap(s => s.pages).sort((a, b) => a - b);
@@ -341,7 +341,7 @@ const InkCoveragePage = () => {
                 </Button>
                 <Button
                   variant="outline"
-                  className="gap-2"
+                  className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600"
                   onClick={async () => {
                     if (!pdfData || !sheetResults) return;
                     const bwPageNums = sheetResults.filter(s => !s.isColor).flatMap(s => s.pages).sort((a, b) => a - b);
@@ -356,7 +356,7 @@ const InkCoveragePage = () => {
                 </Button>
                 <Button
                   variant="outline"
-                  className="gap-2"
+                  className="gap-2 bg-blue-600 text-white hover:bg-blue-700 border-blue-600"
                   onClick={() => {
                     if (!sheetResults || !pageResults) return;
                     exportAnalysisPdf({
