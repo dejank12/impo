@@ -57,7 +57,23 @@ interface AnalysisData {
   insertionString: string;
 }
 
-export function exportAnalysisPdf(data: AnalysisData) {
+async function loadImageAsBase64(url: string): Promise<string> {
+  const res = await fetch(url);
+  const blob = await res.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function exportAnalysisPdf(data: AnalysisData) {
+  const [imposinatorLogo, birografLogo] = await Promise.all([
+    loadImageAsBase64('/imposinator_logo.png').catch(() => ''),
+    loadImageAsBase64('/birograf_logo.png').catch(() => ''),
+  ]);
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
   const margin = 15;
@@ -121,6 +137,33 @@ export function exportAnalysisPdf(data: AnalysisData) {
     addGap(4);
     addLine('Summary string:', 9, true);
     addLine(data.insertionString, 9);
+  }
+
+  // Draw branded footer on every page
+  const pageCount = (doc as any).internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    const footerY = 279;
+    // Separator line
+    doc.setDrawColor(180);
+    doc.setLineWidth(0.3);
+    doc.line(margin, footerY - 4, W - margin, footerY - 4);
+    // Left: Imposinator logo + text
+    if (imposinatorLogo) {
+      try { doc.addImage(imposinatorLogo, 'PNG', margin, footerY - 3, 8, 8); } catch {}
+    }
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(80);
+    doc.text('BiroGraf Imposinator', margin + 10, footerY + 1);
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(6);
+    doc.text('Hasta la vista, waste.', margin + 10, footerY + 4);
+    // Right: BiroGraf logo
+    if (birografLogo) {
+      try { doc.addImage(birografLogo, 'PNG', W - margin - 25, footerY - 3, 25, 8); } catch {}
+    }
+    doc.setTextColor(0);
   }
 
   const pdfBytes = doc.output('arraybuffer');

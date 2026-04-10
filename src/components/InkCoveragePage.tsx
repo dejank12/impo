@@ -357,9 +357,9 @@ const InkCoveragePage = () => {
                 <Button
                   variant="outline"
                   className="gap-2 bg-blue-600 text-white hover:bg-blue-700 border-blue-600"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!sheetResults || !pageResults) return;
-                    exportAnalysisPdf({
+                    await exportAnalysisPdf({
                       fileName: pdfFileName,
                       totalPages: pdfPages,
                       binding,
