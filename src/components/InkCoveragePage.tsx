@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2 } from 'lucide-react';
+import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,6 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import BindingSelector from '@/components/BindingSelector';
 import NumberInput from '@/components/NumberInput';
 import SignatureSection from '@/components/SignatureSection';
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible';
 import PaperSelector from '@/components/PaperSelector';
 import { BindingType, PaperType, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
 import { detectColorSpace, analyzePdfColors, composeSheets } from '@/lib/inkAnalysis';
@@ -116,17 +117,54 @@ const InkCoveragePage = () => {
   const colorSheets = sheetResults?.filter(s => s.isColor) ?? [];
   const kSheets = sheetResults?.filter(s => !s.isColor) ?? [];
 
+  const colorPages = useMemo(() => {
+    if (!pageResults) return [];
+    return pageResults.filter(p => p.isColor).map(p => p.pageNumber);
+  }, [pageResults]);
+
+  const bwPages = useMemo(() => {
+    if (!pageResults) return [];
+    return pageResults.filter(p => !p.isColor).map(p => p.pageNumber);
+  }, [pageResults]);
+
+  const insertionGuide = useMemo(() => {
+    if (!pageResults) return [];
+    const guide: { afterBwPage: number; insertCount: number }[] = [];
+    let cumulativeBw = 0;
+    let i = 0;
+    while (i < pageResults.length) {
+      if (pageResults[i].isColor) {
+        let count = 0;
+        while (i < pageResults.length && pageResults[i].isColor) {
+          count++;
+          i++;
+        }
+        guide.push({ afterBwPage: cumulativeBw, insertCount: count });
+      } else {
+        cumulativeBw++;
+        i++;
+      }
+    }
+    return guide;
+  }, [pageResults]);
+
   const formatRanges = (sheets: SheetColorResult[]): string => {
     if (sheets.length === 0) return '—';
     const nums = sheets.map(s => s.sheetNumber).sort((a, b) => a - b);
+    return formatNumberRanges(nums);
+  };
+
+  const formatNumberRanges = (nums: number[]): string => {
+    if (nums.length === 0) return '—';
+    const sorted = [...nums].sort((a, b) => a - b);
     const ranges: string[] = [];
-    let start = nums[0], end = nums[0];
-    for (let i = 1; i < nums.length; i++) {
-      if (nums[i] === end + 1) {
-        end = nums[i];
+    let start = sorted[0], end = sorted[0];
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] === end + 1) {
+        end = sorted[i];
       } else {
         ranges.push(start === end ? `${start}` : `${start}-${end}`);
-        start = end = nums[i];
+        start = end = sorted[i];
       }
     }
     ranges.push(start === end ? `${start}` : `${start}-${end}`);
