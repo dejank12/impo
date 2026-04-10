@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight } from 'lucide-react';
+import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,6 +15,7 @@ import { BindingType, PaperType, PageColorResult, SheetColorResult, DetectedColo
 import { detectColorSpace, analyzePdfColors, composeSheets } from '@/lib/inkAnalysis';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
+import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
 
 const InkCoveragePage = () => {
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
@@ -321,7 +322,65 @@ const InkCoveragePage = () => {
                 <SummaryCard label="Total sheets" value={sheetResults.length} className="" />
               </div>
 
-              {/* Sheet lists */}
+              {/* Export buttons */}
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onClick={async () => {
+                    if (!pdfData || !sheetResults) return;
+                    const colorPageNums = sheetResults.filter(s => s.isColor).flatMap(s => s.pages).sort((a, b) => a - b);
+                    if (colorPageNums.length === 0) return;
+                    const { colorPdf } = await splitPdfByColor(pdfData.slice(0), colorPageNums, []);
+                    downloadBlob(colorPdf, pdfFileName.replace(/\.pdf$/i, '') + '_COLOR.pdf');
+                  }}
+                  disabled={colorSheets.length === 0}
+                >
+                  <Download className="h-4 w-4" />
+                  Color PDF ({colorSheets.length} sheets)
+                </Button>
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onClick={async () => {
+                    if (!pdfData || !sheetResults) return;
+                    const bwPageNums = sheetResults.filter(s => !s.isColor).flatMap(s => s.pages).sort((a, b) => a - b);
+                    if (bwPageNums.length === 0) return;
+                    const { bwPdf } = await splitPdfByColor(pdfData.slice(0), [], bwPageNums);
+                    downloadBlob(bwPdf, pdfFileName.replace(/\.pdf$/i, '') + '_BW.pdf');
+                  }}
+                  disabled={kSheets.length === 0}
+                >
+                  <Download className="h-4 w-4" />
+                  BW PDF ({kSheets.length} sheets)
+                </Button>
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => {
+                    if (!sheetResults || !pageResults) return;
+                    exportAnalysisPdf({
+                      fileName: pdfFileName,
+                      totalPages: pdfPages,
+                      binding,
+                      colorSheetCount: colorSheets.length,
+                      bwSheetCount: kSheets.length,
+                      totalSheets: sheetResults.length,
+                      colorSheetRanges: formatRanges(colorSheets),
+                      bwSheetRanges: formatRanges(kSheets),
+                      colorPages: formatNumberRanges(colorPages),
+                      bwPages: formatNumberRanges(bwPages),
+                      colorPairs: colorPairsStr,
+                      bwPairs: bwPairsStr,
+                      insertionGuide,
+                      insertionString: insertionGuide.map(e => `${e.afterBwPage}/${e.insertCount}/`).join(', '),
+                    });
+                  }}
+                >
+                  <FileDown className="h-4 w-4" />
+                  Export Analysis PDF
+                </Button>
+              </div>
               <div className="space-y-3">
                 <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
                   <div className="text-sm font-semibold mb-1">Color sheets ({colorSheets.length})</div>
