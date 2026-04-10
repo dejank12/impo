@@ -1,28 +1,31 @@
 
 
-## Plan: Fix re-analysis and binding switch behavior
+## Plan: Rename tab to "Color Whisperer" and add Fiery insertion guide
 
-### Problems identified
+### Changes
 
-1. **ArrayBuffer detached after first analysis**: `analyzePdfColors` passes the data to `pdfjs.getDocument` which transfers the ArrayBuffer. On second click, `pdfData` is detached and unusable.
+**1. Rename tab — `src/pages/Index.tsx` (line 168)**
+- Change `Ink Coverage` to `Color Whisperer`
 
-2. **Binding change clears page results unnecessarily**: Line 182 sets both `pageResults` and `sheetResults` to null. Page-level color detection doesn't depend on binding — only sheet composition does. Clearing page results forces a full re-analysis when only re-composition is needed.
+**2. Add page-level lists and Fiery insertion guide — `src/components/InkCoveragePage.tsx`**
 
-### Fix
+After the existing sheet summary/ranges, add three collapsible sections:
 
-**`src/components/InkCoveragePage.tsx`**
+**a) Color pages list** — derive from `pageResults`, show compact ranges of color page numbers
 
-1. **Clone data before analysis** (line 83): Pass `pdfData.slice(0)` to `analyzePdfColors` so the stored ArrayBuffer is never transferred.
+**b) BW pages list** — same for BW pages
 
-2. **On binding change, keep page results, only clear sheet results** (line 182): Change from clearing both to only `setSheetResults(null)`.
+**c) Fiery insertion guide** — computed from `pageResults`:
+- Walk pages 1..N in order
+- Count cumulative BW pages
+- When a color page group starts, record `{ afterBwPage: cumulativeBw, insertCount: groupSize }`
+- Display as table: `after 2 /2/, after 8 /2/`
 
-3. **Auto-recompose sheets when binding/signature changes**: Add a `useEffect` that runs `composeSheets` whenever `pageResults`, `binding`, or `sigSplit` change — so switching binding immediately shows updated results without re-clicking analyze.
+The logic: color pages are pre-printed and loaded in a tray. The BW job runs, and at each insertion point Fiery pulls from the color tray. So positions are relative to the BW-only page stream.
 
-4. **Analyze button behavior**: If `pageResults` already exists, skip the pixel analysis and just recompose sheets. Only do full analysis when `pageResults` is null (new PDF uploaded).
+**Helper functions** (added to `InkCoveragePage.tsx`):
+- `formatPageRanges(pages: number[])` — reuse range-formatting logic for page numbers
+- `computeInsertionGuide(pageResults)` — returns array of `{ afterBwPage, insertCount }`
 
-### Result
-- First analyze: full pixel scan, compose sheets, show results
-- Change binding: results update instantly (recompose only)
-- Switch back: results update instantly
-- New PDF upload: clears everything, requires fresh analysis
+**UI**: Use Collapsible components (already available) for the three sections, keeping the main view clean.
 
