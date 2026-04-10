@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2 } from 'lucide-react';
+import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,6 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import BindingSelector from '@/components/BindingSelector';
 import NumberInput from '@/components/NumberInput';
 import SignatureSection from '@/components/SignatureSection';
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible';
 import PaperSelector from '@/components/PaperSelector';
 import { BindingType, PaperType, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
 import { detectColorSpace, analyzePdfColors, composeSheets } from '@/lib/inkAnalysis';
@@ -116,17 +117,54 @@ const InkCoveragePage = () => {
   const colorSheets = sheetResults?.filter(s => s.isColor) ?? [];
   const kSheets = sheetResults?.filter(s => !s.isColor) ?? [];
 
+  const colorPages = useMemo(() => {
+    if (!pageResults) return [];
+    return pageResults.filter(p => p.isColor).map(p => p.pageNumber);
+  }, [pageResults]);
+
+  const bwPages = useMemo(() => {
+    if (!pageResults) return [];
+    return pageResults.filter(p => !p.isColor).map(p => p.pageNumber);
+  }, [pageResults]);
+
+  const insertionGuide = useMemo(() => {
+    if (!pageResults) return [];
+    const guide: { afterBwPage: number; insertCount: number }[] = [];
+    let cumulativeBw = 0;
+    let i = 0;
+    while (i < pageResults.length) {
+      if (pageResults[i].isColor) {
+        let count = 0;
+        while (i < pageResults.length && pageResults[i].isColor) {
+          count++;
+          i++;
+        }
+        guide.push({ afterBwPage: cumulativeBw, insertCount: count });
+      } else {
+        cumulativeBw++;
+        i++;
+      }
+    }
+    return guide;
+  }, [pageResults]);
+
   const formatRanges = (sheets: SheetColorResult[]): string => {
     if (sheets.length === 0) return '—';
     const nums = sheets.map(s => s.sheetNumber).sort((a, b) => a - b);
+    return formatNumberRanges(nums);
+  };
+
+  const formatNumberRanges = (nums: number[]): string => {
+    if (nums.length === 0) return '—';
+    const sorted = [...nums].sort((a, b) => a - b);
     const ranges: string[] = [];
-    let start = nums[0], end = nums[0];
-    for (let i = 1; i < nums.length; i++) {
-      if (nums[i] === end + 1) {
-        end = nums[i];
+    let start = sorted[0], end = sorted[0];
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] === end + 1) {
+        end = sorted[i];
       } else {
         ranges.push(start === end ? `${start}` : `${start}-${end}`);
-        start = end = nums[i];
+        start = end = sorted[i];
       }
     }
     ranges.push(start === end ? `${start}` : `${start}-${end}`);
@@ -274,6 +312,64 @@ const InkCoveragePage = () => {
                   <div className="text-sm font-mono text-muted-foreground">{formatRanges(kSheets)}</div>
                 </div>
               </div>
+
+              {/* Page-level detail */}
+              <Collapsible>
+                <CollapsibleTrigger className="flex items-center gap-2 text-sm font-semibold hover:text-primary transition-colors w-full">
+                  <ChevronRight className="h-4 w-4 transition-transform duration-200 [[data-state=open]>&]:rotate-90" />
+                  Page-level detail
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-3 space-y-3">
+                  <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
+                    <div className="text-sm font-semibold mb-1">Color pages ({colorPages.length})</div>
+                    <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(colorPages)}</div>
+                  </div>
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+                    <div className="text-sm font-semibold mb-1">BW pages ({bwPages.length})</div>
+                    <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(bwPages)}</div>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+
+              {/* Fiery insertion guide */}
+              {insertionGuide.length > 0 && (
+                <Collapsible>
+                  <CollapsibleTrigger className="flex items-center gap-2 text-sm font-semibold hover:text-primary transition-colors w-full">
+                    <ChevronRight className="h-4 w-4 transition-transform duration-200 [[data-state=open]>&]:rotate-90" />
+                    Fiery insertion guide
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pt-3">
+                    <div className="rounded-lg border p-4 space-y-2">
+                      <div className="text-xs text-muted-foreground mb-3">
+                        Print color pages first → load into tray → run BW job with these insertion points:
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b">
+                              <th className="text-left py-1.5 pr-4 font-semibold text-muted-foreground">#</th>
+                              <th className="text-left py-1.5 pr-4 font-semibold text-muted-foreground">After BW page</th>
+                              <th className="text-left py-1.5 font-semibold text-muted-foreground">Insert</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {insertionGuide.map((entry, i) => (
+                              <tr key={i} className="border-b last:border-0">
+                                <td className="py-1.5 pr-4 font-mono text-muted-foreground">{i + 1}</td>
+                                <td className="py-1.5 pr-4 font-mono">{entry.afterBwPage}</td>
+                                <td className="py-1.5 font-mono">{entry.insertCount} {entry.insertCount === 1 ? 'page' : 'pages'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-2 pt-2 border-t font-mono">
+                        {insertionGuide.map((e, i) => `${e.afterBwPage}/${e.insertCount}/`).join(', ')}
+                      </div>
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
             </section>
           )}
         </>
