@@ -1,14 +1,23 @@
 
 
-## Plan: Color the download buttons
+## Plan: Add logos to analysis PDF footer
 
-### Changes in `src/components/InkCoveragePage.tsx`
+### Changes in `src/lib/colorWhispererExport.ts`
 
-Three buttons need distinct background colors instead of plain `outline` variant:
+After all content is written and before saving, add a footer section at the bottom of the last page:
 
-1. **Color PDF button** (line 328-329): Change to `className="gap-2 bg-orange-500 text-white hover:bg-orange-600 border-orange-500"` — orange to match the color sheets section
-2. **BW PDF button** (line 342-344): Change to `className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600"` — green to match the K-only sheets section
-3. **Export Analysis button** (line 357-359): Change to `className="gap-2 bg-blue-600 text-white hover:bg-blue-700 border-blue-600"` — blue for the report
+1. **Load logo images** — Convert `/imposinator_logo.png` and `/birograf_logo.png` to base64 data URLs (embed them inline so the PDF export works without network requests). We'll fetch both images at the start of `exportAnalysisPdf` (make it `async`), convert to base64 via canvas, then use `doc.addImage()`.
 
-All three keep `variant="outline"` but the className overrides will give them distinct, always-visible colors.
+2. **Draw footer on every page** — After all content, loop through pages and on each page draw:
+   - Left side: Imposinator logo + "BiroGraf Imposinator" text + "Hasta la vista, waste." tagline
+   - Right side: BiroGraf logo
+   - A thin separator line above the footer area
+   - Position at y ≈ 280mm (bottom of A4)
+
+3. **Update function signature** — `exportAnalysisPdf` becomes `async` (caller in `InkCoveragePage.tsx` already uses `await` pattern or we add it).
+
+### Files to edit
+
+- **`src/lib/colorWhispererExport.ts`** — Add image loading helper, make `exportAnalysisPdf` async, add footer drawing logic after content and before save
+- **`src/components/InkCoveragePage.tsx`** — Ensure the export call uses `await` if not already
 
