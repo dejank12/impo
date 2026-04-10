@@ -57,7 +57,23 @@ interface AnalysisData {
   insertionString: string;
 }
 
-export function exportAnalysisPdf(data: AnalysisData) {
+async function loadImageAsBase64(url: string): Promise<string> {
+  const res = await fetch(url);
+  const blob = await res.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function exportAnalysisPdf(data: AnalysisData) {
+  const [imposinatorLogo, birografLogo] = await Promise.all([
+    loadImageAsBase64('/imposinator_logo.png').catch(() => ''),
+    loadImageAsBase64('/birograf_logo.png').catch(() => ''),
+  ]);
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
   const margin = 15;
@@ -124,7 +140,7 @@ export function exportAnalysisPdf(data: AnalysisData) {
   }
 
   // Draw branded footer on every page
-  const pageCount = doc.internal.getNumberOfPages();
+  const pageCount = (doc as any).internal.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
     const footerY = 279;
