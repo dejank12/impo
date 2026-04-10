@@ -123,6 +123,33 @@ export function exportAnalysisPdf(data: AnalysisData) {
     addLine(data.insertionString, 9);
   }
 
+  // Draw branded footer on every page
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    const footerY = 279;
+    // Separator line
+    doc.setDrawColor(180);
+    doc.setLineWidth(0.3);
+    doc.line(margin, footerY - 4, W - margin, footerY - 4);
+    // Left: Imposinator logo + text
+    if (imposinatorLogo) {
+      try { doc.addImage(imposinatorLogo, 'PNG', margin, footerY - 3, 8, 8); } catch {}
+    }
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(80);
+    doc.text('BiroGraf Imposinator', margin + 10, footerY + 1);
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(6);
+    doc.text('Hasta la vista, waste.', margin + 10, footerY + 4);
+    // Right: BiroGraf logo
+    if (birografLogo) {
+      try { doc.addImage(birografLogo, 'PNG', W - margin - 25, footerY - 3, 25, 8); } catch {}
+    }
+    doc.setTextColor(0);
+  }
+
   const pdfBytes = doc.output('arraybuffer');
   downloadBlob(new Uint8Array(pdfBytes), data.fileName.replace(/\.pdf$/i, '') + '_analysis.pdf');
 }
