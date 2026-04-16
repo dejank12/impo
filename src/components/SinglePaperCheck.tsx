@@ -5,6 +5,7 @@ import SheetVisualization, { MixedSheetVisualization } from './SheetVisualizatio
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronDown, Search } from 'lucide-react';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 export interface SingleCheckResults {
   blockResult: ImpositionResult | null;
@@ -31,6 +32,7 @@ interface SinglePaperCheckProps {
 const SinglePaperCheck = ({
   devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange, mixedOrientations
 }: SinglePaperCheckProps) => {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [selectedPaperId, setSelectedPaperId] = useState<string>('');
@@ -91,16 +93,16 @@ const SinglePaperCheck = ({
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="flex items-center gap-2 w-full text-left py-2 group">
         <Search className="h-4 w-4 text-muted-foreground" />
-        <span className="font-semibold text-sm">Check specific paper size</span>
+        <span className="font-semibold text-sm">{t('checkSpecificPaper')}</span>
         <ChevronDown className={`h-4 w-4 text-muted-foreground ml-auto transition-transform ${open ? 'rotate-180' : ''}`} />
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-4 pt-3">
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-muted-foreground">Device</label>
+            <label className="text-sm font-medium text-muted-foreground">{t('device')}</label>
             <Select value={selectedDeviceId} onValueChange={handleDeviceChange}>
               <SelectTrigger>
-                <SelectValue placeholder="Select device" />
+                <SelectValue placeholder={t('selectDevice')} />
               </SelectTrigger>
               <SelectContent>
                 {devices.map(d => (
@@ -110,10 +112,10 @@ const SinglePaperCheck = ({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-muted-foreground">Paper size</label>
+            <label className="text-sm font-medium text-muted-foreground">{t('paperSize')}</label>
             <Select value={selectedPaperId} onValueChange={setSelectedPaperId} disabled={!selectedDeviceId}>
               <SelectTrigger>
-                <SelectValue placeholder="Select paper" />
+                <SelectValue placeholder={t('selectPaper')} />
               </SelectTrigger>
               <SelectContent>
                 {filteredPapers.map(p => (
@@ -126,13 +128,13 @@ const SinglePaperCheck = ({
 
         {selectedDevice && selectedPaper && blockResults.length === 0 && (
           <div className="text-sm text-muted-foreground text-center py-4">
-            Pages don't fit on this paper size.
+            {t('pagesDontFit')}
           </div>
         )}
 
         {blockResults.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Block</h4>
+            <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('block')}</h4>
             <div className="grid gap-3 md:grid-cols-2">
               {blockResults.map((r, i) => (
                 <SheetVisualization
@@ -142,13 +144,13 @@ const SinglePaperCheck = ({
                   hr={hrBlock}
                   wpdf={wpdf}
                   hpdf={hpdf}
-                  label={r.orientation}
+                  label={r.orientation === 'portrait' ? t('portrait') : t('landscape')}
                 />
               ))}
             </div>
             {mixedBlock && (
               <div className="mt-2">
-                <MixedSheetVisualization result={mixedBlock} wr={wrBlock} hr={hrBlock} label="⚡ Mixed" />
+                <MixedSheetVisualization result={mixedBlock} wr={wrBlock} hr={hrBlock} label={t('mixed')} />
               </div>
             )}
           </div>
@@ -156,7 +158,7 @@ const SinglePaperCheck = ({
 
         {coverResultsList.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Cover</h4>
+            <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('cover')}</h4>
             <div className="grid gap-3 md:grid-cols-2">
               {coverResultsList.map((r, i) => (
                 <SheetVisualization
@@ -166,13 +168,13 @@ const SinglePaperCheck = ({
                   hr={hrCover || 0}
                   wpdf={wpdf}
                   hpdf={hpdf}
-                  label={r.orientation}
+                  label={r.orientation === 'portrait' ? t('portrait') : t('landscape')}
                 />
               ))}
             </div>
             {mixedCover && (
               <div className="mt-2">
-                <MixedSheetVisualization result={mixedCover} wr={wrCover || 0} hr={hrCover || 0} label="⚡ Mixed" />
+                <MixedSheetVisualization result={mixedCover} wr={wrCover || 0} hr={hrCover || 0} label={t('mixed')} />
               </div>
             )}
           </div>
