@@ -61,10 +61,10 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
   return (
     <div className="flex items-end gap-3">
       <div className="flex-1">
-        <label className="text-xs text-muted-foreground mb-1 block">Paper type</label>
+        <label className="text-xs text-muted-foreground mb-1 block">{t('paperType')}</label>
         <Select value={selectedPaperId} onValueChange={onSelectedPaperChange}>
           <SelectTrigger>
-            <SelectValue placeholder="Select paper" />
+            <SelectValue placeholder={t('selectPaper')} />
           </SelectTrigger>
           <SelectContent>
             {papers.map(p => (
@@ -82,13 +82,13 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
         </DialogTrigger>
         <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Manage paper types</DialogTitle>
+            <DialogTitle>{t('managePaperTypes')}</DialogTitle>
           </DialogHeader>
 
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search by name or weight…"
+              placeholder={t('searchByNameOrWeight')}
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               className="pl-9"
@@ -98,9 +98,9 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Weight</TableHead>
-                <TableHead>Thickness</TableHead>
+                <TableHead>{t('name')}</TableHead>
+                <TableHead>{t('weight')}</TableHead>
+                <TableHead>{t('thickness')}</TableHead>
                 <TableHead className="w-20"></TableHead>
               </TableRow>
             </TableHeader>
@@ -172,7 +172,7 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
 
           <div className="flex gap-2 mt-4">
             <Input
-              placeholder="Name"
+              placeholder={t('name')}
               value={newPaper.name}
               onChange={e => setNewPaper(p => ({ ...p, name: e.target.value }))}
             />
