@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, lazy, Suspense } from 'react';
-import { Calculator, Droplets } from 'lucide-react';
+import { Calculator, Droplets, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -15,18 +15,21 @@ import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCh
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult } from '@/lib/types';
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { TranslationKey } from '@/lib/translations';
 
 const InkCoveragePage = lazy(() => import('@/components/InkCoveragePage'));
 
-const BINDING_LABELS: Record<BindingType, string> = {
-  'perfect': 'Perfect',
-  'perfect-sawing': 'Perfect + Sawing',
-  'hardcover': 'Hardcover',
-  'saddle-stitch': 'Saddle Stitch',
-  'free-bind': 'Open Binding',
+const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
+  'perfect': 'perfectShort',
+  'perfect-sawing': 'perfectSawingShort',
+  'hardcover': 'hardcover',
+  'saddle-stitch': 'saddleStitchShort',
+  'free-bind': 'freeBindShort',
 };
 
 const Index = () => {
+  const { t, lang, setLang } = useLanguage();
   const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
   const [bleed, setBleed] = useState(3);
   const [binding, setBinding] = useState<BindingType>('perfect');
@@ -148,10 +151,31 @@ const Index = () => {
               <img src="/imposinator_logo.png" alt="Imposinator" className="h-10 w-auto" />
               <div>
                 <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator</h1>
-                <p className="text-sm text-muted-foreground italic">Hasta la vista, waste.</p>
+                <p className="text-sm text-muted-foreground italic">{t('tagline')}</p>
               </div>
             </div>
-            <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1 rounded-full border bg-background px-1 py-1">
+                <Globe className="h-3.5 w-3.5 text-muted-foreground ml-1.5" />
+                <Button
+                  size="sm"
+                  variant={lang === 'en' ? 'default' : 'ghost'}
+                  className="h-7 px-2.5 text-xs rounded-full"
+                  onClick={() => setLang('en')}
+                >
+                  EN
+                </Button>
+                <Button
+                  size="sm"
+                  variant={lang === 'sr' ? 'default' : 'ghost'}
+                  className="h-7 px-2.5 text-xs rounded-full"
+                  onClick={() => setLang('sr')}
+                >
+                  SR
+                </Button>
+              </div>
+              <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+            </div>
           </div>
         </div>
       </header>
@@ -161,18 +185,18 @@ const Index = () => {
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="imposition" className="gap-2">
               <Calculator className="h-4 w-4" />
-              Imposition
+              {t('imposition')}
             </TabsTrigger>
             <TabsTrigger value="ink-coverage" className="gap-2">
               <Droplets className="h-4 w-4" />
-              Color Whisperer
+              {t('colorWhisperer')}
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="imposition" className="space-y-8">
         {/* Step — PDF Import */}
         <section className="space-y-3">
-          <StepHeader number={step++} title="Book PDF" />
+          <StepHeader number={step++} title={t('bookPdf')} />
           <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} />
         </section>
 
@@ -180,17 +204,17 @@ const Index = () => {
           <>
             {/* Step — Bleed */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Bleed" />
-              <NumberInput value={bleed} onChange={setBleed} min={0} max={20} step={0.5} label="Bleed size" />
+              <StepHeader number={step++} title={t('bleed')} />
+              <NumberInput value={bleed} onChange={setBleed} min={0} max={20} step={0.5} label={t('bleedSize')} />
             </section>
 
             {/* Step — Binding */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Binding type" />
+              <StepHeader number={step++} title={t('bindingType')} />
               <BindingSelector value={binding} onChange={setBinding} />
               {realBlock && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm">
-                  <span className="text-muted-foreground">Real block: </span>
+                  <span className="text-muted-foreground">{t('realBlock')} </span>
                   <span className="font-semibold">{realBlock.wr.toFixed(1)} × {realBlock.hr.toFixed(1)} mm</span>
                 </div>
               )}
@@ -198,7 +222,7 @@ const Index = () => {
 
             {/* Step — Book block paper */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Book block paper" />
+              <StepHeader number={step++} title={t('bookBlockPaper')} />
               <PaperSelector
                 papers={papers}
                 onPapersChange={setPapers}
@@ -210,7 +234,7 @@ const Index = () => {
             {/* Step — Signature sets (only for sawing/hardcover) */}
             {showSignature && selectedPaper && (
               <section className="space-y-3">
-                <StepHeader number={step++} title="Signature sets" />
+                <StepHeader number={step++} title={t('signatureSets')} />
                 <SignatureSection
                   pages={pdfInfo.pages}
                   paperThickness={selectedPaper.thickness}
@@ -224,23 +248,23 @@ const Index = () => {
 
             {/* Step — Cover */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Cover calculation" />
+              <StepHeader number={step++} title={t('coverCalculation')} />
               <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} lamination={lamination} onLaminationChange={setLamination} />
               {realCover && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm space-y-1">
                   <div>
-                    <span className="text-muted-foreground">Real cover: </span>
+                    <span className="text-muted-foreground">{t('realCover')} </span>
                     <span className="font-semibold">{realCover.wr.toFixed(1)} × {realCover.hr.toFixed(1)} mm</span>
                     {selectedPaper && (
                       <>
-                        <span className="text-muted-foreground ml-4">Spine: </span>
+                        <span className="text-muted-foreground ml-4">{t('spine')} </span>
                         <span className="font-semibold">{calcSpineThickness(pdfInfo.pages, selectedPaper.thickness).toFixed(1)} mm</span>
                       </>
                     )}
                   </div>
                   {lamination > 0 && (
                     <div>
-                      <span className="text-muted-foreground">With lamination: </span>
+                      <span className="text-muted-foreground">{t('withLamination')} </span>
                       <span className="font-semibold">{(realCover.wr + 2 * lamination).toFixed(1)} × {(realCover.hr + 2 * lamination).toFixed(1)} mm</span>
                     </div>
                   )}
@@ -250,7 +274,7 @@ const Index = () => {
 
             {/* Step — Devices */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Printing devices" />
+              <StepHeader number={step++} title={t('printingDevices')} />
               <DeviceSelector
                 devices={devices}
                 onDevicesChange={setDevices}
@@ -263,8 +287,8 @@ const Index = () => {
 
             {/* Step — Cut marks */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Outside cut marks" />
-              <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label="Cut mark distance" />
+              <StepHeader number={step++} title={t('outsideCutMarks')} />
+              <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label={t('cutMarkDistance')} />
               <div className="flex items-center gap-2 pt-1">
                 <Checkbox
                   id="mixed-orientations"
@@ -272,7 +296,7 @@ const Index = () => {
                   onCheckedChange={(checked) => setMixedOrientations(checked === true)}
                 />
                 <label htmlFor="mixed-orientations" className="text-sm text-muted-foreground cursor-pointer">
-                  Try mixed orientations (guillotine-compatible)
+                  {t('tryMixedOrientations')}
                 </label>
               </div>
             </section>
@@ -281,7 +305,7 @@ const Index = () => {
             <div className="pt-2 space-y-2">
               <Button size="lg" className="w-full gap-2 text-base" disabled={!canCalculate} onClick={calculate}>
                 <Calculator className="h-5 w-5" />
-                Calculate imposition
+                {t('calculateImposition')}
               </Button>
               {lastCalcParams && (blockResults.length > 0 || coverResults.length > 0) && (() => {
                 const currentDeviceIds = [...selectedDeviceIds].sort();
@@ -289,8 +313,8 @@ const Index = () => {
                 const p = papers.find(pp => pp.id === lastCalcParams.paperId);
                 return (
                   <div className={`text-xs font-mono px-3 py-2 rounded-md ${isStale ? 'bg-destructive/10 text-destructive' : 'bg-muted/50 text-muted-foreground'}`}>
-                    {isStale && <span className="font-semibold">⚠ Values changed — recalculate! </span>}
-                    Results for: {lastCalcParams.pdfWidth}×{lastCalcParams.pdfHeight}mm, {lastCalcParams.pdfPages}p, bleed {lastCalcParams.bleed}mm, cut marks {lastCalcParams.cutMarks}mm, {p?.name || '—'}, {BINDING_LABELS[lastCalcParams.binding]}
+                    {isStale && <span className="font-semibold">{t('valuesChanged')}</span>}
+                    {t('resultsFor')} {lastCalcParams.pdfWidth}×{lastCalcParams.pdfHeight}mm, {lastCalcParams.pdfPages}p, {t('bleed').toLowerCase()} {lastCalcParams.bleed}mm, {t('outsideCutMarks').toLowerCase()} {lastCalcParams.cutMarks}mm, {p?.name || '—'}, {t(BINDING_LABEL_KEYS[lastCalcParams.binding])}
                   </div>
                 );
               })()}
@@ -348,7 +372,7 @@ const Index = () => {
           </TabsContent>
 
           <TabsContent value="ink-coverage">
-            <Suspense fallback={<div className="py-12 text-center text-muted-foreground">Loading…</div>}>
+            <Suspense fallback={<div className="py-12 text-center text-muted-foreground">{t('loading')}</div>}>
               <InkCoveragePage />
             </Suspense>
           </TabsContent>

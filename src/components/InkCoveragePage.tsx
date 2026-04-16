@@ -16,8 +16,10 @@ import { detectColorSpace, analyzePdfColors, composeSheets } from '@/lib/inkAnal
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 const InkCoveragePage = () => {
+  const { t } = useLanguage();
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
   const [pdfFileName, setPdfFileName] = useState<string>('');
   const [pdfPages, setPdfPages] = useState(0);
@@ -198,7 +200,7 @@ const InkCoveragePage = () => {
     <div className="space-y-8">
       {/* Step — PDF Upload */}
       <section className="space-y-3">
-        <StepHeader number={step++} title="Upload PDF" />
+        <StepHeader number={step++} title={t('uploadPdf')} />
         <div className="flex flex-wrap gap-3">
           <input
             ref={fileRef}
@@ -209,7 +211,7 @@ const InkCoveragePage = () => {
           />
           <Button onClick={() => fileRef.current?.click()} className="gap-2">
             <Upload className="h-4 w-4" />
-            Import PDF
+            {t('importPdf')}
           </Button>
         </div>
 
@@ -219,7 +221,7 @@ const InkCoveragePage = () => {
               <FileText className="h-8 w-8 text-primary shrink-0" />
               <div className="flex-1">
                 <div className="font-medium text-sm">{pdfFileName}</div>
-                <div className="text-xs text-muted-foreground">{pdfPages} pages</div>
+                <div className="text-xs text-muted-foreground">{pdfPages} {t('pages')}</div>
               </div>
               {colorSpace && (
                 <ColorSpaceBadge colorSpace={colorSpace} />
@@ -230,8 +232,7 @@ const InkCoveragePage = () => {
               <Alert className="border-orange-500/50 bg-orange-500/5">
                 <AlertTriangle className="h-4 w-4 text-orange-500" />
                 <AlertDescription className="text-sm">
-                  This PDF is in <strong>RGB</strong> color space. For accurate ink analysis, upload a CMYK PDF. 
-                  You can still analyze, but results may differ from actual print output.
+                  {t('rgbWarning')} <strong>RGB</strong> {t('rgbWarning2')}
                 </AlertDescription>
               </Alert>
             )}
@@ -240,7 +241,7 @@ const InkCoveragePage = () => {
               <Alert className="border-blue-500/50 bg-blue-500/5">
                 <Info className="h-4 w-4 text-blue-500" />
                 <AlertDescription className="text-sm">
-                  This PDF is <strong>grayscale</strong> — all pages will be classified as K-only.
+                  {t('grayscaleNote')} <strong>{t('grayscale')}</strong> {t('grayscaleNote2')}
                 </AlertDescription>
               </Alert>
             )}
@@ -252,7 +253,7 @@ const InkCoveragePage = () => {
         <>
           {/* Step — Binding */}
           <section className="space-y-3">
-            <StepHeader number={step++} title="Binding type" />
+            <StepHeader number={step++} title={t('bindingType')} />
             <BindingSelector value={binding} onChange={b => { setBinding(b); setSheetResults(null); }} />
           </section>
 
@@ -260,7 +261,7 @@ const InkCoveragePage = () => {
           {showSignature && (
             <>
               <section className="space-y-3">
-                <StepHeader number={step++} title="Book block paper" />
+                <StepHeader number={step++} title={t('bookBlockPaper')} />
                 <PaperSelector
                   papers={papers}
                   onPapersChange={setPapers}
@@ -271,7 +272,7 @@ const InkCoveragePage = () => {
 
               {selectedPaper && (
                 <section className="space-y-3">
-                  <StepHeader number={step++} title="Signature sets" />
+                  <StepHeader number={step++} title={t('signatureSets')} />
                   <SignatureSection
                     pages={pdfPages}
                     paperThickness={selectedPaper.thickness}
@@ -296,12 +297,12 @@ const InkCoveragePage = () => {
               {analyzing ? (
                 <>
                   <Loader2 className="h-5 w-5 animate-spin" />
-                  Analyzing page {progress.current} of {progress.total}…
+                  {t('analyzingPage')} {progress.current} {t('of')} {progress.total}…
                 </>
               ) : (
                 <>
                   <Droplets className="h-5 w-5" />
-                  Analyze ink coverage
+                  {t('analyzeInkCoverage')}
                 </>
               )}
             </Button>
@@ -313,13 +314,13 @@ const InkCoveragePage = () => {
           {/* Results */}
           {pageResults && sheetResults && (
             <section className="space-y-6">
-              <StepHeader number={step++} title="Results" />
+              <StepHeader number={step++} title={t('results')} />
 
               {/* Summary */}
               <div className="grid grid-cols-3 gap-4">
-                <SummaryCard label="Color sheets" value={colorSheets.length} className="border-orange-500/30 bg-orange-500/5" />
-                <SummaryCard label="K-only sheets" value={kSheets.length} className="border-emerald-500/30 bg-emerald-500/5" />
-                <SummaryCard label="Total sheets" value={sheetResults.length} className="" />
+                <SummaryCard label={t('colorSheets')} value={colorSheets.length} className="border-orange-500/30 bg-orange-500/5" />
+                <SummaryCard label={t('kOnlySheets')} value={kSheets.length} className="border-emerald-500/30 bg-emerald-500/5" />
+                <SummaryCard label={t('totalSheets')} value={sheetResults.length} className="" />
               </div>
 
               {/* Export buttons */}
@@ -337,7 +338,7 @@ const InkCoveragePage = () => {
                   disabled={colorSheets.length === 0}
                 >
                   <Download className="h-4 w-4" />
-                  Color PDF ({colorSheets.length} sheets)
+                  {t('colorPdfBtn')} ({colorSheets.length} {t('sheets')})
                 </Button>
                 <Button
                   variant="outline"
@@ -352,7 +353,7 @@ const InkCoveragePage = () => {
                   disabled={kSheets.length === 0}
                 >
                   <Download className="h-4 w-4" />
-                  BW PDF ({kSheets.length} sheets)
+                  {t('bwPdfBtn')} ({kSheets.length} {t('sheets')})
                 </Button>
                 <Button
                   variant="outline"
@@ -378,16 +379,16 @@ const InkCoveragePage = () => {
                   }}
                 >
                   <FileDown className="h-4 w-4" />
-                  Export Analysis PDF
+                  {t('exportAnalysisPdf')}
                 </Button>
               </div>
               <div className="space-y-3">
                 <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
-                  <div className="text-sm font-semibold mb-1">Color sheets ({colorSheets.length})</div>
+                  <div className="text-sm font-semibold mb-1">{t('colorSheets')} ({colorSheets.length})</div>
                   <div className="text-sm font-mono text-muted-foreground">{formatRanges(colorSheets)}</div>
                 </div>
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
-                  <div className="text-sm font-semibold mb-1">K-only sheets ({kSheets.length})</div>
+                  <div className="text-sm font-semibold mb-1">{t('kOnlySheets')} ({kSheets.length})</div>
                   <div className="text-sm font-mono text-muted-foreground">{formatRanges(kSheets)}</div>
                 </div>
               </div>
@@ -396,25 +397,25 @@ const InkCoveragePage = () => {
               <Collapsible>
                 <CollapsibleTrigger className="flex items-center gap-2 text-sm font-semibold hover:text-primary transition-colors w-full">
                   <ChevronRight className="h-4 w-4 transition-transform duration-200 [[data-state=open]>&]:rotate-90" />
-                  Page-level detail
+                  {t('pageLevelDetail')}
                 </CollapsibleTrigger>
                 <CollapsibleContent className="pt-3 space-y-3">
                    <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
-                     <div className="text-sm font-semibold mb-1">Color pages ({colorPages.length})</div>
+                     <div className="text-sm font-semibold mb-1">{t('colorPages')} ({colorPages.length})</div>
                      <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(colorPages)}</div>
                      {colorPairsStr && (
                        <div className="mt-2 pt-2 border-t border-orange-500/20">
-                         <div className="text-sm font-semibold mb-1">Color page PAIRS ({colorSheets.length})</div>
+                         <div className="text-sm font-semibold mb-1">{t('colorPagePairs')} ({colorSheets.length})</div>
                          <div className="text-xs font-mono text-muted-foreground">{colorPairsStr}</div>
                        </div>
                      )}
                    </div>
                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
-                     <div className="text-sm font-semibold mb-1">BW pages ({bwPages.length})</div>
+                     <div className="text-sm font-semibold mb-1">{t('bwPages')} ({bwPages.length})</div>
                      <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(bwPages)}</div>
                      {bwPairsStr && (
                        <div className="mt-2 pt-2 border-t border-emerald-500/20">
-                         <div className="text-sm font-semibold mb-1">BW page PAIRS ({kSheets.length})</div>
+                         <div className="text-sm font-semibold mb-1">{t('bwPagePairs')} ({kSheets.length})</div>
                          <div className="text-xs font-mono text-muted-foreground">{bwPairsStr}</div>
                        </div>
                      )}
@@ -427,20 +428,20 @@ const InkCoveragePage = () => {
                 <Collapsible>
                   <CollapsibleTrigger className="flex items-center gap-2 text-sm font-semibold hover:text-primary transition-colors w-full">
                     <ChevronRight className="h-4 w-4 transition-transform duration-200 [[data-state=open]>&]:rotate-90" />
-                    Fiery insertion guide
+                    {t('fieryInsertionGuide')}
                   </CollapsibleTrigger>
                   <CollapsibleContent className="pt-3">
                     <div className="rounded-lg border p-4 space-y-2">
                       <div className="text-xs text-muted-foreground mb-3">
-                        Print color pages first → load into tray → run BW job with these insertion points:
+                        {t('fieryDesc')}
                       </div>
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="border-b">
                               <th className="text-left py-1.5 pr-4 font-semibold text-muted-foreground">#</th>
-                              <th className="text-left py-1.5 pr-4 font-semibold text-muted-foreground">After BW page</th>
-                              <th className="text-left py-1.5 font-semibold text-muted-foreground">Insert</th>
+                              <th className="text-left py-1.5 pr-4 font-semibold text-muted-foreground">{t('afterBwPage')}</th>
+                              <th className="text-left py-1.5 font-semibold text-muted-foreground">{t('insert')}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -448,7 +449,7 @@ const InkCoveragePage = () => {
                               <tr key={i} className="border-b last:border-0">
                                 <td className="py-1.5 pr-4 font-mono text-muted-foreground">{i + 1}</td>
                                 <td className="py-1.5 pr-4 font-mono">{entry.afterBwPage}</td>
-                                <td className="py-1.5 font-mono">{entry.insertCount} {entry.insertCount === 1 ? 'page' : 'pages'}</td>
+                                <td className="py-1.5 font-mono">{entry.insertCount} {entry.insertCount === 1 ? t('page') : t('pages')}</td>
                               </tr>
                             ))}
                           </tbody>

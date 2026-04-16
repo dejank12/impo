@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PrintDevice, PaperSize } from '@/lib/types';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface DeviceSelectorProps {
   devices: PrintDevice[];
@@ -20,6 +21,7 @@ const DeviceSelector = ({
   devices, onDevicesChange, selectedIds, onSelectedChange,
   paperSizes, onPaperSizesChange
 }: DeviceSelectorProps) => {
+  const { t } = useLanguage();
   const [editOpen, setEditOpen] = useState(false);
   const [paperOpen, setPaperOpen] = useState(false);
   const [paperDeviceId, setPaperDeviceId] = useState<string | null>(null);
@@ -105,24 +107,24 @@ const DeviceSelector = ({
       <div className="flex gap-2 mb-3">
         <Button variant="outline" size="sm" onClick={selectAll} className="gap-1.5">
           <CheckSquare className="h-3.5 w-3.5" />
-          Select all
+          {t('selectAll')}
         </Button>
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
           <DialogTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5">
               <Settings className="h-3.5 w-3.5" />
-              Manage devices
+              {t('manageDevices')}
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>Manage printing devices</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>{t('managePrintingDevices')}</DialogTitle></DialogHeader>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Short margin</TableHead>
-                  <TableHead>Long margin</TableHead>
-                  <TableHead>Papers</TableHead>
+                  <TableHead>{t('name')}</TableHead>
+                  <TableHead>{t('shortMargin')}</TableHead>
+                  <TableHead>{t('longMargin')}</TableHead>
+                  <TableHead>{t('papers')}</TableHead>
                   <TableHead className="w-10"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -134,7 +136,7 @@ const DeviceSelector = ({
                     <TableCell className="font-mono text-sm">{d.longSideMargin} mm</TableCell>
                     <TableCell>
                       <Button variant="link" size="sm" onClick={() => { setEditOpen(false); openPaperSizes(d.id); }}>
-                        {paperSizes.filter(p => p.deviceId === d.id).length} sizes
+                        {paperSizes.filter(p => p.deviceId === d.id).length} {t('sizes')}
                       </Button>
                     </TableCell>
                     <TableCell>
@@ -147,9 +149,9 @@ const DeviceSelector = ({
               </TableBody>
             </Table>
             <div className="flex gap-2 mt-4">
-              <Input placeholder="Device name" className="flex-1" value={newDevice.name} onChange={e => setNewDevice(p => ({ ...p, name: e.target.value }))} />
-              <Input type="number" placeholder="Short" className="w-20" value={newDevice.shortSideMargin} onChange={e => setNewDevice(p => ({ ...p, shortSideMargin: +e.target.value }))} />
-              <Input type="number" placeholder="Long" className="w-20" value={newDevice.longSideMargin} onChange={e => setNewDevice(p => ({ ...p, longSideMargin: +e.target.value }))} />
+              <Input placeholder={t('deviceName')} className="flex-1" value={newDevice.name} onChange={e => setNewDevice(p => ({ ...p, name: e.target.value }))} />
+              <Input type="number" placeholder={t('short')} className="w-20" value={newDevice.shortSideMargin} onChange={e => setNewDevice(p => ({ ...p, shortSideMargin: +e.target.value }))} />
+              <Input type="number" placeholder={t('long')} className="w-20" value={newDevice.longSideMargin} onChange={e => setNewDevice(p => ({ ...p, longSideMargin: +e.target.value }))} />
               <Button onClick={addDevice} size="icon"><Plus className="h-4 w-4" /></Button>
             </div>
           </DialogContent>
@@ -159,12 +161,12 @@ const DeviceSelector = ({
       {/* Device paper sizes dialog */}
       <Dialog open={paperOpen} onOpenChange={(open) => { setPaperOpen(open); if (!open) { setPaperSearch(''); cancelPaperEdit(); } }}>
         <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Paper sizes — {paperDeviceName}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('paperSizesFor')} {paperDeviceName}</DialogTitle></DialogHeader>
 
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search by name or dimensions…"
+              placeholder={t('searchByNameOrDimensions')}
               value={paperSearch}
               onChange={e => setPaperSearch(e.target.value)}
               className="pl-9"
@@ -174,9 +176,9 @@ const DeviceSelector = ({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Width</TableHead>
-                <TableHead>Height</TableHead>
+                <TableHead>{t('name')}</TableHead>
+                <TableHead>{t('width')}</TableHead>
+                <TableHead>{t('height')}</TableHead>
                 <TableHead className="w-20"></TableHead>
               </TableRow>
             </TableHeader>
@@ -245,9 +247,9 @@ const DeviceSelector = ({
             </TableBody>
           </Table>
           <div className="flex gap-2 mt-4">
-            <Input placeholder="Name" className="flex-1" value={newPaper.name} onChange={e => setNewPaper(p => ({ ...p, name: e.target.value }))} />
-            <Input type="number" placeholder="Width" className="w-20" value={newPaper.width} onChange={e => setNewPaper(p => ({ ...p, width: +e.target.value }))} />
-            <Input type="number" placeholder="Height" className="w-20" value={newPaper.height} onChange={e => setNewPaper(p => ({ ...p, height: +e.target.value }))} />
+            <Input placeholder={t('name')} className="flex-1" value={newPaper.name} onChange={e => setNewPaper(p => ({ ...p, name: e.target.value }))} />
+            <Input type="number" placeholder={t('width')} className="w-20" value={newPaper.width} onChange={e => setNewPaper(p => ({ ...p, width: +e.target.value }))} />
+            <Input type="number" placeholder={t('height')} className="w-20" value={newPaper.height} onChange={e => setNewPaper(p => ({ ...p, height: +e.target.value }))} />
             <Button onClick={addPaperSize} size="icon"><Plus className="h-4 w-4" /></Button>
           </div>
         </DialogContent>
@@ -269,7 +271,7 @@ const DeviceSelector = ({
             <div>
               <div className="text-sm font-medium">{d.name}</div>
               <div className="text-xs text-muted-foreground font-mono">
-                margins: {d.shortSideMargin}/{d.longSideMargin} mm
+                {t('margins')}: {d.shortSideMargin}/{d.longSideMargin} mm
               </div>
             </div>
           </label>

@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { PdfInfo } from '@/lib/types';
 import { extractPageBox } from '@/lib/pdfBoxParser';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface PdfImportProps {
   pdfInfo: PdfInfo | null;
@@ -12,6 +13,7 @@ interface PdfImportProps {
 }
 
 const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manual, setManual] = useState<PdfInfo>({ width: 176, height: 250, pages: 100 });
@@ -91,33 +93,33 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
         />
         <Button onClick={() => fileRef.current?.click()} disabled={loading} className="gap-2">
           <Upload className="h-4 w-4" />
-          {loading ? 'Reading PDF…' : 'Import PDF'}
+          {loading ? t('readingPdf') : t('importPdf')}
         </Button>
 
         <Dialog open={manualOpen} onOpenChange={setManualOpen}>
           <Button variant="outline" className="gap-2" onClick={openManual}>
             <Edit3 className="h-4 w-4" />
-            Enter manually
+            {t('enterManually')}
           </Button>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Enter book dimensions</DialogTitle>
+              <DialogTitle>{t('enterBookDimensions')}</DialogTitle>
             </DialogHeader>
             <div className="grid grid-cols-3 gap-4 pt-2">
               <div>
-                <label className="text-sm font-medium">Width (mm)</label>
+                <label className="text-sm font-medium">{t('widthMm')}</label>
                 <Input type="number" value={manual.width} onChange={e => setManual(p => ({ ...p, width: +e.target.value }))} />
               </div>
               <div>
-                <label className="text-sm font-medium">Height (mm)</label>
+                <label className="text-sm font-medium">{t('heightMm')}</label>
                 <Input type="number" value={manual.height} onChange={e => setManual(p => ({ ...p, height: +e.target.value }))} />
               </div>
               <div>
-                <label className="text-sm font-medium">Pages</label>
+                <label className="text-sm font-medium">{t('pagesLabel')}</label>
                 <Input type="number" value={manual.pages} onChange={e => setManual(p => ({ ...p, pages: +e.target.value }))} />
               </div>
             </div>
-            <Button onClick={applyManual} className="mt-4">Apply</Button>
+            <Button onClick={applyManual} className="mt-4">{t('apply')}</Button>
           </DialogContent>
         </Dialog>
       </div>
@@ -127,15 +129,15 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
           <FileText className="h-8 w-8 text-primary shrink-0" />
           <div className="grid grid-cols-3 gap-4 font-mono text-sm">
             <div>
-              <span className="text-muted-foreground text-xs block">Width</span>
+              <span className="text-muted-foreground text-xs block">{t('width')}</span>
               <span className="font-semibold">{pdfInfo.width} mm</span>
             </div>
             <div>
-              <span className="text-muted-foreground text-xs block">Height</span>
+              <span className="text-muted-foreground text-xs block">{t('height')}</span>
               <span className="font-semibold">{pdfInfo.height} mm</span>
             </div>
             <div>
-              <span className="text-muted-foreground text-xs block">Pages</span>
+              <span className="text-muted-foreground text-xs block">{t('pagesLabel')}</span>
               <span className="font-semibold">{pdfInfo.pages}</span>
             </div>
           </div>
