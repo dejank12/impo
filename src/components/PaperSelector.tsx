@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PaperType } from '@/lib/types';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface PaperSelectorProps {
   papers: PaperType[];
@@ -15,6 +16,7 @@ interface PaperSelectorProps {
 }
 
 const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPaperChange }: PaperSelectorProps) => {
+  const { t } = useLanguage();
   const [editOpen, setEditOpen] = useState(false);
   const [newPaper, setNewPaper] = useState<Omit<PaperType, 'id'>>({ name: '', weight: 80, thickness: 0.1 });
   const [searchTerm, setSearchTerm] = useState('');

@@ -1,5 +1,6 @@
 import { Checkbox } from '@/components/ui/checkbox';
 import NumberInput from '@/components/NumberInput';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface CoverSectionProps {
   enabled: boolean;
@@ -9,6 +10,7 @@ interface CoverSectionProps {
 }
 
 const CoverSection = ({ enabled, onEnabledChange, lamination, onLaminationChange }: CoverSectionProps) => {
+  const { t } = useLanguage();
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3">
@@ -18,7 +20,7 @@ const CoverSection = ({ enabled, onEnabledChange, lamination, onLaminationChange
           onCheckedChange={v => onEnabledChange(!!v)}
         />
         <label htmlFor="cover-calc" className="text-sm font-medium cursor-pointer">
-          Calculate cover dimensions
+          {t('calculateCoverDimensions')}
         </label>
       </div>
       {enabled && (
@@ -28,7 +30,7 @@ const CoverSection = ({ enabled, onEnabledChange, lamination, onLaminationChange
           min={0}
           max={30}
           step={0.5}
-          label="Lamination margin"
+          label={t('laminationMargin')}
         />
       )}
     </div>

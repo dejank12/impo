@@ -12,7 +12,8 @@ interface NumberInputProps {
   unit?: string;
 }
 
-const NumberInput = ({ value, onChange, min = 0, max = 100, step = 1, label, unit = 'mm' }: NumberInputProps) => {
+const NumberInput = ({ value, onChange, min = 0, max = 100, step = 1, label, unit }: NumberInputProps) => {
+  const u = unit ?? 'mm';
   const dec = () => onChange(Math.max(min, value - step));
   const inc = () => onChange(Math.min(max, value + step));
 
