@@ -151,10 +151,31 @@ const Index = () => {
               <img src="/imposinator_logo.png" alt="Imposinator" className="h-10 w-auto" />
               <div>
                 <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator</h1>
-                <p className="text-sm text-muted-foreground italic">Hasta la vista, waste.</p>
+                <p className="text-sm text-muted-foreground italic">{t('tagline')}</p>
               </div>
             </div>
-            <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1 rounded-full border bg-background px-1 py-1">
+                <Globe className="h-3.5 w-3.5 text-muted-foreground ml-1.5" />
+                <Button
+                  size="sm"
+                  variant={lang === 'en' ? 'default' : 'ghost'}
+                  className="h-7 px-2.5 text-xs rounded-full"
+                  onClick={() => setLang('en')}
+                >
+                  EN
+                </Button>
+                <Button
+                  size="sm"
+                  variant={lang === 'sr' ? 'default' : 'ghost'}
+                  className="h-7 px-2.5 text-xs rounded-full"
+                  onClick={() => setLang('sr')}
+                >
+                  SR
+                </Button>
+              </div>
+              <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+            </div>
           </div>
         </div>
       </header>
@@ -164,11 +185,11 @@ const Index = () => {
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="imposition" className="gap-2">
               <Calculator className="h-4 w-4" />
-              Imposition
+              {t('imposition')}
             </TabsTrigger>
             <TabsTrigger value="ink-coverage" className="gap-2">
               <Droplets className="h-4 w-4" />
-              Color Whisperer
+              {t('colorWhisperer')}
             </TabsTrigger>
           </TabsList>
 
