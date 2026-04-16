@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import NumberInput from '@/components/NumberInput';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { SignatureSplit } from '@/lib/types';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface SignatureSectionProps {
   pages: number;
@@ -50,6 +51,7 @@ const SignatureSection = ({
   onOverrideA,
   onOverrideB,
 }: SignatureSectionProps) => {
+  const { t } = useLanguage();
   const recommended = useMemo(
     () => calcSignatureSplit(pages, paperThickness),
     [pages, paperThickness]
@@ -75,8 +77,8 @@ const SignatureSection = ({
     const thicknessA = (pagesA / 4) * 2 * paperThickness;
     const thicknessB = (pagesB / 4) * 2 * paperThickness;
     const warnings: string[] = [];
-    if (thicknessA > 2) warnings.push(`Set of ${pagesA} pages exceeds 2mm (${thicknessA.toFixed(2)}mm)`);
-    if (setsB > 0 && thicknessB > 2) warnings.push(`Set of ${pagesB} pages exceeds 2mm (${thicknessB.toFixed(2)}mm)`);
+    if (thicknessA > 2) warnings.push(`${t('setOf')} ${pagesA} ${t('pages')} ${t('pagesExceeds')} (${thicknessA.toFixed(2)}mm)`);
+    if (setsB > 0 && thicknessB > 2) warnings.push(`${t('setOf')} ${pagesB} ${t('pages')} ${t('pagesExceeds')} (${thicknessB.toFixed(2)}mm)`);
 
     const split: SignatureSplit = {
       setsA,
@@ -97,7 +99,7 @@ const SignatureSection = ({
       <div className="rounded-lg border bg-card p-4 space-y-3">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Layers className="h-4 w-4 text-primary" />
-          Recommended signature split
+          {t('recommendedSignatureSplit')}
         </div>
 
         {impossible ? (
@@ -105,7 +107,7 @@ const SignatureSection = ({
             <Alert variant="destructive" className="py-2">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
-                Cannot split {recommended.totalPages} pages into sets of {pagesA} and {pagesB}
+                {t('cannotSplit')} {recommended.totalPages} {t('pages')} {t('pagesIntoSetsOf')} {pagesA} {t('and')} {pagesB}
               </AlertDescription>
             </Alert>
 
@@ -113,7 +115,7 @@ const SignatureSection = ({
               <div className="rounded-md bg-muted/50 p-3 space-y-2">
                 <div className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
                   <Lightbulb className="h-3.5 w-3.5" />
-                  Try these combinations:
+                  {t('tryTheseCombinations')}
                 </div>
                 {alternatives.map((alt, i) => (
                   <button
@@ -126,7 +128,7 @@ const SignatureSection = ({
                   >
                     {alt.setsA} × {alt.a}
                     {alt.setsB > 0 && <span className="text-muted-foreground"> + {alt.setsB} × {alt.b}</span>}
-                    <span className="text-muted-foreground"> = {recommended.totalPages} pages</span>
+                    <span className="text-muted-foreground"> = {recommended.totalPages} {t('pages')}</span>
                   </button>
                 ))}
               </div>
@@ -137,19 +139,19 @@ const SignatureSection = ({
             <div className="rounded-md bg-muted/50 p-3 font-mono text-sm space-y-1">
               <div>
                 <span className="font-semibold">{current.setsA} × {current.pagesA}</span>
-                <span className="text-muted-foreground"> pages</span>
-                <span className="text-muted-foreground ml-2">({(current.pagesA / 4)} sheets, {current.thicknessA.toFixed(2)}mm)</span>
+                <span className="text-muted-foreground"> {t('pages')}</span>
+                <span className="text-muted-foreground ml-2">({(current.pagesA / 4)} {t('sheets')}, {current.thicknessA.toFixed(2)}mm)</span>
               </div>
               {current.setsB > 0 && (
                 <div>
                   <span className="font-semibold">{current.setsB} × {current.pagesB}</span>
-                  <span className="text-muted-foreground"> pages</span>
-                  <span className="text-muted-foreground ml-2">({(current.pagesB / 4)} sheets, {current.thicknessB.toFixed(2)}mm)</span>
+                  <span className="text-muted-foreground"> {t('pages')}</span>
+                  <span className="text-muted-foreground ml-2">({(current.pagesB / 4)} {t('sheets')}, {current.thicknessB.toFixed(2)}mm)</span>
                 </div>
               )}
               <div className="text-muted-foreground pt-1 border-t border-border/50">
-                Total: {current.setsA * current.pagesA + current.setsB * current.pagesB} pages
-                ({current.setsA + current.setsB} sets)
+                {t('total')}: {current.setsA * current.pagesA + current.setsB * current.pagesB} {t('pages')}
+                ({current.setsA + current.setsB} {t('sets')})
               </div>
             </div>
 
@@ -170,7 +172,7 @@ const SignatureSection = ({
             min={4}
             max={48}
             step={4}
-            label="Set A pages"
+            label={t('setAPages')}
             unit="pg"
           />
           <NumberInput
@@ -179,7 +181,7 @@ const SignatureSection = ({
             min={4}
             max={48}
             step={4}
-            label="Set B pages"
+            label={t('setBPages')}
             unit="pg"
           />
         </div>
