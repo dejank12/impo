@@ -172,7 +172,7 @@ export const translations = {
     // Header
     tagline: 'Hasta la vista, waste.',
     imposition: 'Montaža',
-    colorWhisperer: 'Color Whisperer',
+    colorWhisperer: 'Detektiv za boje',
     language: 'Jezik',
 
     // Steps
