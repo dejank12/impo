@@ -196,7 +196,7 @@ const Index = () => {
           <TabsContent value="imposition" className="space-y-8">
         {/* Step — PDF Import */}
         <section className="space-y-3">
-          <StepHeader number={step++} title="Book PDF" />
+          <StepHeader number={step++} title={t('bookPdf')} />
           <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} />
         </section>
 
@@ -204,17 +204,17 @@ const Index = () => {
           <>
             {/* Step — Bleed */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Bleed" />
-              <NumberInput value={bleed} onChange={setBleed} min={0} max={20} step={0.5} label="Bleed size" />
+              <StepHeader number={step++} title={t('bleed')} />
+              <NumberInput value={bleed} onChange={setBleed} min={0} max={20} step={0.5} label={t('bleedSize')} />
             </section>
 
             {/* Step — Binding */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Binding type" />
+              <StepHeader number={step++} title={t('bindingType')} />
               <BindingSelector value={binding} onChange={setBinding} />
               {realBlock && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm">
-                  <span className="text-muted-foreground">Real block: </span>
+                  <span className="text-muted-foreground">{t('realBlock')} </span>
                   <span className="font-semibold">{realBlock.wr.toFixed(1)} × {realBlock.hr.toFixed(1)} mm</span>
                 </div>
               )}
@@ -222,7 +222,7 @@ const Index = () => {
 
             {/* Step — Book block paper */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Book block paper" />
+              <StepHeader number={step++} title={t('bookBlockPaper')} />
               <PaperSelector
                 papers={papers}
                 onPapersChange={setPapers}
@@ -234,7 +234,7 @@ const Index = () => {
             {/* Step — Signature sets (only for sawing/hardcover) */}
             {showSignature && selectedPaper && (
               <section className="space-y-3">
-                <StepHeader number={step++} title="Signature sets" />
+                <StepHeader number={step++} title={t('signatureSets')} />
                 <SignatureSection
                   pages={pdfInfo.pages}
                   paperThickness={selectedPaper.thickness}
@@ -248,23 +248,23 @@ const Index = () => {
 
             {/* Step — Cover */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Cover calculation" />
+              <StepHeader number={step++} title={t('coverCalculation')} />
               <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} lamination={lamination} onLaminationChange={setLamination} />
               {realCover && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm space-y-1">
                   <div>
-                    <span className="text-muted-foreground">Real cover: </span>
+                    <span className="text-muted-foreground">{t('realCover')} </span>
                     <span className="font-semibold">{realCover.wr.toFixed(1)} × {realCover.hr.toFixed(1)} mm</span>
                     {selectedPaper && (
                       <>
-                        <span className="text-muted-foreground ml-4">Spine: </span>
+                        <span className="text-muted-foreground ml-4">{t('spine')} </span>
                         <span className="font-semibold">{calcSpineThickness(pdfInfo.pages, selectedPaper.thickness).toFixed(1)} mm</span>
                       </>
                     )}
                   </div>
                   {lamination > 0 && (
                     <div>
-                      <span className="text-muted-foreground">With lamination: </span>
+                      <span className="text-muted-foreground">{t('withLamination')} </span>
                       <span className="font-semibold">{(realCover.wr + 2 * lamination).toFixed(1)} × {(realCover.hr + 2 * lamination).toFixed(1)} mm</span>
                     </div>
                   )}
@@ -274,7 +274,7 @@ const Index = () => {
 
             {/* Step — Devices */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Printing devices" />
+              <StepHeader number={step++} title={t('printingDevices')} />
               <DeviceSelector
                 devices={devices}
                 onDevicesChange={setDevices}
@@ -287,8 +287,8 @@ const Index = () => {
 
             {/* Step — Cut marks */}
             <section className="space-y-3">
-              <StepHeader number={step++} title="Outside cut marks" />
-              <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label="Cut mark distance" />
+              <StepHeader number={step++} title={t('outsideCutMarks')} />
+              <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label={t('cutMarkDistance')} />
               <div className="flex items-center gap-2 pt-1">
                 <Checkbox
                   id="mixed-orientations"
@@ -296,7 +296,7 @@ const Index = () => {
                   onCheckedChange={(checked) => setMixedOrientations(checked === true)}
                 />
                 <label htmlFor="mixed-orientations" className="text-sm text-muted-foreground cursor-pointer">
-                  Try mixed orientations (guillotine-compatible)
+                  {t('tryMixedOrientations')}
                 </label>
               </div>
             </section>
@@ -305,7 +305,7 @@ const Index = () => {
             <div className="pt-2 space-y-2">
               <Button size="lg" className="w-full gap-2 text-base" disabled={!canCalculate} onClick={calculate}>
                 <Calculator className="h-5 w-5" />
-                Calculate imposition
+                {t('calculateImposition')}
               </Button>
               {lastCalcParams && (blockResults.length > 0 || coverResults.length > 0) && (() => {
                 const currentDeviceIds = [...selectedDeviceIds].sort();
@@ -313,8 +313,8 @@ const Index = () => {
                 const p = papers.find(pp => pp.id === lastCalcParams.paperId);
                 return (
                   <div className={`text-xs font-mono px-3 py-2 rounded-md ${isStale ? 'bg-destructive/10 text-destructive' : 'bg-muted/50 text-muted-foreground'}`}>
-                    {isStale && <span className="font-semibold">⚠ Values changed — recalculate! </span>}
-                    Results for: {lastCalcParams.pdfWidth}×{lastCalcParams.pdfHeight}mm, {lastCalcParams.pdfPages}p, bleed {lastCalcParams.bleed}mm, cut marks {lastCalcParams.cutMarks}mm, {p?.name || '—'}, {BINDING_LABELS[lastCalcParams.binding]}
+                    {isStale && <span className="font-semibold">{t('valuesChanged')}</span>}
+                    {t('resultsFor')} {lastCalcParams.pdfWidth}×{lastCalcParams.pdfHeight}mm, {lastCalcParams.pdfPages}p, {t('bleed').toLowerCase()} {lastCalcParams.bleed}mm, {t('outsideCutMarks').toLowerCase()} {lastCalcParams.cutMarks}mm, {p?.name || '—'}, {t(BINDING_LABEL_KEYS[lastCalcParams.binding])}
                   </div>
                 );
               })()}
