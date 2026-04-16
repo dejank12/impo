@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, lazy, Suspense } from 'react';
-import { Calculator, Droplets } from 'lucide-react';
+import { Calculator, Droplets, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -15,15 +15,17 @@ import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCh
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult } from '@/lib/types';
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { TranslationKey } from '@/lib/translations';
 
 const InkCoveragePage = lazy(() => import('@/components/InkCoveragePage'));
 
-const BINDING_LABELS: Record<BindingType, string> = {
-  'perfect': 'Perfect',
-  'perfect-sawing': 'Perfect + Sawing',
-  'hardcover': 'Hardcover',
-  'saddle-stitch': 'Saddle Stitch',
-  'free-bind': 'Open Binding',
+const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
+  'perfect': 'perfectShort',
+  'perfect-sawing': 'perfectSawingShort',
+  'hardcover': 'hardcover',
+  'saddle-stitch': 'saddleStitchShort',
+  'free-bind': 'freeBindShort',
 };
 
 const Index = () => {
