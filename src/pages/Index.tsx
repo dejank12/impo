@@ -29,6 +29,7 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
 };
 
 const Index = () => {
+  const { t, lang, setLang } = useLanguage();
   const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
   const [bleed, setBleed] = useState(3);
   const [binding, setBinding] = useState<BindingType>('perfect');
