@@ -372,7 +372,7 @@ const Index = () => {
           </TabsContent>
 
           <TabsContent value="ink-coverage">
-            <Suspense fallback={<div className="py-12 text-center text-muted-foreground">Loading…</div>}>
+            <Suspense fallback={<div className="py-12 text-center text-muted-foreground">{t('loading')}</div>}>
               <InkCoveragePage />
             </Suspense>
           </TabsContent>
