@@ -4,6 +4,7 @@ import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Download, FileText, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface ResultsSectionProps {
   blockResults: ImpositionResult[];
@@ -41,6 +42,7 @@ const ResultsSection = ({
   singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName,
   mixedBlockResult, mixedCoverResult
 }: ResultsSectionProps) => {
+  const { t } = useLanguage();
   const bestBlock = blockResults[0] || null;
   const bestCover = coverResults[0] || null;
 
@@ -96,7 +98,7 @@ const ResultsSection = ({
   if (!bestBlock && !bestCover) {
     return (
       <div className="text-center text-muted-foreground py-12">
-        No results to display. Complete the steps above and press Calculate.
+        {t('noResults')}
       </div>
     );
   }
@@ -104,22 +106,22 @@ const ResultsSection = ({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-lg">Best Result</h3>
+        <h3 className="font-semibold text-lg">{t('bestResult')}</h3>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={exportPdf} className="gap-1.5">
             <FileText className="h-3.5 w-3.5" />
-            Export PDF
+            {t('exportPdf')}
           </Button>
           <Button variant="outline" size="sm" onClick={exportCSV} className="gap-1.5">
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            {t('exportCsv')}
           </Button>
         </div>
       </div>
 
       {bestBlock && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Book block imposition</h4>
+          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('bookBlockImposition')}</h4>
           <div className="max-w-md">
             <SheetVisualization
               result={bestBlock}
@@ -127,7 +129,7 @@ const ResultsSection = ({
               hr={hrBlock}
               wpdf={wpdf}
               hpdf={hpdf}
-              label="★ Best"
+              label={t('best')}
             />
           </div>
           <SuggestionsList suggestions={blockSuggestions} />
@@ -136,13 +138,13 @@ const ResultsSection = ({
 
       {mixedBlockResult && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Book block — mixed orientation</h4>
+          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('bookBlockMixed')}</h4>
           <div className="max-w-md">
             <MixedSheetVisualization
               result={mixedBlockResult}
               wr={wrBlock}
               hr={hrBlock}
-              label="⚡ Mixed"
+              label={t('mixed')}
             />
           </div>
         </div>
@@ -150,7 +152,7 @@ const ResultsSection = ({
 
       {bestCover && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Cover imposition</h4>
+          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('coverImposition')}</h4>
           <div className="max-w-md">
             <SheetVisualization
               result={bestCover}
@@ -158,7 +160,7 @@ const ResultsSection = ({
               hr={hrCover || 0}
               wpdf={wpdf}
               hpdf={hpdf}
-              label="★ Best"
+              label={t('best')}
             />
           </div>
           <SuggestionsList suggestions={coverSuggestions} />
@@ -167,13 +169,13 @@ const ResultsSection = ({
 
       {mixedCoverResult && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Cover — mixed orientation</h4>
+          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('coverMixed')}</h4>
           <div className="max-w-md">
             <MixedSheetVisualization
               result={mixedCoverResult}
               wr={wrCover || 0}
               hr={hrCover || 0}
-              label="⚡ Mixed"
+              label={t('mixed')}
             />
           </div>
         </div>
@@ -183,16 +185,17 @@ const ResultsSection = ({
 };
 
 const SuggestionsList = ({ suggestions }: { suggestions: OptimizationSuggestion[] }) => {
+  const { t } = useLanguage();
   if (suggestions.length === 0) return null;
   return (
     <div className="rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3 space-y-1.5">
       <div className="flex items-center gap-1.5 text-sm font-medium text-primary">
         <Lightbulb className="h-4 w-4" />
-        Optimization tips
+        {t('optimizationTips')}
       </div>
       {suggestions.map((s, i) => (
         <p key={i} className="text-sm text-muted-foreground">
-          {s.description} → <span className="font-semibold text-foreground">{s.pagesPerSheet} per sheet</span> ({s.waste}% waste)
+          {s.description} → <span className="font-semibold text-foreground">{s.pagesPerSheet} {t('perSheet')}</span> ({s.waste}% {t('waste')})
         </p>
       ))}
     </div>
