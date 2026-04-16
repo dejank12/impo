@@ -1,4 +1,5 @@
 import { ImpositionResult, MixedImpositionResult } from '@/lib/types';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface SheetVisualizationProps {
   result: ImpositionResult;
@@ -10,6 +11,7 @@ interface SheetVisualizationProps {
 }
 
 const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualizationProps) => {
+  const { t } = useLanguage();
   const { paper, cols, rows, orientation, waste, totalPagesPerSheet, device } = result;
 
   const maxW = 320;
@@ -36,7 +38,7 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualiz
         <span className={`text-xs font-mono px-2 py-1 rounded-full ${
           waste < 15 ? 'bg-accent/10 text-accent' : waste < 30 ? 'bg-warning/10 text-warning' : 'bg-destructive/10 text-destructive'
         }`}>
-          {waste}% waste
+          {waste}% {t('waste')}
         </span>
       </div>
 
@@ -63,23 +65,23 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualiz
 
       <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
         <div className="text-muted-foreground">
-          Layout: <span className="text-foreground font-semibold">{cols} × {rows}</span>
+          {t('layout')} <span className="text-foreground font-semibold">{cols} × {rows}</span>
         </div>
         <div className="text-muted-foreground">
-          Per sheet: <span className="text-foreground font-semibold">{totalPagesPerSheet}</span>
+          {t('perSheetLabel')} <span className="text-foreground font-semibold">{totalPagesPerSheet}</span>
         </div>
         <div className="text-muted-foreground">
-          Sheet: <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
+          {t('sheet')} <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
         </div>
         <div className="text-muted-foreground">
-          Orientation: <span className="text-foreground font-semibold">{orientation}</span>
+          {t('orientation')} <span className="text-foreground font-semibold">{orientation === 'portrait' ? t('portrait') : t('landscape')}</span>
         </div>
         <div className="text-muted-foreground">
           Wr × Hr: <span className="text-foreground font-semibold">{wr.toFixed(1)} × {hr.toFixed(1)}</span>
         </div>
         {wpdf && hpdf && (
           <div className="text-muted-foreground">
-            PDF: <span className="text-foreground font-semibold">{wpdf} × {hpdf}</span>
+            {t('pdf')} <span className="text-foreground font-semibold">{wpdf} × {hpdf}</span>
           </div>
         )}
       </div>
@@ -97,6 +99,7 @@ interface MixedSheetVisualizationProps {
 }
 
 export const MixedSheetVisualization = ({ result, wr, hr, label }: MixedSheetVisualizationProps) => {
+  const { t } = useLanguage();
   const { paper, zoneA, zoneB, splitDirection, splitPosition, waste, totalPagesPerSheet, device } = result;
 
   const maxW = 320;
@@ -160,7 +163,7 @@ export const MixedSheetVisualization = ({ result, wr, hr, label }: MixedSheetVis
         <span className={`text-xs font-mono px-2 py-1 rounded-full ${
           waste < 15 ? 'bg-accent/10 text-accent' : waste < 30 ? 'bg-warning/10 text-warning' : 'bg-destructive/10 text-destructive'
         }`}>
-          {waste}% waste
+          {waste}% {t('waste')}
         </span>
       </div>
 
@@ -184,19 +187,19 @@ export const MixedSheetVisualization = ({ result, wr, hr, label }: MixedSheetVis
 
       <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
         <div className="text-muted-foreground">
-          Zone A: <span className="text-foreground font-semibold">{zoneA.cols}×{zoneA.rows} {zoneA.orientation}</span>
+          {t('zoneA')} <span className="text-foreground font-semibold">{zoneA.cols}×{zoneA.rows} {zoneA.orientation === 'portrait' ? t('portrait') : t('landscape')}</span>
         </div>
         <div className="text-muted-foreground">
-          Zone B: <span className="text-foreground font-semibold">{zoneB.cols}×{zoneB.rows} {zoneB.orientation}</span>
+          {t('zoneB')} <span className="text-foreground font-semibold">{zoneB.cols}×{zoneB.rows} {zoneB.orientation === 'portrait' ? t('portrait') : t('landscape')}</span>
         </div>
         <div className="text-muted-foreground">
-          Per sheet: <span className="text-foreground font-semibold">{totalPagesPerSheet}</span>
+          {t('perSheetLabel')} <span className="text-foreground font-semibold">{totalPagesPerSheet}</span>
         </div>
         <div className="text-muted-foreground">
-          Split: <span className="text-foreground font-semibold">{splitDirection} @ {splitPosition.toFixed(1)}mm</span>
+          {t('split')} <span className="text-foreground font-semibold">{splitDirection === 'horizontal' ? t('horizontal') : t('vertical')} @ {splitPosition.toFixed(1)}mm</span>
         </div>
         <div className="text-muted-foreground">
-          Sheet: <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
+          {t('sheet')} <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
         </div>
       </div>
     </div>
