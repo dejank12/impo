@@ -1,56 +1,51 @@
 
 
-## Plan: MuPDF-WASM CMYK detection for Color Whisperer
+## Plan: "Safe K-only candidate" suggestions in Color Whisperer
 
-Replace the current PDF.js raster fallback with **MuPDF-WASM**, which renders pages directly to **CMYK pixmaps** in the browser. Count real C/M/Y inked pixels per page — no more RGB-conversion guesswork.
+Add a heuristic that flags pages currently classified as **color** but where **C+M+Y total coverage is very low** (e.g. < 5%). These are likely candidates the operator could safely print as K-only — saving a color click on the press without visible quality loss.
 
-### Why MuPDF-WASM (not Ghostscript-WASM)
-- ~5 MB vs ~15 MB
-- MIT-friendly, no AGPL concerns for our use
-- Native CMYK pixmap output (`ColorSpace.DeviceCMYK`)
-- Same accuracy as APFill on text-heavy PDFs
+### Where it appears
+At the **top** of the per-page results table in `src/components/InkCoveragePage.tsx`, render a small advisory panel only when at least one such page exists:
 
-### Implementation
+```text
+┌─────────────────────────────────────────────────────────────┐
+│  💡 Safe K-only candidates                                  │
+│  3 pages were detected as color but have very faint CMY     │
+│  (< 5% combined). Consider printing these as K-only:        │
+│  Pages: 13, 14, 15                                          │
+│  Estimated savings: 3 color clicks                          │
+└─────────────────────────────────────────────────────────────┘
+```
 
-**1. Add dependency**
-- `mupdf` (npm package, lazy-loaded only when Color Whisperer runs)
+The panel is dismissible (local state only, not persisted). Pages listed are also subtly highlighted in the detailed table (e.g. a small "K?" badge in the verdict column) so the user can locate them.
 
-**2. Rewrite `src/lib/inkAnalysis.ts`**
-- Keep existing PDF.js operator-list scan as fast pre-pass (vector-only pages skip rasterization).
-- Replace `rasterScanPage()` with MuPDF CMYK render:
-  - `mupdf.Document.openDocument(bytes, "application/pdf")`
-  - `page.toPixmap(matrix(150dpi), DeviceCMYK, false)`
-  - Walk pixmap `samples` 4 bytes at a time → real C, M, Y, K (0–255)
-  - Count pixels where `max(C,M,Y) > 5` (out of 255 ≈ 2%)
-  - Compute per-page **C%, M%, Y%, K% coverage** (sum / (255 × pixels))
-- Page is "color" if any of C%, M%, Y% > **0.05%** (APFill-strict default)
+### Detection rule
+For each page in `pageResults`:
+- `isColor === true` AND
+- `(cyan + magenta + yellow) < 5%` (threshold constant, easy to tune)
+- → mark as `kOnlyCandidate: true`
 
-**3. Update `PageColorResult` (`src/lib/types.ts`)**
-- Add `cyan?: number`, `magenta?: number`, `yellow?: number`, `black?: number` (percentages, directly comparable to APFill columns)
-- Keep existing `source` field, add `'mupdf-cmyk'` variant
+Pure data derivation in the component — no changes to `inkAnalysis.ts` or `types.ts` needed. We compute the candidate list with a `useMemo` over `pageResults`.
 
-**4. Update Detailed mode UI (`src/components/InkCoveragePage.tsx`)**
-- Replace single "Max CMY" column with **C / M / Y / K** columns showing real percentages
-- Matches APFill xlsx layout exactly → easy row-by-row diffing
+### Threshold choice
+- **5%** combined CMY is conservative — visibly faint, often just a logo tint or a thin colored rule.
+- Constant lives at the top of `InkCoveragePage.tsx` so it's trivial to adjust later. (We can promote it to a user-configurable slider in a follow-up if you want.)
 
-**5. Translations (`src/lib/translations.ts`)**
-- Add EN/SR labels for the four new columns
-
-**6. Vite config**
-- Ensure MuPDF WASM asset is served correctly (MuPDF npm ships its own `.wasm`; dynamic import handles it)
-
-### Expected outcome
-On the Volvo 18-page booklet:
-- Pages 1, 6, 7, 13, 14, 15, 16 → flagged color (matches APFill)
-- All K-only text pages → correctly K-only (no anti-aliasing false positives)
-- Detailed table shows the same C/M/Y/K % numbers as APFill column-for-column
-
-### Risks / mitigations
-- **First-load delay** (~5 MB WASM): lazy-loaded only when user opens Color Whisperer, cached afterward. Show progress.
-- **iOS Safari memory**: MuPDF is lean; 150 DPI on letter-size pages stays under 50 MB heap. If needed, fall back to 100 DPI on mobile.
-- **Browser support**: All modern browsers (Chrome/Safari/Firefox/Edge). No SharedArrayBuffer required for MuPDF's standard build.
+### Translations
+Add 4 new keys to `src/lib/translations.ts` (EN + SR):
+- `kOnlyCandidatesTitle` — "Safe K-only candidates"
+- `kOnlyCandidatesDescription` — "{count} pages were detected as color but have very faint CMY coverage (< 5%). Consider printing these as K-only."
+- `kOnlyCandidatesPagesLabel` — "Pages:"
+- `kOnlyCandidatesBadge` — "K?" (table badge tooltip: "Faint color — K-only candidate")
 
 ### Files touched
-- **New dependency:** `mupdf`
-- **Modified:** `src/lib/inkAnalysis.ts`, `src/lib/types.ts`, `src/components/InkCoveragePage.tsx`, `src/lib/translations.ts`
+- `src/components/InkCoveragePage.tsx` — advisory panel + per-row badge + memoized candidate list
+- `src/lib/translations.ts` — 4 new keys × 2 languages
+
+### Out of scope (can follow up)
+- Auto-applying the override to sheet composition / PDF splitting
+- User-configurable threshold slider
+- Bulk "treat all candidates as K-only" toggle that re-runs `composeSheets()`
+
+If you want any of those bundled in, say so and I'll add them before implementation.
 
