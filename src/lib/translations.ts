@@ -182,6 +182,14 @@ export const translations = {
     sourceVector: 'vector',
     sourceRaster: 'raster',
     sourceMupdf: 'mupdf',
+    kOnlyCandidatesTitle: 'Safe K-only candidates',
+    kOnlyCandidatesDescription: 'pages were detected as color but have very faint CMY coverage (< 5% combined). Consider printing these as K-only to save color clicks.',
+    kOnlyCandidatesPagesLabel: 'Pages:',
+    kOnlyCandidatesBadge: 'K?',
+    kOnlyCandidatesBadgeTooltip: 'Faint color — K-only candidate',
+    kOnlyCandidatesDismiss: 'Dismiss',
+    kOnlyCandidatesSavings: 'Estimated savings:',
+    kOnlyCandidatesClicks: 'color clicks',
   },
   sr: {
     // Header
@@ -364,6 +372,14 @@ export const translations = {
     sourceVector: 'vektor',
     sourceRaster: 'raster',
     sourceMupdf: 'mupdf',
+    kOnlyCandidatesTitle: 'Sigurni kandidati za samo K',
+    kOnlyCandidatesDescription: 'strana je označeno kao kolor ali imaju vrlo slabu CMY pokrivenost (< 5% ukupno). Razmotri štampu ovih strana kao samo K da uštediš kolor klikove.',
+    kOnlyCandidatesPagesLabel: 'Strane:',
+    kOnlyCandidatesBadge: 'K?',
+    kOnlyCandidatesBadgeTooltip: 'Slaba boja — kandidat za samo K',
+    kOnlyCandidatesDismiss: 'Sakrij',
+    kOnlyCandidatesSavings: 'Procenjena ušteda:',
+    kOnlyCandidatesClicks: 'kolor klikova',
   },
 } as const;
 

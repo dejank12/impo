@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown } from 'lucide-react';
+import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -20,6 +20,8 @@ import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
 import { useLanguage } from '@/contexts/LanguageContext';
 
+const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color" page is flagged as a K-only candidate
+
 const InkCoveragePage = () => {
   const { t } = useLanguage();
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
@@ -38,6 +40,7 @@ const InkCoveragePage = () => {
   const [manualOpen, setManualOpen] = useState(false);
   const [manualPages, setManualPages] = useState(100);
   const [detailedMode, setDetailedMode] = useState(false);
+  const [kCandidatesDismissed, setKCandidatesDismissed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
@@ -131,6 +134,27 @@ const InkCoveragePage = () => {
   const bwPages = useMemo(() => {
     if (!pageResults) return [];
     return pageResults.filter(p => !p.isColor).map(p => p.pageNumber);
+  }, [pageResults]);
+
+  const kOnlyCandidates = useMemo(() => {
+    if (!pageResults) return [];
+    return pageResults.filter(p => {
+      if (!p.isColor) return false;
+      const c = p.cyan ?? 0;
+      const m = p.magenta ?? 0;
+      const y = p.yellow ?? 0;
+      return (c + m + y) < K_ONLY_CANDIDATE_CMY_THRESHOLD;
+    });
+  }, [pageResults]);
+
+  const kOnlyCandidatePages = useMemo(
+    () => new Set(kOnlyCandidates.map(p => p.pageNumber)),
+    [kOnlyCandidates]
+  );
+
+  // Reset dismiss when new analysis runs
+  useEffect(() => {
+    setKCandidatesDismissed(false);
   }, [pageResults]);
 
   const colorPairsStr = useMemo(() => {
@@ -319,6 +343,38 @@ const InkCoveragePage = () => {
             <section className="space-y-6">
               <StepHeader number={step++} title={t('results')} />
 
+              {/* Safe K-only candidates advisory */}
+              {kOnlyCandidates.length > 0 && !kCandidatesDismissed && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 relative">
+                  <button
+                    type="button"
+                    onClick={() => setKCandidatesDismissed(true)}
+                    className="absolute top-2 right-2 text-muted-foreground hover:text-foreground transition-colors"
+                    aria-label={t('kOnlyCandidatesDismiss')}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                  <div className="flex items-start gap-3">
+                    <Lightbulb className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+                    <div className="flex-1 space-y-2">
+                      <div className="text-sm font-semibold">{t('kOnlyCandidatesTitle')}</div>
+                      <div className="text-sm text-muted-foreground">
+                        <strong className="text-foreground">{kOnlyCandidates.length}</strong> {t('kOnlyCandidatesDescription')}
+                      </div>
+                      <div className="text-sm">
+                        <span className="text-muted-foreground">{t('kOnlyCandidatesPagesLabel')} </span>
+                        <span className="font-mono text-foreground">
+                          {formatNumberRanges(kOnlyCandidates.map(p => p.pageNumber))}
+                        </span>
+                      </div>
+                      <div className="text-xs text-muted-foreground pt-1">
+                        {t('kOnlyCandidatesSavings')} <strong className="text-foreground font-mono">{kOnlyCandidates.length}</strong> {t('kOnlyCandidatesClicks')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Summary */}
               <div className="grid grid-cols-3 gap-4">
                 <SummaryCard label={t('colorSheets')} value={colorSheets.length} className="border-orange-500/30 bg-orange-500/5" />
@@ -459,9 +515,19 @@ const InkCoveragePage = () => {
                           <td className="py-1.5 px-3 font-mono">{p.pageNumber}</td>
                           <td className="py-1.5 px-3">
                             {p.isColor ? (
-                              <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
-                                {t('verdictColor')}
-                              </Badge>
+                              <div className="flex items-center gap-1.5">
+                                <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
+                                  {t('verdictColor')}
+                                </Badge>
+                                {kOnlyCandidatePages.has(p.pageNumber) && (
+                                  <Badge
+                                    title={t('kOnlyCandidatesBadgeTooltip')}
+                                    className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20"
+                                  >
+                                    {t('kOnlyCandidatesBadge')}
+                                  </Badge>
+                                )}
+                              </div>
                             ) : (
                               <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
                                 {t('verdictKOnly')}
