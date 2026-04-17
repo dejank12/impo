@@ -182,6 +182,14 @@ export const translations = {
     sourceVector: 'vector',
     sourceRaster: 'raster',
     sourceMupdf: 'mupdf',
+    kOnlyCandidatesTitle: 'Safe K-only candidates',
+    kOnlyCandidatesDescription: 'pages were detected as color but have very faint CMY coverage (< 5% combined). Consider printing these as K-only to save color clicks.',
+    kOnlyCandidatesPagesLabel: 'Pages:',
+    kOnlyCandidatesBadge: 'K?',
+    kOnlyCandidatesBadgeTooltip: 'Faint color — K-only candidate',
+    kOnlyCandidatesDismiss: 'Dismiss',
+    kOnlyCandidatesSavings: 'Estimated savings:',
+    kOnlyCandidatesClicks: 'color clicks',
   },
   sr: {
     // Header
