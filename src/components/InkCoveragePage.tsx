@@ -426,6 +426,65 @@ const InkCoveragePage = () => {
                  </CollapsibleContent>
               </Collapsible>
 
+              {/* Detailed mode toggle + per-page debug table */}
+              <div className="flex items-center gap-3 pt-2">
+                <Switch
+                  id="detailed-mode"
+                  checked={detailedMode}
+                  onCheckedChange={setDetailedMode}
+                />
+                <Label htmlFor="detailed-mode" className="text-sm cursor-pointer">
+                  {t('detailedMode')}
+                </Label>
+              </div>
+
+              {detailedMode && (
+                <div className="rounded-lg border overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b bg-muted/30">
+                        <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailPage')}</th>
+                        <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailVerdict')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-muted-foreground">{t('detailMaxCmy')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-muted-foreground">{t('detailK')}</th>
+                        <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailSource')}</th>
+                        <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailReason')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pageResults.map(p => (
+                        <tr key={p.pageNumber} className="border-b last:border-0 hover:bg-muted/20">
+                          <td className="py-1.5 px-3 font-mono">{p.pageNumber}</td>
+                          <td className="py-1.5 px-3">
+                            {p.isColor ? (
+                              <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
+                                {t('verdictColor')}
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
+                                {t('verdictKOnly')}
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="py-1.5 px-3 font-mono text-right">
+                            {p.maxCmy !== undefined ? (p.maxCmy * 100).toFixed(2) + '%' : '—'}
+                          </td>
+                          <td className="py-1.5 px-3 font-mono text-right">
+                            {p.kInk !== undefined ? (p.kInk * 100).toFixed(2) + '%' : '—'}
+                          </td>
+                          <td className="py-1.5 px-3 font-mono text-muted-foreground">
+                            {p.source === 'vector' ? t('sourceVector') : p.source === 'raster' ? t('sourceRaster') : '—'}
+                          </td>
+                          <td className="py-1.5 px-3 text-muted-foreground truncate max-w-[280px]" title={p.reason}>
+                            {p.reason ?? '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
               {/* Fiery insertion guide */}
               {insertionGuide.length > 0 && (
                 <Collapsible>
