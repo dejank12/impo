@@ -2,6 +2,8 @@ import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -35,6 +37,7 @@ const InkCoveragePage = () => {
   const [sheetResults, setSheetResults] = useState<SheetColorResult[] | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualPages, setManualPages] = useState(100);
+  const [detailedMode, setDetailedMode] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
