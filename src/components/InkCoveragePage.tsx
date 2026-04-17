@@ -136,6 +136,27 @@ const InkCoveragePage = () => {
     return pageResults.filter(p => !p.isColor).map(p => p.pageNumber);
   }, [pageResults]);
 
+  const kOnlyCandidates = useMemo(() => {
+    if (!pageResults) return [];
+    return pageResults.filter(p => {
+      if (!p.isColor) return false;
+      const c = p.cyan ?? 0;
+      const m = p.magenta ?? 0;
+      const y = p.yellow ?? 0;
+      return (c + m + y) < K_ONLY_CANDIDATE_CMY_THRESHOLD;
+    });
+  }, [pageResults]);
+
+  const kOnlyCandidatePages = useMemo(
+    () => new Set(kOnlyCandidates.map(p => p.pageNumber)),
+    [kOnlyCandidates]
+  );
+
+  // Reset dismiss when new analysis runs
+  useEffect(() => {
+    setKCandidatesDismissed(false);
+  }, [pageResults]);
+
   const colorPairsStr = useMemo(() => {
     if (!sheetResults) return '';
     const pairs = sheetResults.filter(s => s.isColor).map(s => {
