@@ -515,9 +515,19 @@ const InkCoveragePage = () => {
                           <td className="py-1.5 px-3 font-mono">{p.pageNumber}</td>
                           <td className="py-1.5 px-3">
                             {p.isColor ? (
-                              <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
-                                {t('verdictColor')}
-                              </Badge>
+                              <div className="flex items-center gap-1.5">
+                                <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
+                                  {t('verdictColor')}
+                                </Badge>
+                                {kOnlyCandidatePages.has(p.pageNumber) && (
+                                  <Badge
+                                    title={t('kOnlyCandidatesBadgeTooltip')}
+                                    className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20"
+                                  >
+                                    {t('kOnlyCandidatesBadge')}
+                                  </Badge>
+                                )}
+                              </div>
                             ) : (
                               <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
                                 {t('verdictKOnly')}
