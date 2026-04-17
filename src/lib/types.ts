@@ -62,10 +62,20 @@ export interface MixedImpositionResult {
   printableHeight: number;
 }
 
+export type ColorDetectionSource = 'vector' | 'raster';
+
 export interface PageColorResult {
   pageNumber: number;
   isColor: boolean;
   colorPixelRatio: number;
+  /** Maximum CMY ink fraction observed (0–1). For vector source: max of any non-zero C/M/Y operand. For raster: max channel divergence ratio. */
+  maxCmy?: number;
+  /** K (black) ink fraction observed (0–1). */
+  kInk?: number;
+  /** Where the verdict came from: vector content stream scan or raster fallback. */
+  source?: ColorDetectionSource;
+  /** Human-readable reason (e.g. 'CMYK image', 'sc operator C=0.45', 'no CMY operators', 'raster K-only'). */
+  reason?: string;
 }
 
 export interface SheetColorResult {
