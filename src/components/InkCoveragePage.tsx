@@ -40,6 +40,7 @@ const InkCoveragePage = () => {
   const [manualOpen, setManualOpen] = useState(false);
   const [manualPages, setManualPages] = useState(100);
   const [detailedMode, setDetailedMode] = useState(false);
+  const [kCandidatesDismissed, setKCandidatesDismissed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
