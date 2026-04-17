@@ -372,6 +372,14 @@ export const translations = {
     sourceVector: 'vektor',
     sourceRaster: 'raster',
     sourceMupdf: 'mupdf',
+    kOnlyCandidatesTitle: 'Sigurni kandidati za samo K',
+    kOnlyCandidatesDescription: 'strana je označeno kao kolor ali imaju vrlo slabu CMY pokrivenost (< 5% ukupno). Razmotri štampu ovih strana kao samo K da uštediš kolor klikove.',
+    kOnlyCandidatesPagesLabel: 'Strane:',
+    kOnlyCandidatesBadge: 'K?',
+    kOnlyCandidatesBadgeTooltip: 'Slaba boja — kandidat za samo K',
+    kOnlyCandidatesDismiss: 'Sakrij',
+    kOnlyCandidatesSavings: 'Procenjena ušteda:',
+    kOnlyCandidatesClicks: 'kolor klikova',
   },
 } as const;
 
