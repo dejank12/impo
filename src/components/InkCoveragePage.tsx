@@ -445,8 +445,10 @@ const InkCoveragePage = () => {
                       <tr className="border-b bg-muted/30">
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailPage')}</th>
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailVerdict')}</th>
-                        <th className="text-right py-2 px-3 font-semibold text-muted-foreground">{t('detailMaxCmy')}</th>
-                        <th className="text-right py-2 px-3 font-semibold text-muted-foreground">{t('detailK')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-cyan-600 dark:text-cyan-400">{t('detailCyan')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-pink-600 dark:text-pink-400">{t('detailMagenta')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-yellow-600 dark:text-yellow-400">{t('detailYellow')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-foreground">{t('detailK')}</th>
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailSource')}</th>
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailReason')}</th>
                       </tr>
@@ -467,13 +469,19 @@ const InkCoveragePage = () => {
                             )}
                           </td>
                           <td className="py-1.5 px-3 font-mono text-right">
-                            {p.maxCmy !== undefined ? (p.maxCmy * 100).toFixed(2) + '%' : '—'}
+                            {p.cyan !== undefined ? p.cyan.toFixed(2) : '—'}
                           </td>
                           <td className="py-1.5 px-3 font-mono text-right">
-                            {p.kInk !== undefined ? (p.kInk * 100).toFixed(2) + '%' : '—'}
+                            {p.magenta !== undefined ? p.magenta.toFixed(2) : '—'}
+                          </td>
+                          <td className="py-1.5 px-3 font-mono text-right">
+                            {p.yellow !== undefined ? p.yellow.toFixed(2) : '—'}
+                          </td>
+                          <td className="py-1.5 px-3 font-mono text-right">
+                            {p.black !== undefined ? p.black.toFixed(2) : (p.kInk !== undefined ? (p.kInk * 100).toFixed(2) : '—')}
                           </td>
                           <td className="py-1.5 px-3 font-mono text-muted-foreground">
-                            {p.source === 'vector' ? t('sourceVector') : p.source === 'raster' ? t('sourceRaster') : '—'}
+                            {p.source === 'mupdf-cmyk' ? t('sourceMupdf') : p.source === 'vector' ? t('sourceVector') : p.source === 'raster' ? t('sourceRaster') : '—'}
                           </td>
                           <td className="py-1.5 px-3 text-muted-foreground truncate max-w-[280px]" title={p.reason}>
                             {p.reason ?? '—'}

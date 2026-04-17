@@ -62,19 +62,24 @@ export interface MixedImpositionResult {
   printableHeight: number;
 }
 
-export type ColorDetectionSource = 'vector' | 'raster';
+export type ColorDetectionSource = 'vector' | 'raster' | 'mupdf-cmyk';
 
 export interface PageColorResult {
   pageNumber: number;
   isColor: boolean;
   colorPixelRatio: number;
-  /** Maximum CMY ink fraction observed (0–1). For vector source: max of any non-zero C/M/Y operand. For raster: max channel divergence ratio. */
+  /** Maximum CMY ink fraction observed (0–1). For vector source: max of any non-zero C/M/Y operand. */
   maxCmy?: number;
   /** K (black) ink fraction observed (0–1). */
   kInk?: number;
-  /** Where the verdict came from: vector content stream scan or raster fallback. */
+  /** Per-channel coverage % (0–100), from MuPDF CMYK pixmap. Directly comparable to APFill columns. */
+  cyan?: number;
+  magenta?: number;
+  yellow?: number;
+  black?: number;
+  /** Where the verdict came from. */
   source?: ColorDetectionSource;
-  /** Human-readable reason (e.g. 'CMYK image', 'sc operator C=0.45', 'no CMY operators', 'raster K-only'). */
+  /** Human-readable reason. */
   reason?: string;
 }
 
