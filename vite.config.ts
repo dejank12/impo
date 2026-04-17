@@ -18,4 +18,16 @@ export default defineConfig(({ mode }) => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  optimizeDeps: {
+    exclude: ["mupdf"],
+  },
+  build: {
+    target: "esnext",
+    rollupOptions: {
+      external: ["fs", "node:fs"],
+    },
+  },
+  esbuild: {
+    target: "esnext",
+  },
 }));
