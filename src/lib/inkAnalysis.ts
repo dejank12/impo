@@ -78,8 +78,9 @@ async function scanPageVector(page: any, pdfjsLib: any): Promise<VectorScanResul
   const argsArray: any[] = opList.argsArray;
 
   // Track current colorspace for sc/scn (fill) and SC/SCN (stroke)
-  let fillCS: 'DeviceGray' | 'DeviceRGB' | 'DeviceCMYK' | 'Pattern' | 'Other' = 'DeviceGray';
-  let strokeCS: typeof fillCS = 'DeviceGray';
+  type CSKind = 'DeviceGray' | 'DeviceRGB' | 'DeviceCMYK' | 'Pattern' | 'Other';
+  let fillCS: CSKind = 'DeviceGray';
+  let strokeCS: CSKind = 'DeviceGray';
 
   const recordCmy = (c: number, m: number, y: number, label: string) => {
     const peak = Math.max(c, m, y);
@@ -95,9 +96,8 @@ async function scanPageVector(page: any, pdfjsLib: any): Promise<VectorScanResul
     if (k > result.maxK) result.maxK = k;
   };
   const recordRgb = (r: number, g: number, b: number, label: string) => {
-    // RGB color is "color" if channels diverge meaningfully
     const maxD = Math.max(Math.abs(r - g), Math.abs(r - b), Math.abs(g - b));
-    if (maxD > result.maxCmy) result.maxCmy = maxD; // reuse field as "color magnitude"
+    if (maxD > result.maxCmy) result.maxCmy = maxD;
     if (maxD > 0.02) {
       result.hasColor = true;
       if (result.reasons.length < 3) {
@@ -110,11 +110,10 @@ async function scanPageVector(page: any, pdfjsLib: any): Promise<VectorScanResul
     const op = fnArray[i];
     const args = argsArray[i];
 
-    // Set fill/stroke colorspace
     if (op === OPS.setFillColorSpace || op === OPS.setStrokeColorSpace) {
       const csName = args?.[0];
       const isFill = op === OPS.setFillColorSpace;
-      let mapped: typeof fillCS = 'Other';
+      let mapped: CSKind = 'Other';
       if (csName === 'DeviceGray' || csName === 'G') mapped = 'DeviceGray';
       else if (csName === 'DeviceRGB' || csName === 'RGB') mapped = 'DeviceRGB';
       else if (csName === 'DeviceCMYK' || csName === 'CMYK') mapped = 'DeviceCMYK';
