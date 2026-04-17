@@ -1,80 +1,75 @@
 
 
-## Plan: Add EN/SR language toggle to Imposinator
+## Analysis of the discrepancy
 
-Mirror the exact pattern from BiroGraf Book Cover Template — `LanguageContext` + `translations.ts` + a Globe-icon EN/SR pill in the header.
+### What APFill says (ground truth from your xlsx, 36 pages)
 
-### 1. New files
+A page has **real color** only if C, M, or Y > 0 (K alone = black-and-white). Looking at your table:
 
-**`src/lib/translations.ts`** — same shape as the cover-template version. Contains `Lang = 'en' | 'sr'`, an English dictionary, and a Serbian dictionary using the requested terms:
-
-| English | Serbian |
+| Type | Pages |
 |---|---|
-| Spine | Rikna |
-| Sawing | Šivenje |
-| Perfect binding | Meki povez |
-| Perfect binding + sawing | Meki povez + šivenje |
-| Hardcover | Tvrdi povez |
-| Saddle stitch | Klamovanje |
-| Open binding | Slobodan povez |
-| Bleed | Prepust |
-| Book block / Book PDF | Knjižni blok |
-| Cover | Korica |
-| Cover calculation | Izračun korice |
-| Cut marks | Cajtne |
-| Outside cut marks | Spoljne cajtne |
-| Lamination | Plastifikacija |
-| Book block paper | Papir za knjižni blok |
-| Signature sets | Tabaci (sveske) |
-| Printing devices | Uređaji za štampu |
-| Calculate imposition | Izračunaj montažu |
-| Imposition | Montaža |
-| Color Whisperer | Color Whisperer (kept as-is, brand) |
-| Real block / Real cover | Stvarni blok / Stvarna korica |
-| With lamination | Sa plastifikacijom |
-| Try mixed orientations… | Pokušaj mešane orijentacije (kompatibilno sa giljotinom) |
-| Values changed — recalculate! | Vrednosti promenjene — preračunaj! |
-| Results for: | Rezultati za: |
-| Hasta la vista, waste. | Hasta la vista, waste. (kept) |
-| gsm | gsm (kept, as you noted) |
+| **True color (any of C/M/Y > 0)** | 1, 5, 6, 7, 19, 21, 22, 23, 24, 36 → **10 pages** |
+| **K-only (only K, no CMY)** | 2, 3, 4, 8–18, 20, 25–35 → **26 pages** |
 
-Strings in result tables, dialogs, suggestions, and PDF/CSV export buttons get keys too.
+Pages 19, 21, 22, 23, 24, 36 have *very tiny* CMY values (0.06–0.24%) — these are likely faint anti-aliased edges or near-black gray text rendered with a touch of CMY, not "real" color in a printer's sense. A human operator would probably treat them as K-only.
 
-**`src/contexts/LanguageContext.tsx`** — identical to the cover template (provider, `localStorage` key `app_lang`, `useLanguage()` hook).
+### What our Color Whisperer almost certainly says
 
-### 2. Wire the provider
+Looking at `src/lib/inkAnalysis.ts`:
 
-**`src/App.tsx`** — wrap routes with `<LanguageProvider>` (same as cover template).
+```ts
+const THRESHOLD = 10;            // RGB channel difference
+if (Math.abs(r-g)>10 || Math.abs(r-b)>10 || Math.abs(g-b)>10) colorPixels++;
+ratio > 0.003                    // 0.3% of pixels = "color page"
+```
 
-### 3. Header toggle
+We render at **72 DPI** to a canvas (so PDF.js converts CMYK→RGB first), then count pixels where RGB channels diverge by >10. A page is flagged color if >0.3% of pixels qualify.
 
-**`src/pages/Index.tsx`** header:
-- Import `Globe` from `lucide-react` and `useLanguage`.
-- Add EN/SR pill (Globe icon + two small Buttons, `default` for active, `ghost` for inactive) on the right side, next to the BiroGraf logo.
-- Replace hard-coded strings (subtitle, tab labels, step titles, summary line, calculate button, info chips, mixed-orientation checkbox) with `t('…')` calls.
+### Three independent sources of discrepancy
 
-### 4. Translate child components
+**1. CMYK → RGB conversion happens before we measure**
+PDF.js renders to an RGB canvas. A pure K page in the source becomes a desaturated gray on canvas — channels stay equal, so it's correctly K-only. But a page with even a *tiny* CMY tint (like p.19 at 0.1% C) gets converted to RGB where some pixels will have channel deltas >10. Our detector then asks "is >0.3% of the page like that?" — for a page with text covering ~5% of pixels, even a small chromatic tint can trip the threshold.
 
-Each component receives no new props — it imports `useLanguage` directly. Components updated:
-- `BindingSelector.tsx` — labels/descriptions for the 5 binding cards
-- `CoverSection.tsx` — "Add cover", "Lamination", etc.
-- `SignatureSection.tsx` — "Signature A/B", page count labels
-- `PaperSelector.tsx` — "Add paper", "Thickness", column headers (gsm stays)
-- `DeviceSelector.tsx` — "Add device", "Margins", "Paper sizes"
-- `PdfImport.tsx` — "Drop PDF here", "Pages", file info
-- `NumberInput.tsx` — only the externally-passed `label` prop (already translatable from caller)
-- `ResultsSection.tsx` — section titles, table headers, "Best result", suggestion text
-- `SheetVisualization.tsx` — legend ("Block", "Cover", "Waste"), spine ("Rikna" in SR)
-- `SinglePaperCheck.tsx` — "Single paper check", labels
-- `InkCoveragePage.tsx` — kept mostly English (it's the "Color Whisperer" tool); translate only the visible UI labels (upload, buttons, summaries). Generated PDF reports stay English (international Fiery workflow).
+**2. Anti-aliasing of black text creates false color**
+At 72 DPI, black text edges are anti-aliased. PDF.js's CMYK→sRGB conversion is not perceptually pure — black text rendered from CMYK K=100 often produces edge pixels with slight R/G/B imbalance (e.g. R=42, G=39, B=37). With our threshold at 10, those edge pixels usually pass. With a low text density they don't trip the 0.3% page threshold, but on text-heavy pages they can.
 
-### 5. Out of scope (intentionally kept English)
+**3. The Volvo logo / icons**
+Pages 1, 6, 7, 23, 36 contain the Volvo logo (silver/colored) and instrument-panel screenshots — these are legitimately color and APFill agrees. We almost certainly catch these too.
 
-- Exported PDF/CSV file contents (`pdfExport.ts`, `colorWhispererExport.ts`) — printing-house outputs and Fiery insertion strings stay English/technical.
-- Brand text: "BiroGraf Imposinator", "Color Whisperer", "Hasta la vista, waste.", "gsm".
+### Likely concrete result diff
 
-### Files touched
+| Page | APFill | Our app likely says | Why |
+|---|---|---|---|
+| 1, 6, 7, 23, 36 | Color | Color ✅ | Volvo logo / photos |
+| 19, 21, 22, 24 | "Color" by APFill (tiny CMY) | Color ✅ | Both flag, agreement |
+| 5 | Color (0.24% CMY) | K-only ❌ probably | Below our 0.3% area threshold after RGB conv |
+| **2–4, 8–18, 20, 25–35** | K-only | **Some flagged as color** ❌ | Anti-aliasing of K text in CMYK→RGB at 72 DPI |
 
-- **New:** `src/lib/translations.ts`, `src/contexts/LanguageContext.tsx`
-- **Modified:** `src/App.tsx`, `src/pages/Index.tsx`, all 11 components in `src/components/` (excluding `ui/` and `NavLink.tsx`)
+So the most likely symptom: **our app over-reports color pages on text-only K pages**, because we measure in RGB after a lossy conversion at low DPI.
+
+### Where in the code the discrepancy is born
+
+`src/lib/inkAnalysis.ts` lines ~38–75:
+- `const DPI = 72` — too low; anti-aliasing dominates
+- Renders to RGB canvas → information loss for CMYK source
+- Measures RGB channel divergence, not actual CMY ink presence
+- Single 0.3% area threshold treats faint tint = real color
+
+APFill operates directly on the CMYK channel data in the PDF, so it sees true ink coverage per separation. We're approximating that from a rasterized RGB preview — fundamentally a different measurement.
+
+### Plan to close the gap (no code yet — review first)
+
+1. **Extract CMYK directly, not via RGB raster.** Use `pdfjs-dist` operator-list inspection or, better, parse content streams with our existing `pdfBoxParser.ts` approach to find:
+   - Any `sc`/`SC`/`scn`/`SCN` calls with non-zero C, M, or Y
+   - Any image XObject with `/DeviceCMYK` or `/ICCBased N=4` colorspace whose decoded sample has CMY > threshold
+   - Any `/Separation` / spot color (treat as color)
+   If a page only ever sets `K` (DeviceGray or CMYK with C=M=Y=0), it's K-only — period.
+
+2. **Keep the raster pass as a fallback** for pages with images we can't decode cheaply, but raise DPI to 150 and tighten threshold to channel-delta > 20 with area > 1% to suppress anti-aliasing noise.
+
+3. **Add a per-page debug column** ("max CMY ink %, K ink %, source: vector|raster") in the results table behind a "Detailed mode" toggle so you can compare against APFill row-by-row.
+
+4. **Add an APFill-style mode toggle**: "Strict" (any CMY > 0) vs "Operator" (CMY > 0.5%) — matches how you'd actually decide at the press.
+
+If you approve, I'll implement step 1 (vector CMYK scan) + step 3 (debug column) first — that alone should bring our results in line with APFill on this booklet. Step 2 only matters for image-heavy PDFs.
 
