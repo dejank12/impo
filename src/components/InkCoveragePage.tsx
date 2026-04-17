@@ -343,6 +343,38 @@ const InkCoveragePage = () => {
             <section className="space-y-6">
               <StepHeader number={step++} title={t('results')} />
 
+              {/* Safe K-only candidates advisory */}
+              {kOnlyCandidates.length > 0 && !kCandidatesDismissed && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 relative">
+                  <button
+                    type="button"
+                    onClick={() => setKCandidatesDismissed(true)}
+                    className="absolute top-2 right-2 text-muted-foreground hover:text-foreground transition-colors"
+                    aria-label={t('kOnlyCandidatesDismiss')}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                  <div className="flex items-start gap-3">
+                    <Lightbulb className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+                    <div className="flex-1 space-y-2">
+                      <div className="text-sm font-semibold">{t('kOnlyCandidatesTitle')}</div>
+                      <div className="text-sm text-muted-foreground">
+                        <strong className="text-foreground">{kOnlyCandidates.length}</strong> {t('kOnlyCandidatesDescription')}
+                      </div>
+                      <div className="text-sm">
+                        <span className="text-muted-foreground">{t('kOnlyCandidatesPagesLabel')} </span>
+                        <span className="font-mono text-foreground">
+                          {formatNumberRanges(kOnlyCandidates.map(p => p.pageNumber))}
+                        </span>
+                      </div>
+                      <div className="text-xs text-muted-foreground pt-1">
+                        {t('kOnlyCandidatesSavings')} <strong className="text-foreground font-mono">{kOnlyCandidates.length}</strong> {t('kOnlyCandidatesClicks')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Summary */}
               <div className="grid grid-cols-3 gap-4">
                 <SummaryCard label={t('colorSheets')} value={colorSheets.length} className="border-orange-500/30 bg-orange-500/5" />
