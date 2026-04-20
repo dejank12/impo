@@ -523,20 +523,16 @@ const InkCoveragePage = () => {
 
               {detailedMode && avgCoverage && (
                 <div className="rounded-lg border bg-muted/20 p-4">
-                  <div className="flex items-baseline justify-between mb-3 gap-2 flex-wrap">
-                    <div>
-                      <div className="text-sm font-semibold">{t('avgInkCoverage')}</div>
-                      <div className="text-xs text-muted-foreground">{t('avgInkCoverageDesc')}</div>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {t('avgTotal')}: <span className="font-mono font-semibold text-foreground">{avgCoverage.total.toFixed(2)}%</span>
-                    </div>
+                  <div className="mb-3">
+                    <div className="text-sm font-semibold">{t('avgInkCoverage')}</div>
+                    <div className="text-xs text-muted-foreground">{t('avgInkCoverageDesc')}</div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <AvgChannelCard label="C" value={avgCoverage.cyan} className="text-cyan-600 dark:text-cyan-400 border-cyan-500/30 bg-cyan-500/5" />
                     <AvgChannelCard label="M" value={avgCoverage.magenta} className="text-pink-600 dark:text-pink-400 border-pink-500/30 bg-pink-500/5" />
                     <AvgChannelCard label="Y" value={avgCoverage.yellow} className="text-yellow-600 dark:text-yellow-500 border-yellow-500/30 bg-yellow-500/5" />
                     <AvgChannelCard label="K" value={avgCoverage.black} className="text-foreground border-border bg-muted/40" />
+                    <AvgChannelCard label={t('avgTotal')} value={avgCoverage.total} className="text-primary border-primary/40 bg-primary/5" />
                   </div>
                 </div>
               )}
