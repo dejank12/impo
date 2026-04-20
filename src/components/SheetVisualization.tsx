@@ -221,6 +221,31 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
         <div className="text-muted-foreground">
           {t('sheet')} <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
         </div>
+        {(() => {
+          const gaps = calcMixedInterGaps(result, wr, hr, cutMarks);
+          const rows: JSX.Element[] = [];
+          if (zoneA.cols > 1) rows.push(
+            <div key="ah" className="text-muted-foreground">
+              {t('zoneA')} {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{gaps.zoneA.gapH.toFixed(1)} {t('gapUnit')}</span>
+            </div>
+          );
+          if (zoneA.rows > 1) rows.push(
+            <div key="av" className="text-muted-foreground">
+              {t('zoneA')} {t('gapBetweenRows')} <span className="text-foreground font-semibold">{gaps.zoneA.gapV.toFixed(1)} {t('gapUnit')}</span>
+            </div>
+          );
+          if (zoneB.cols > 1) rows.push(
+            <div key="bh" className="text-muted-foreground">
+              {t('zoneB')} {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{gaps.zoneB.gapH.toFixed(1)} {t('gapUnit')}</span>
+            </div>
+          );
+          if (zoneB.rows > 1) rows.push(
+            <div key="bv" className="text-muted-foreground">
+              {t('zoneB')} {t('gapBetweenRows')} <span className="text-foreground font-semibold">{gaps.zoneB.gapV.toFixed(1)} {t('gapUnit')}</span>
+            </div>
+          );
+          return rows;
+        })()}
       </div>
     </div>
   );

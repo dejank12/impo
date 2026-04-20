@@ -119,6 +119,9 @@ export const translations = {
     vertical: 'vertical',
     best: '★ Best',
     mixed: '⚡ Mixed',
+    gapBetweenColumns: 'Gap between columns:',
+    gapBetweenRows: 'Gap between rows:',
+    gapUnit: 'mm',
 
     // PdfImport
     importPdf: 'Import PDF',
@@ -309,6 +312,9 @@ export const translations = {
     vertical: 'vertikalna',
     best: '★ Najbolje',
     mixed: '⚡ Mešano',
+    gapBetweenColumns: 'Razmak između kolona:',
+    gapBetweenRows: 'Razmak između redova:',
+    gapUnit: 'mm',
 
     // PdfImport
     importPdf: 'Učitaj PDF',

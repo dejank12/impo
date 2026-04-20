@@ -277,6 +277,11 @@ export function exportResultsPdf(data: ExportData) {
     labelValue('Waste', `${result.waste}%`);
     labelValue('Printable Area', `${result.printableWidth.toFixed(1)} x ${result.printableHeight.toFixed(1)} mm`);
     labelValue('Used Area', `${result.usedWidth.toFixed(1)} x ${result.usedHeight.toFixed(1)} mm`);
+    {
+      const { gapH, gapV } = calcInterGaps(result, wr, hr, data.cutMarks);
+      if (result.cols > 1) labelValue('Gap between columns', `${gapH.toFixed(1)} mm`);
+      if (result.rows > 1) labelValue('Gap between rows', `${gapV.toFixed(1)} mm`);
+    }
     y += 2;
 
     // Calculation breakdown
@@ -408,6 +413,17 @@ export function exportResultsPdf(data: ExportData) {
     labelValue('Zone B', `${mixed.zoneB.cols} x ${mixed.zoneB.rows} ${mixed.zoneB.orientation} (${mixed.zoneB.cols * mixed.zoneB.rows} pages)`);
     labelValue('Total per sheet', `${mixed.totalPagesPerSheet}`);
     labelValue('Waste', `${mixed.waste}%`);
+    {
+      const wr = mixed === data.mixedBlockResult ? data.wrBlock : (data.wrCover ?? data.wrBlock);
+      const hr = mixed === data.mixedBlockResult ? data.hrBlock : (data.hrCover ?? data.hrBlock);
+      const gaps = calcMixedInterGaps(mixed, wr, hr, data.cutMarks);
+      if (mixed.zoneA.cols > 1) labelValue('Zone A gap (cols)', `${gaps.zoneA.gapH.toFixed(1)} mm`);
+      if (mixed.zoneA.rows > 1) labelValue('Zone A gap (rows)', `${gaps.zoneA.gapV.toFixed(1)} mm`);
+      if (mixed.zoneB.cols > 1) labelValue('Zone B gap (cols)', `${gaps.zoneB.gapH.toFixed(1)} mm`);
+      if (mixed.zoneB.rows > 1) labelValue('Zone B gap (rows)', `${gaps.zoneB.gapV.toFixed(1)} mm`);
+    }
+    y += 4;
+  };
     y += 3;
   };
 

@@ -145,12 +145,13 @@ const SinglePaperCheck = ({
                   wpdf={wpdf}
                   hpdf={hpdf}
                   label={r.orientation === 'portrait' ? t('portrait') : t('landscape')}
+                  cutMarks={cutMarks}
                 />
               ))}
             </div>
             {mixedBlock && (
               <div className="mt-2">
-                <MixedSheetVisualization result={mixedBlock} wr={wrBlock} hr={hrBlock} label={t('mixed')} />
+                <MixedSheetVisualization result={mixedBlock} wr={wrBlock} hr={hrBlock} label={t('mixed')} cutMarks={cutMarks} />
               </div>
             )}
           </div>
@@ -169,12 +170,13 @@ const SinglePaperCheck = ({
                   wpdf={wpdf}
                   hpdf={hpdf}
                   label={r.orientation === 'portrait' ? t('portrait') : t('landscape')}
+                  cutMarks={cutMarks}
                 />
               ))}
             </div>
             {mixedCover && (
               <div className="mt-2">
-                <MixedSheetVisualization result={mixedCover} wr={wrCover || 0} hr={hrCover || 0} label={t('mixed')} />
+                <MixedSheetVisualization result={mixedCover} wr={wrCover || 0} hr={hrCover || 0} label={t('mixed')} cutMarks={cutMarks} />
               </div>
             )}
           </div>
