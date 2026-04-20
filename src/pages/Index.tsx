@@ -404,7 +404,7 @@ const Index = () => {
                 lamination={lamination}
                 coverSettings={coverSettings}
                 pdfPages={pdfInfo.pages}
-                paperThickness={paper.thickness}
+                paperThickness={selectedPaper?.thickness}
               />
             )}
           </>
