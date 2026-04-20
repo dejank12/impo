@@ -12,8 +12,8 @@ import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
-import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, OptimizationSuggestion } from '@/lib/calculations';
+import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings } from '@/lib/types';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { TranslationKey } from '@/lib/translations';
@@ -26,7 +26,10 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
   'hardcover': 'hardcover',
   'saddle-stitch': 'saddleStitchShort',
   'free-bind': 'freeBindShort',
+  'spiral': 'spiralShort',
 };
+
+const COVER_SETTINGS_STORAGE_KEY = 'app_cover_settings';
 
 const Index = () => {
   const { t, lang, setLang } = useLanguage();
@@ -37,6 +40,16 @@ const Index = () => {
   const [selectedPaperId, setSelectedPaperId] = useState(defaultPapers[0].id);
   const [coverEnabled, setCoverEnabled] = useState(false);
   const [lamination, setLamination] = useState(5);
+  const [coverSettings, setCoverSettings] = useState<CoverSettings>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const saved = window.localStorage.getItem(COVER_SETTINGS_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : {};
+    } catch { return {}; }
+  });
+  useMemo(() => {
+    try { window.localStorage.setItem(COVER_SETTINGS_STORAGE_KEY, JSON.stringify(coverSettings)); } catch { /* ignore */ }
+  }, [coverSettings]);
   const [devices, setDevices] = useState<PrintDevice[]>(defaultDevices);
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
@@ -63,8 +76,8 @@ const Index = () => {
   const realCover = useMemo(() => {
     if (!pdfInfo || !coverEnabled || !selectedPaper) return null;
     const rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
-    return calcCoverDimensions(pdfInfo, bleed, binding, rt);
-  }, [pdfInfo, coverEnabled, selectedPaper, bleed, binding]);
+    return calcCoverDimensions(pdfInfo, bleed, binding, rt, coverSettings);
+  }, [pdfInfo, coverEnabled, selectedPaper, bleed, binding, coverSettings]);
 
   const canCalculate = pdfInfo && realBlock && selectedDeviceIds.length > 0;
 
@@ -128,7 +141,7 @@ const Index = () => {
     if (coverEnabled && selectedPaper && sortedCover.length > 0) {
       const coverCalcDims = (b: number) => {
         const rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
-        const dims = calcCoverDimensions(pdfInfo, b, binding, rt);
+        const dims = calcCoverDimensions(pdfInfo, b, binding, rt, coverSettings);
         return { wr: dims.wr + 2 * lamination, hr: dims.hr + 2 * lamination };
       };
       setCoverSuggestions(calcOptimizationSuggestions(
