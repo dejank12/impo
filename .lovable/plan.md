@@ -1,39 +1,44 @@
 
 
-## Plan: Optimization tips inside "Check specific paper"
+## Investigation
 
-Show the same `SuggestionsList`-style tips inside `SinglePaperCheck` so when the operator picks a specific device/paper combo and sees a suboptimal result, the app proposes bleed/cut-mark reductions that would unlock more pages-per-sheet *on that exact paper* (or flag a better alternative).
+The user reports: for 205×285 open-bind on (presumably) 750×530, the current best layout fits N pages in single-orientation, but reducing bleed or cut-marks by 1 mm would unlock a **mixed-orientation** layout with 5 productions per sheet — and the optimization tips don't surface this.
 
-### Behavior
+Looking at `calcOptimizationSuggestions` (per memory + earlier work), it currently only evaluates single-orientation `calcImposition` results when probing reduced bleed/cut-marks. It never tries `calcMixedImposition` in the probe loop, so any improvement that only materializes in mixed mode is invisible.
 
-When a device + paper is selected in the Single Paper Check expander:
-- Compute suggestions **scoped to the selected paper only** (so the tip says "on the paper you just picked", not "switch to another paper").
-- Render below the block visualization (and optionally below cover) using the existing `SuggestionsList` look — light primary-tinted box with the lightbulb icon.
-- If no improvement is possible, render nothing (silent).
-- Same gating logic as the main results: more pages OR same pages with less waste.
+## Plan: Include mixed-orientation in optimization probing
 
-### Implementation
+### Change
 
-1. **`calcOptimizationSuggestions`** in `src/lib/calculations.ts` — already accepts a `paperSizes` array. We'll just pass a single-element array `[selectedPaper]` and a single-device array `[selectedDevice]`. No signature change needed.
+In `src/lib/calculations.ts` → `calcOptimizationSuggestions`:
 
-2. **`SinglePaperCheck.tsx`**:
-   - Accept new props: `pdfInfo: PdfInfo`, `bleed: number`, `binding: BindingType`, `lamination: number`, `coverEnabled: boolean` (already there), `coverSettings?: CoverSettings` (for cover suggestion dim calc).
-   - Compute `blockSuggestions` and `coverSuggestions` via `useMemo`, calling `calcOptimizationSuggestions` with the single selected device/paper.
-   - Reuse the existing `SuggestionsList` component — extract it from `ResultsSection.tsx` into its own file `src/components/SuggestionsList.tsx` so both screens share it.
+1. For each `(device, paper, bleed', cutMarks')` probe combination, compute **both**:
+   - `calcImposition(...)` → take its best single-orientation result
+   - `calcMixedImposition(...)` → returns a mixed layout (or null)
+2. Pick whichever yields more `totalPagesPerSheet` (tiebreak: lower waste) as the candidate for that probe.
+3. Compare candidate against `currentBest` using existing gating (more pages, OR same pages with ≥0.1% less waste).
+4. Add a new field to `OptimizationSuggestion`: `layout: 'single' | 'mixed'` so the UI can label mixed-only wins.
+5. The candidate-dimension callback already handles bleed; mixed uses the same `Wr/Hr`, no extra plumbing.
 
-3. **`ResultsSection.tsx`** — replace inline `SuggestionsList` with the import from the new shared file. No behavioral change.
+### UI: surface "mixed" tag
 
-4. **`Index.tsx`** — pass the new props (`pdfInfo`, `bleed`, `binding`, `lamination`, `coverSettings`) into `<SinglePaperCheck>`.
+In `src/components/SuggestionsList.tsx`, when `s.layout === 'mixed'`, append a small `(mixed orientation)` suffix to the formatted line so the operator knows the gain requires enabling mixed mode.
+
+Add 1 translation key: `sugMixedSuffix` → "(mixed orientation)" / "(mešana orijentacija)".
+
+### Gating consideration
+
+Mixed-orientation is an opt-in mode (per `mem://logic/mixed-orientation-imposition`). Suggestions should appear regardless of whether the user currently has mixed enabled — the suffix tells them to turn it on. This matches the spirit of "tips you might miss".
 
 ### Files touched
 
-- `src/components/SuggestionsList.tsx` — **new**, extracted shared component
-- `src/components/SinglePaperCheck.tsx` — compute + render suggestions for selected paper
-- `src/components/ResultsSection.tsx` — import shared `SuggestionsList`
-- `src/pages/Index.tsx` — pass extra props to `<SinglePaperCheck>`
+- `src/lib/calculations.ts` — probe `calcMixedImposition` alongside `calcImposition`; add `layout` field to `OptimizationSuggestion`
+- `src/components/SuggestionsList.tsx` — render mixed suffix when applicable
+- `src/lib/translations.ts` — 1 key × 2 languages
+- `src/lib/pdfExport.ts` — include the mixed suffix in PDF suggestion lines
 
 ### Out of scope
 
-- A one-click "Apply this suggestion" button (still pending from earlier follow-ups)
-- Cross-paper alternatives inside the Single Paper Check (would defeat the "this specific paper" intent)
+- Auto-enabling mixed mode when applying the suggestion (still no apply button)
+- Suggesting the *opposite* (turning mixed off when single is better) — current best already reflects user's chosen mode
 
