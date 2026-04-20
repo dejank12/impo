@@ -312,7 +312,7 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
       </div>
 
       {selectedIsIncompatible && (
-        <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+        <div className="flex items-center gap-1.5 text-xs text-destructive">
           <AlertTriangle className="h-3.5 w-3.5" />
           <span>{t('notCompatibleWithDevice')}</span>
         </div>
