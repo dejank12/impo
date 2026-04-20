@@ -1,65 +1,74 @@
 
 
-## Plan: Show inter-production gaps in imposition results
+## Plan: 4 improvements
 
-Add a per-axis "gap between productions" readout to every imposition visualization, so the operator immediately knows how much breathing room exists between rows/columns on the sheet.
+### 1. Localize the PDF export
 
-### The math (matches your example)
+The PDF currently hardcodes English strings. Make `exportResultsPdf` language-aware:
 
-For a layout of `cols × rows` productions on a paper `W × H` with device margins `(mt, mb, ml, mr)` and cut-mark allowance `cm` per gap:
+- Add a `lang: Lang` (and a small `t(key)` helper or a passed-in `t` function) to `ExportData`.
+- Replace every hardcoded label ("Imposition Calculation Report", "Input Parameters", "PDF Dimensions", "Bleed", "Best Block Imposition Result", "Gap between columns", binding labels, "With lamination", "Optimization tips", "Reducing bleed by 1mm", etc.) with translation keys.
+- Pass `lang` from `ResultsSection` (which already uses `useLanguage`) into `exportResultsPdf`.
+- For dynamic suggestion strings ("Reducing bleed by 1mm") — refactor `OptimizationSuggestion` to carry a structured `kind: 'bleed' | 'cutMarks' | 'both'` plus the delta, and let the renderer (UI + PDF) format the localized sentence. This kills the last English-only string.
+- Add ~25 new translation keys (EN + SR) for PDF section titles, field labels, formula prefaces, and suggestion templates.
 
-```text
-usable_width  = W - ml - mr
-usable_height = H - mt - mb
+### 2. New binding: **Spiral (Spiralni povez)**
 
-total_h_marks_space = cm * (cols - 1)   // cut marks live in gaps
-total_v_marks_space = cm * (rows - 1)
+- Extend `BindingType` union with `'spiral'`.
+- `calcRealDimensions` for spiral: same as perfect/free-bind → `Wr = Wpdf + 2·bleed`, `Hr = Hpdf + 2·bleed`.
+- `calcCoverDimensions` for spiral: cover = block dimensions (`Wpdf + 2·bleed × Hpdf + 2·bleed`), like saddle-stitch.
+- Add to `BindingSelector` with translations `spiral` / `spiralDesc` ("Plastic/metal spiral binding") and short label `spiralShort`.
+- Add binding label & cover-formula branch in `pdfExport.ts`.
+- **Spiral diameter recommendation**: shown in the on-screen results block (under "Real cover") and in the PDF report:
+  - `recommendedSpiralDiameter = blockThickness + spiralAddition` (default `spiralAddition = 4 mm`, range 3–5).
+  - Where `blockThickness = (pages / 2) · paperThickness` (same formula as spine).
 
-free_h = usable_width  - cols * Wr - total_h_marks_space
-free_v = usable_height - rows * Hr - total_v_marks_space
+### 3. CoverLab-style **cover settings** popover (cog icon)
 
-gap_h = cols > 1 ? free_h / (cols - 1) : free_h   // mm between columns
-gap_v = rows > 1 ? free_v / (rows - 1) : free_v   // mm between rows
-```
+Add a settings cog button next to the "Cover calculation" step header. Clicking it opens a popover (using existing `popover.tsx`) with binding-specific tunable values that currently live as constants inside `calcCoverDimensions`:
 
-Your example sanity-check: HP Duplex, 700×500, 3×1 portrait, Hr (with bleed) = 206, long-side margin 4+4=8, no cut marks → `usable = 500 - 8 = 492`; wait — your example uses width 700 with 3 productions vertically, margin 2+4=6 long side, marks `2*3=6` → `700 - 6 - 6 = 688`; `688 - 3*206 = 70`; `70 / 2 = 35 mm` between productions. ✓
+| Binding | Editable settings (with current defaults) |
+|---|---|
+| perfect | spine extra (`+1 mm`) |
+| perfect-sawing | spine multiplier (`1.15×`), spine extra (`+1 mm`) |
+| hardcover | edge inset (`-4 mm`), wrap (`+10 mm`), spine multiplier (`1.15×`), foot extra (`+4 mm`), board margin (`20 mm`), height extra (`+6 mm`) |
+| saddle-stitch | (none) |
+| free-bind | (none) |
+| spiral | spiral addition (`+4 mm`, range 3–5) |
 
-### Where it appears
+Implementation:
+- New `CoverSettings` type held in `Index.tsx` state, persisted in `localStorage` so user's tweaks survive reloads.
+- Refactor `calcCoverDimensions(pdf, bleed, binding, spineThickness, settings?)` to read from the settings object (falling back to current hardcoded defaults if not provided).
+- `CoverSection` accepts a `settings` + `onSettingsChange` prop and renders a cog button that opens the popover.
+- The popover renders only the fields relevant to the currently selected binding. A "Reset to defaults" button restores the original constants.
+- Pass `settings` through to `calcCoverDimensions` everywhere it's called (`Index.tsx`, `pdfExport.ts`, `SinglePaperCheck.tsx` if used).
+- Cover formula description in the PDF uses the user's overridden values.
 
-**1. `SheetVisualization.tsx`** — add a small two-line readout below the existing "X×Y per sheet · waste %" caption:
-```text
-Gap between columns: 35.0 mm
-Gap between rows: 12.5 mm
-```
-Only show the relevant axis when `cols > 1` or `rows > 1`; hide the line when there's only one production on that axis.
+### 4. Surface the bleed/cut-mark optimization for **all** results, not just the current best
 
-**2. `MixedSheetVisualization`** — same readout, computed per region of the mixed layout (portrait band + landscape band each get their own gap values). Falls back gracefully if not computable.
+Today `calcOptimizationSuggestions` only suggests a tweak if it would *exceed the current best* layout. So when the current best is already good but a small tweak would unlock a *strictly better* layout that the search missed at higher params (your 205×285 / 750×530 case), the suggestion gets gated out by a too-conservative threshold.
 
-**3. PDF export (`pdfExport.ts`)** — append the gap values to the result block so the printed report carries the same info the operator sees on screen.
-
-### Implementation details
-
-- **No changes to `calculations.ts` types**; gaps are derived at render time from `result.cols`, `result.rows`, `result.paper`, `result.device`, `wr`, `hr`, and the `cutMarks` value already in scope.
-- Add a tiny pure helper `calcInterGaps(result, wr, hr, cutMarks)` in `src/lib/calculations.ts` returning `{ gapH, gapV, freeH, freeV }` so both the React component and the PDF exporter use the same source of truth.
-- Round display to **1 decimal mm**; keep raw value for export.
-- Respect existing margin model — including Canon's dynamic short-side margins (the helper just reads whatever margins the result already used).
-
-### Translations
-
-Add to `src/lib/translations.ts` (EN + SR):
-- `gapBetweenColumns` — "Gap between columns" / "Razmak između kolona"
-- `gapBetweenRows` — "Gap between rows" / "Razmak između redova"
-- `gapUnit` — "mm"
+Fix:
+- Lower the gating threshold from `waste < currentBest.waste - 1` to `waste < currentBest.waste - 0.1` AND also flag `pagesPerSheet === currentBest.totalPagesPerSheet && waste < currentBest.waste` (any waste improvement).
+- Expand the tweak grid: try `bleed -1, -2, -3 mm` and `cutMarks -1, -2, -3 mm` (down to 0) and all combinations. Deduplicate suggestions by resulting (pages, waste, bleed, cutMarks) tuple, keep top 3 by improvement.
+- Also evaluate suggestions against all device/paper combos *including the current best's paper* — currently the search aggregates across all papers, which is correct, but we'll surface the resulting paper/device in each suggestion ("→ 12 per sheet on Konica 750×530, waste 8.2%") so the operator sees *where* the improvement is.
+- Add `paperName` and `deviceName` fields to `OptimizationSuggestion` and update the UI + PDF rendering. Translate the new template via the structured-suggestion approach from change #1.
 
 ### Files touched
 
-- `src/lib/calculations.ts` — add `calcInterGaps()` helper
-- `src/components/SheetVisualization.tsx` — render gap readout under both `SheetVisualization` and `MixedSheetVisualization`
-- `src/lib/pdfExport.ts` — include gaps in the imposition result block
-- `src/lib/translations.ts` — 3 new keys × 2 languages
+- `src/lib/types.ts` — add `'spiral'` to `BindingType`; add `CoverSettings` type
+- `src/lib/calculations.ts` — spiral branches in `calcRealDimensions` / `calcCoverDimensions`; settings parameter; expanded suggestion grid; structured suggestion fields
+- `src/lib/translations.ts` — ~30 new EN + SR keys (PDF labels, spiral binding, cover settings fields, suggestion templates, spiral diameter)
+- `src/components/BindingSelector.tsx` — add spiral option
+- `src/components/CoverSection.tsx` — cog button + popover with binding-specific settings, spiral diameter input/display
+- `src/pages/Index.tsx` — `coverSettings` state with `localStorage` persistence; pass to calcs and exports; spiral diameter readout
+- `src/lib/pdfExport.ts` — `lang` param + full localization, spiral binding cover formula, cover-settings-aware formulas, structured suggestion rendering, spiral diameter line
+- `src/components/ResultsSection.tsx` — pass `lang` and `coverSettings` to PDF export; render structured suggestion text via `t()`
+- `src/components/SinglePaperCheck.tsx` — pass `coverSettings` if it computes covers
 
 ### Out of scope (ask if you want them)
 
-- Visualizing the gap as a measured dimension line on the SVG (could clutter small thumbnails)
-- A "minimum gap" warning when the gap drops below a threshold (e.g. < 5 mm = hard for the cutter)
+- Auto-applying a suggestion to the actual calculation with one click
+- Per-job (not global) cover-settings persistence
+- A history/undo of cover-settings tweaks
 
