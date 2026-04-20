@@ -380,6 +380,7 @@ const Index = () => {
               singleCheckPaperName={singleCheckResults?.paperName}
               mixedBlockResult={mixedBlockResult}
               mixedCoverResult={mixedCoverResult}
+              coverSettings={coverSettings}
             />
 
             {/* Single paper check */}
