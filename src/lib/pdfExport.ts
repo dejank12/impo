@@ -135,7 +135,7 @@ export function exportResultsPdf(data: ExportData) {
   labelValue(t('pdfPdfPages'), `${data.pdfPages}`);
   labelValue(t('bleed'), `${data.bleed} mm`);
   labelValue(t('pdfBindingType'), t(BINDING_LABEL_KEYS[data.binding]));
-  labelValue(t('pdfBookBlockPaper'), `${data.paper.name} (${data.paper.weight}gsm, ${data.paper.thickness}mm)`);
+  labelValue(t('pdfBookBlockPaper'), `${data.paper.name}${data.paper.manufacturer ? ` · ${data.paper.manufacturer}` : ''} (${data.paper.weight}gsm, ${data.paper.thickness}mm)`);
   labelValue(t('pdfCutMarksDistance'), `${data.cutMarks} mm`);
   labelValue(t('pdfCoverCalculation'), data.coverEnabled ? t('pdfEnabled') : t('pdfDisabled'));
   y += 3;
