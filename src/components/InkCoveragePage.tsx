@@ -152,6 +152,31 @@ const InkCoveragePage = () => {
     [kOnlyCandidates]
   );
 
+  const avgCoverage = useMemo(() => {
+    if (!pageResults || pageResults.length === 0) return null;
+    let c = 0, m = 0, y = 0, k = 0, n = 0;
+    for (const p of pageResults) {
+      if (
+        p.cyan === undefined &&
+        p.magenta === undefined &&
+        p.yellow === undefined &&
+        p.black === undefined &&
+        p.kInk === undefined
+      ) continue;
+      c += p.cyan ?? 0;
+      m += p.magenta ?? 0;
+      y += p.yellow ?? 0;
+      k += p.black ?? (p.kInk !== undefined ? p.kInk * 100 : 0);
+      n++;
+    }
+    if (n === 0) return null;
+    const cyan = c / n;
+    const magenta = m / n;
+    const yellow = y / n;
+    const black = k / n;
+    return { cyan, magenta, yellow, black, total: cyan + magenta + yellow + black };
+  }, [pageResults]);
+
   // Reset dismiss when new analysis runs
   useEffect(() => {
     setKCandidatesDismissed(false);
