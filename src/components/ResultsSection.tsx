@@ -130,6 +130,7 @@ const ResultsSection = ({
               wpdf={wpdf}
               hpdf={hpdf}
               label={t('best')}
+              cutMarks={cutMarks}
             />
           </div>
           <SuggestionsList suggestions={blockSuggestions} />
@@ -145,6 +146,7 @@ const ResultsSection = ({
               wr={wrBlock}
               hr={hrBlock}
               label={t('mixed')}
+              cutMarks={cutMarks}
             />
           </div>
         </div>
@@ -161,6 +163,7 @@ const ResultsSection = ({
               wpdf={wpdf}
               hpdf={hpdf}
               label={t('best')}
+              cutMarks={cutMarks}
             />
           </div>
           <SuggestionsList suggestions={coverSuggestions} />
@@ -176,6 +179,7 @@ const ResultsSection = ({
               wr={wrCover || 0}
               hr={hrCover || 0}
               label={t('mixed')}
+              cutMarks={cutMarks}
             />
           </div>
         </div>

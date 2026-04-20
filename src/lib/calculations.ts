@@ -69,6 +69,90 @@ function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number
   return device.shortSideMargin;
 }
 
+/**
+ * Compute inter-production gaps for a single-orientation imposition.
+ * Returns the free space remaining after fitting cols×rows productions
+ * (with cut-mark allowance in the gaps), divided across the inter-production gaps.
+ *
+ *  free_h = usable_w - cols*pageW - cutMarks*(cols-1)
+ *  gap_h  = cols > 1 ? free_h / (cols - 1) : free_h
+ *  (same for vertical)
+ */
+export function calcInterGaps(
+  result: ImpositionResult,
+  wr: number,
+  hr: number,
+  cutMarks: number
+): { gapH: number; gapV: number; freeH: number; freeV: number } {
+  const { paper, device, cols, rows, orientation } = result;
+  const sw = Math.min(paper.width, paper.height);
+  const lw = Math.max(paper.width, paper.height);
+  const effectiveShortMargin = getEffectiveShortMargin(device, sw);
+  const usableW = sw - 2 * effectiveShortMargin;
+  const usableH = lw - 2 * device.longSideMargin;
+
+  const pageW = orientation === 'portrait' ? wr : hr;
+  const pageH = orientation === 'portrait' ? hr : wr;
+
+  const freeH = usableW - cols * pageW - cutMarks * Math.max(0, cols - 1);
+  const freeV = usableH - rows * pageH - cutMarks * Math.max(0, rows - 1);
+
+  const gapH = cols > 1 ? freeH / (cols - 1) : freeH;
+  const gapV = rows > 1 ? freeV / (rows - 1) : freeV;
+
+  return { gapH, gapV, freeH, freeV };
+}
+
+/**
+ * Inter-production gaps for a mixed-orientation imposition, computed per zone.
+ * Each zone is bounded by the split position on one axis and the full sheet on the other.
+ */
+export function calcMixedInterGaps(
+  result: MixedImpositionResult,
+  wr: number,
+  hr: number,
+  cutMarks: number
+): {
+  zoneA: { gapH: number; gapV: number };
+  zoneB: { gapH: number; gapV: number };
+} {
+  const { paper, device, splitDirection, splitPosition, zoneA, zoneB } = result;
+  const sw = Math.min(paper.width, paper.height);
+  const lw = Math.max(paper.width, paper.height);
+  const effectiveShortMargin = getEffectiveShortMargin(device, sw);
+  const usableW = sw - 2 * effectiveShortMargin;
+  const usableH = lw - 2 * device.longSideMargin;
+
+  const zoneGap = (
+    zone: { cols: number; rows: number; orientation: 'portrait' | 'landscape' },
+    boundW: number,
+    boundH: number
+  ) => {
+    const pageW = zone.orientation === 'portrait' ? wr : hr;
+    const pageH = zone.orientation === 'portrait' ? hr : wr;
+    const freeH = boundW - zone.cols * pageW - cutMarks * Math.max(0, zone.cols - 1);
+    const freeV = boundH - zone.rows * pageH - cutMarks * Math.max(0, zone.rows - 1);
+    return {
+      gapH: zone.cols > 1 ? freeH / (zone.cols - 1) : freeH,
+      gapV: zone.rows > 1 ? freeV / (zone.rows - 1) : freeV,
+    };
+  };
+
+  if (splitDirection === 'horizontal') {
+    // zoneA on top of zoneB; split at vertical pixel `splitPosition` on the long side
+    return {
+      zoneA: zoneGap(zoneA, usableW, splitPosition - device.longSideMargin),
+      zoneB: zoneGap(zoneB, usableW, lw - splitPosition - device.longSideMargin),
+    };
+  } else {
+    // zoneA on left of zoneB; split at horizontal pixel `splitPosition` on the short side
+    return {
+      zoneA: zoneGap(zoneA, splitPosition - effectiveShortMargin, usableH),
+      zoneB: zoneGap(zoneB, sw - splitPosition - effectiveShortMargin, usableH),
+    };
+  }
+}
+
 export function calcImposition(
   wr: number,
   hr: number,

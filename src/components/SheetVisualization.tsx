@@ -1,4 +1,5 @@
 import { ImpositionResult, MixedImpositionResult } from '@/lib/types';
+import { calcInterGaps, calcMixedInterGaps } from '@/lib/calculations';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 interface SheetVisualizationProps {
@@ -8,9 +9,10 @@ interface SheetVisualizationProps {
   wpdf?: number;
   hpdf?: number;
   label?: string;
+  cutMarks?: number;
 }
 
-const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualizationProps) => {
+const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0 }: SheetVisualizationProps) => {
   const { t } = useLanguage();
   const { paper, cols, rows, orientation, waste, totalPagesPerSheet, device } = result;
 
@@ -84,6 +86,23 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label }: SheetVisualiz
             {t('pdf')} <span className="text-foreground font-semibold">{wpdf} × {hpdf}</span>
           </div>
         )}
+        {(() => {
+          const { gapH, gapV } = calcInterGaps(result, wr, hr, cutMarks);
+          return (
+            <>
+              {cols > 1 && (
+                <div className="text-muted-foreground">
+                  {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{gapH.toFixed(1)} {t('gapUnit')}</span>
+                </div>
+              )}
+              {rows > 1 && (
+                <div className="text-muted-foreground">
+                  {t('gapBetweenRows')} <span className="text-foreground font-semibold">{gapV.toFixed(1)} {t('gapUnit')}</span>
+                </div>
+              )}
+            </>
+          );
+        })()}
       </div>
     </div>
   );
@@ -96,9 +115,10 @@ interface MixedSheetVisualizationProps {
   wr: number;
   hr: number;
   label?: string;
+  cutMarks?: number;
 }
 
-export const MixedSheetVisualization = ({ result, wr, hr, label }: MixedSheetVisualizationProps) => {
+export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }: MixedSheetVisualizationProps) => {
   const { t } = useLanguage();
   const { paper, zoneA, zoneB, splitDirection, splitPosition, waste, totalPagesPerSheet, device } = result;
 
@@ -201,6 +221,31 @@ export const MixedSheetVisualization = ({ result, wr, hr, label }: MixedSheetVis
         <div className="text-muted-foreground">
           {t('sheet')} <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
         </div>
+        {(() => {
+          const gaps = calcMixedInterGaps(result, wr, hr, cutMarks);
+          const rows: JSX.Element[] = [];
+          if (zoneA.cols > 1) rows.push(
+            <div key="ah" className="text-muted-foreground">
+              {t('zoneA')} {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{gaps.zoneA.gapH.toFixed(1)} {t('gapUnit')}</span>
+            </div>
+          );
+          if (zoneA.rows > 1) rows.push(
+            <div key="av" className="text-muted-foreground">
+              {t('zoneA')} {t('gapBetweenRows')} <span className="text-foreground font-semibold">{gaps.zoneA.gapV.toFixed(1)} {t('gapUnit')}</span>
+            </div>
+          );
+          if (zoneB.cols > 1) rows.push(
+            <div key="bh" className="text-muted-foreground">
+              {t('zoneB')} {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{gaps.zoneB.gapH.toFixed(1)} {t('gapUnit')}</span>
+            </div>
+          );
+          if (zoneB.rows > 1) rows.push(
+            <div key="bv" className="text-muted-foreground">
+              {t('zoneB')} {t('gapBetweenRows')} <span className="text-foreground font-semibold">{gaps.zoneB.gapV.toFixed(1)} {t('gapUnit')}</span>
+            </div>
+          );
+          return rows;
+        })()}
       </div>
     </div>
   );
