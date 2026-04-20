@@ -1,4 +1,22 @@
-export type BindingType = 'perfect' | 'perfect-sawing' | 'hardcover' | 'saddle-stitch' | 'free-bind';
+export type BindingType = 'perfect' | 'perfect-sawing' | 'hardcover' | 'saddle-stitch' | 'free-bind' | 'spiral';
+
+/**
+ * User-tunable cover/binding constants. All values optional; missing values
+ * fall back to the historical hardcoded defaults inside calcCoverDimensions.
+ */
+export interface CoverSettings {
+  perfect?: { spineExtra?: number };                 // default 1
+  perfectSawing?: { spineMultiplier?: number; spineExtra?: number }; // 1.15, 1
+  hardcover?: {
+    edgeInset?: number;        // -4
+    wrap?: number;             // +10
+    spineMultiplier?: number;  // 1.15
+    footExtra?: number;        // +4
+    boardMargin?: number;      // 20
+    heightExtra?: number;      // +6
+  };
+  spiral?: { spiralAddition?: number };              // default 4 (range 3-5)
+}
 
 export interface PdfInfo {
   width: number;   // Wpdf in mm
