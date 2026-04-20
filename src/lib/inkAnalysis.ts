@@ -218,6 +218,85 @@ function composeSaddleStitch(pages: PageColorResult[]): SheetColorResult[] {
   return sheets;
 }
 
+export interface SideResult {
+  sheetNumber: number;
+  side: 'front' | 'back';
+  pages: [number, number];
+  isColor: boolean;
+  cyan: number;
+  magenta: number;
+  yellow: number;
+  black: number;
+}
+
+/**
+ * Compose imposed duplex sides for sheet-imposing bindings.
+ * Each sheet has 4 PDF pages; we split into front (outer pair) and back (inner pair).
+ * Per-channel % uses MAX of the two pages on the side (matches the Color/K-only verdict).
+ * Returns [] for bindings without sheet imposition.
+ */
+export function composeSides(
+  pageResults: PageColorResult[],
+  binding: BindingType,
+  signatureSetSizes?: { pagesA: number; setsA: number; pagesB: number; setsB: number }
+): SideResult[] {
+  if (
+    binding !== 'saddle-stitch' &&
+    binding !== 'perfect-sawing' &&
+    binding !== 'hardcover'
+  ) {
+    return [];
+  }
+
+  const sheets = composeSheets(pageResults, binding, signatureSetSizes);
+  const pageMap = new Map<number, PageColorResult>();
+  for (const p of pageResults) pageMap.set(p.pageNumber, p);
+
+  const sides: SideResult[] = [];
+
+  for (const sheet of sheets) {
+    if (sheet.pages.length < 2) continue;
+    const sorted = [...sheet.pages].sort((a, b) => a - b);
+    // sorted = [low1, low2, high1, high2] for 4-page sheets
+    // outer pair = lowest + highest, inner pair = the two in the middle
+    const outer: [number, number] =
+      sorted.length === 4 ? [sorted[0], sorted[3]] : [sorted[0], sorted[sorted.length - 1]];
+    const inner: [number, number] | null =
+      sorted.length === 4 ? [sorted[1], sorted[2]] : null;
+
+    const buildSide = (
+      pair: [number, number],
+      side: 'front' | 'back'
+    ): SideResult => {
+      const a = pageMap.get(pair[0]);
+      const b = pageMap.get(pair[1]);
+      const c = Math.max(a?.cyan ?? 0, b?.cyan ?? 0);
+      const m = Math.max(a?.magenta ?? 0, b?.magenta ?? 0);
+      const y = Math.max(a?.yellow ?? 0, b?.yellow ?? 0);
+      const k = Math.max(
+        a?.black ?? (a?.kInk !== undefined ? a.kInk * 100 : 0),
+        b?.black ?? (b?.kInk !== undefined ? b.kInk * 100 : 0)
+      );
+      const isColor = (a?.isColor ?? false) || (b?.isColor ?? false);
+      return {
+        sheetNumber: sheet.sheetNumber,
+        side,
+        pages: pair,
+        isColor,
+        cyan: c,
+        magenta: m,
+        yellow: y,
+        black: k,
+      };
+    };
+
+    sides.push(buildSide(outer, 'front'));
+    if (inner) sides.push(buildSide(inner, 'back'));
+  }
+
+  return sides;
+}
+
 function composeSawing(
   pages: PageColorResult[],
   sets: { pagesA: number; setsA: number; pagesB: number; setsB: number }

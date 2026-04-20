@@ -280,6 +280,14 @@ export const translations = {
     avgInkCoverage: 'Average ink coverage',
     avgInkCoverageDesc: 'Mean per-channel coverage across all pages',
     avgTotal: 'Total',
+    pagesAsPrinted: 'Pages as printed (sides)',
+    pagesAsPrintedDesc: 'Each row = one duplex side. If either page on a side is color, the whole side is color.',
+    sideLabel: 'Side',
+    sideFront: 'Front',
+    sideBack: 'Back',
+    sheetCol: 'Sheet',
+    pagesCol: 'Pages',
+    resultCol: 'Result',
   },
   sr: {
     // Header
@@ -560,6 +568,14 @@ export const translations = {
     avgInkCoverage: 'Prosečna pokrivenost mastilom',
     avgInkCoverageDesc: 'Prosek po kanalu kroz sve strane',
     avgTotal: 'Ukupno',
+    pagesAsPrinted: 'Strane kako se štampaju (strane tabaka)',
+    pagesAsPrintedDesc: 'Svaki red = jedna strana tabaka. Ako je bilo koja strana u paru kolor, cela strana tabaka je kolor.',
+    sideLabel: 'Strana',
+    sideFront: 'Lice',
+    sideBack: 'Naličje',
+    sheetCol: 'Tabak',
+    pagesCol: 'Strane',
+    resultCol: 'Rezultat',
   },
 } as const;
 
