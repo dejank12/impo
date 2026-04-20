@@ -53,7 +53,7 @@ export const defaultPaperSizes: PaperSize[] = [
   { id: 'ps15', deviceId: 'd3', name: '750x530', width: 530, height: 750 },
   { id: 'ps16', deviceId: 'd3', name: '700x500', width: 500, height: 700 },
   { id: 'ps17', deviceId: 'd3', name: '640x480', width: 480, height: 640 },
-  { id: 'ps18', deviceId: 'd3', name: '640x440', width: 480, height: 640 },
+  { id: 'ps18', deviceId: 'd3', name: '640x440', width: 440, height: 640 },
   // CANON
   { id: 'ps19', deviceId: 'd4', name: 'A4', width: 210, height: 297 },
   { id: 'ps20', deviceId: 'd4', name: 'A3', width: 297, height: 420 },

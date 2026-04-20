@@ -18,20 +18,24 @@ interface PaperSelectorProps {
 const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPaperChange }: PaperSelectorProps) => {
   const { t } = useLanguage();
   const [editOpen, setEditOpen] = useState(false);
-  const [newPaper, setNewPaper] = useState<Omit<PaperType, 'id'>>({ name: '', weight: 80, thickness: 0.1 });
+  const [newPaper, setNewPaper] = useState<Omit<PaperType, 'id'>>({ name: '', manufacturer: '', weight: 80, thickness: 0.1 });
   const [searchTerm, setSearchTerm] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<PaperType | null>(null);
 
-  const filteredPapers = papers.filter(p =>
-    p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.weight.toString().includes(searchTerm)
-  );
+  const filteredPapers = papers.filter(p => {
+    const q = searchTerm.toLowerCase();
+    return (
+      p.name.toLowerCase().includes(q) ||
+      (p.manufacturer ?? '').toLowerCase().includes(q) ||
+      p.weight.toString().includes(searchTerm)
+    );
+  });
 
   const addPaper = () => {
     if (!newPaper.name) return;
     onPapersChange([...papers, { ...newPaper, id: crypto.randomUUID() }]);
-    setNewPaper({ name: '', weight: 80, thickness: 0.1 });
+    setNewPaper({ name: '', manufacturer: '', weight: 80, thickness: 0.1 });
   };
 
   const removePaper = (id: string) => onPapersChange(papers.filter(p => p.id !== id));
@@ -69,7 +73,7 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
           <SelectContent>
             {papers.map(p => (
               <SelectItem key={p.id} value={p.id}>
-                {p.name} — {p.weight}gsm ({p.thickness}mm)
+                {p.name}{p.manufacturer ? ` · ${p.manufacturer}` : ''} — {p.weight}gsm ({p.thickness}mm)
               </SelectItem>
             ))}
           </SelectContent>
@@ -99,6 +103,7 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
             <TableHeader>
               <TableRow>
                 <TableHead>{t('name')}</TableHead>
+                <TableHead>{t('manufacturer')}</TableHead>
                 <TableHead>{t('weight')}</TableHead>
                 <TableHead>{t('thickness')}</TableHead>
                 <TableHead className="w-20"></TableHead>
@@ -116,6 +121,14 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
                           onKeyDown={handleEditKeyDown}
                           className="h-8 text-sm"
                           autoFocus
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          value={editDraft.manufacturer ?? ''}
+                          onChange={e => setEditDraft(d => d ? { ...d, manufacturer: e.target.value } : d)}
+                          onKeyDown={handleEditKeyDown}
+                          className="h-8 text-sm"
                         />
                       </TableCell>
                       <TableCell>
@@ -151,6 +164,7 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
                   ) : (
                     <>
                       <TableCell className="font-mono text-sm">{p.name}</TableCell>
+                      <TableCell className="font-mono text-sm">{p.manufacturer ?? '—'}</TableCell>
                       <TableCell className="font-mono text-sm">{p.weight} gsm</TableCell>
                       <TableCell className="font-mono text-sm">{p.thickness} mm</TableCell>
                       <TableCell>
@@ -175,6 +189,12 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
               placeholder={t('name')}
               value={newPaper.name}
               onChange={e => setNewPaper(p => ({ ...p, name: e.target.value }))}
+            />
+            <Input
+              placeholder={t('manufacturer')}
+              className="w-32"
+              value={newPaper.manufacturer ?? ''}
+              onChange={e => setNewPaper(p => ({ ...p, manufacturer: e.target.value }))}
             />
             <Input
               type="number"
