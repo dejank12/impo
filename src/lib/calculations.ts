@@ -334,10 +334,16 @@ export function calcMixedImposition(
   return best;
 }
 
+export type SuggestionKind = 'bleed' | 'cutMarks' | 'both';
+
 export interface OptimizationSuggestion {
-  description: string;
+  kind: SuggestionKind;
+  bleedDelta: number;    // negative mm reduction
+  cutMarksDelta: number; // negative mm reduction
   pagesPerSheet: number;
   waste: number;
+  paperName: string;
+  deviceName: string;
 }
 
 export function calcOptimizationSuggestions(
@@ -352,41 +358,57 @@ export function calcOptimizationSuggestions(
 ): OptimizationSuggestion[] {
   if (!currentBest) return [];
   const suggestions: OptimizationSuggestion[] = [];
+  const seen = new Set<string>();
 
-  const tweaks: { label: string; bAdj: number; cAdj: number }[] = [
-    { label: 'bleed by 1mm', bAdj: -1, cAdj: 0 },
-    { label: 'cut marks by 1mm', bAdj: 0, cAdj: -1 },
-    { label: 'bleed and cut marks by 1mm each', bAdj: -1, cAdj: -1 },
-  ];
+  for (let bAdj = 0; bAdj >= -3; bAdj--) {
+    for (let cAdj = 0; cAdj >= -3; cAdj--) {
+      if (bAdj === 0 && cAdj === 0) continue;
+      const newBleed = bleed + bAdj;
+      const newCut = cutMarks + cAdj;
+      if (newBleed < 0 || newCut < 0) continue;
 
-  for (const tweak of tweaks) {
-    const newBleed = bleed + tweak.bAdj;
-    const newCut = cutMarks + tweak.cAdj;
-    if (newBleed < 0 || newCut < 0) continue;
-
-    const dims = calcDims(newBleed);
-    let allResults: ImpositionResult[] = [];
-    for (const dev of devices) {
-      const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
-      for (const paper of devPapers) {
-        allResults.push(...calcImposition(dims.wr, dims.hr, dev, paper, newCut));
+      const dims = calcDims(newBleed);
+      const allResults: ImpositionResult[] = [];
+      for (const dev of devices) {
+        const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
+        for (const paper of devPapers) {
+          allResults.push(...calcImposition(dims.wr, dims.hr, dev, paper, newCut));
+        }
       }
-    }
-    const sorted = getBestResults(allResults);
-    if (sorted.length > 0) {
+      const sorted = getBestResults(allResults);
+      if (sorted.length === 0) continue;
       const best = sorted[0];
-      if (best.totalPagesPerSheet > currentBest.totalPagesPerSheet ||
-          (best.totalPagesPerSheet === currentBest.totalPagesPerSheet && best.waste < currentBest.waste - 1)) {
-        suggestions.push({
-          description: `Reducing ${tweak.label}`,
-          pagesPerSheet: best.totalPagesPerSheet,
-          waste: best.waste,
-        });
-      }
+
+      const morePages = best.totalPagesPerSheet > currentBest.totalPagesPerSheet;
+      const samePagesLessWaste =
+        best.totalPagesPerSheet === currentBest.totalPagesPerSheet &&
+        best.waste < currentBest.waste - 0.1;
+      if (!morePages && !samePagesLessWaste) continue;
+
+      const kind: SuggestionKind = bAdj !== 0 && cAdj !== 0 ? 'both' : bAdj !== 0 ? 'bleed' : 'cutMarks';
+      const key = `${best.totalPagesPerSheet}|${best.waste}|${bAdj}|${cAdj}|${best.paper.id}|${best.device.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      suggestions.push({
+        kind,
+        bleedDelta: bAdj,
+        cutMarksDelta: cAdj,
+        pagesPerSheet: best.totalPagesPerSheet,
+        waste: best.waste,
+        paperName: `${best.paper.name} (${best.paper.width}×${best.paper.height})`,
+        deviceName: best.device.name,
+      });
     }
   }
 
-  return suggestions;
+  suggestions.sort((a, b) => {
+    if (b.pagesPerSheet !== a.pagesPerSheet) return b.pagesPerSheet - a.pagesPerSheet;
+    if (a.waste !== b.waste) return a.waste - b.waste;
+    return (Math.abs(a.bleedDelta) + Math.abs(a.cutMarksDelta)) - (Math.abs(b.bleedDelta) + Math.abs(b.cutMarksDelta));
+  });
+
+  return suggestions.slice(0, 3);
 }
 
 export function getBestResults(results: ImpositionResult[]): ImpositionResult[] {
