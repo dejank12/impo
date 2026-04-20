@@ -14,7 +14,7 @@ import SignatureSection from '@/components/SignatureSection';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible';
 import PaperSelector from '@/components/PaperSelector';
 import { BindingType, PaperType, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
-import { detectColorSpace, analyzePdfColors, composeSheets } from '@/lib/inkAnalysis';
+import { detectColorSpace, analyzePdfColors, composeSheets, composeSides } from '@/lib/inkAnalysis';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
@@ -201,6 +201,15 @@ const InkCoveragePage = () => {
     });
     return pairs.join(', ');
   }, [sheetResults]);
+
+  const sides = useMemo(() => {
+    if (!pageResults) return [];
+    return composeSides(
+      pageResults,
+      binding,
+      showSignature && sigSplit ? sigSplit : undefined
+    );
+  }, [pageResults, binding, sigSplit, showSignature]);
 
   const insertionGuide = useMemo(() => {
     if (!pageResults) return [];
