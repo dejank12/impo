@@ -61,6 +61,8 @@ export const translations = {
     manufacturer: 'Manufacturer',
     weight: 'Weight',
     thickness: 'Thickness',
+    compatibleDevices: 'Compatible devices',
+    notCompatibleWithDevice: 'Not compatible with current device',
 
     // Devices
     selectAll: 'Select all',
@@ -336,6 +338,8 @@ export const translations = {
     manufacturer: 'Proizvođač',
     weight: 'Gramatura',
     thickness: 'Debljina',
+    compatibleDevices: 'Kompatibilni uređaji',
+    notCompatibleWithDevice: 'Nije kompatibilno sa trenutnim uređajem',
 
     // Devices
     selectAll: 'Izaberi sve',

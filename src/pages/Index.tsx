@@ -241,6 +241,8 @@ const Index = () => {
                 onPapersChange={setPapers}
                 selectedPaperId={selectedPaperId}
                 onSelectedPaperChange={setSelectedPaperId}
+                devices={devices}
+                selectedDeviceIds={selectedDeviceIds}
               />
             </section>
 
