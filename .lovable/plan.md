@@ -1,50 +1,40 @@
 
 
-## Plan: "Scale total ink coverage to a target sheet size"
+## Plan: Fix sawing sheet ordering — innermost first (per signature)
 
-### Math (confirmed correct)
+### Confirmed grouping (set of 16)
 
-Given:
-- `S_pdf` = PDF page area (from imported PDF Wpdf × Hpdf, mm²)
-- `S_new` = chosen target sheet area (mm²)
-- `N` = productions per sheet
-- `k = (N × S_pdf) / S_new` (must be ≤ 1)
+```text
+Physical sheet 1: pages [7, 8, 9, 10]   (Front 10-7, Back 9-8)
+Physical sheet 2: pages [5, 6, 11, 12]  (Front 12-5, Back 11-6)
+Physical sheet 3: pages [3, 4, 13, 14]  (Front 14-3, Back 13-4)
+Physical sheet 4: pages [1, 2, 15, 16]  (Front 16-1, Back 15-2)
+```
 
-`scaledTotal = avgTotal × k`
+So per signature, sheets go **innermost → outermost** (opposite of saddle-stitch).
 
-If `k > 1` → physically impossible, block and warn.
+### Current behavior (wrong)
 
-### UI (added inside the Average Ink Coverage block in `InkCoveragePage.tsx`, only in detailedMode)
+`composeSawing` in `src/lib/inkAnalysis.ts` iterates `i = 0 → sigSize/4 - 1` outermost-first, producing:
+- Sheet 1: [1,2,15,16]
+- Sheet 2: [3,4,13,14]
+- Sheet 3: [5,6,11,12]
+- Sheet 4: [7,8,9,10]
 
-Below the 5 channel cards:
+### The fix (one function, one loop direction)
 
-1. Checkbox: **"Estimate coverage on a printing sheet"**
-2. When checked, reveal a compact panel:
-   - **Sheet size**: `Select` populated from papers compatible with the currently selected device(s) (reuse the same `isCompatible` filter logic), plus a `Custom…` option. Custom reveals two `NumberInput`s (W mm, H mm).
-   - **Productions per sheet (N)**: `NumberInput`. Auto-prefilled with `floor(S_new / S_pdf)` as a hint; user can override. Recomputes the suggestion when sheet size changes (only if user hasn't manually edited — track with a small `userEditedN` flag; reset it when sheet changes).
-   - **Result row**: a single big card matching the existing Total card style showing `scaledTotal %` with sub-label `"on {W}×{H} mm, {N} productions/sheet (fill {k×100}%)"`.
-   - If `k > 1`: hide the result card, show a destructive `Alert` with text "N productions don't fit on this sheet (needs {needed} mm² > {S_new} mm²). Reduce N or pick a larger sheet."
-   - If PDF dimensions unknown (no import / manual mode): show muted note "Import a PDF to enable scaling" and disable the inputs.
+In `src/lib/inkAnalysis.ts` → `composeSawing`, reverse the per-signature loop so `i` runs from `sigSize/4 - 1` down to `0`. The 4-page math stays identical; only the emission order flips.
 
-### Data sources
+Result: sheet 1 of each signature is the innermost group, sheet `sigSize/4` is the outermost. The "Pages as printed (sides)" table picks up the new order automatically via `composeSides` (Front = outer pair = e.g. [7,10], Back = inner pair = [8,9]).
 
-- PDF dims: already on `Index.tsx` state from the importer (`Wpdf`, `Hpdf` — pass them down as a new prop `pdfDimensions?: {w:number; h:number}` to `InkCoveragePage`).
-- Papers + active device IDs: already passed to `PaperSelector`; pass the same `papers` and `selectedDeviceIds` (or pre-filtered list) into `InkCoveragePage`.
+### Unchanged
+
+- Saddle-stitch ordering (genuinely outermost-first / cover first).
+- Per-page table.
+- `composeSides` Front/Back logic.
+- PDF split / export ordering (flag separately if you want it updated too).
 
 ### Files touched
 
-- `src/components/InkCoveragePage.tsx`
-  - New local state: `scaleEnabled`, `targetPaperId | 'custom'`, `customW`, `customH`, `productionsN`, `userEditedN`.
-  - New `useMemo` for `k` and `scaledTotal`.
-  - Render the new panel inside the existing avg block (above the per-page table).
-- `src/pages/Index.tsx`
-  - Pass `pdfDimensions`, `papers`, `selectedDeviceIds` (or compatible-papers list) into `<InkCoveragePage>`.
-- `src/lib/translations.ts` — EN + SR keys: `scaleToSheet`, `scaleToSheetDesc`, `targetSheetSize`, `customSize`, `productionsPerSheet`, `sheetFill`, `scaledTotalCoverage`, `doesNotFitWarning`, `importPdfFirst`.
-
-### Out of scope
-
-- Scaling C/M/Y/K individually (you chose Total only).
-- Accounting for gutters, bleed, cut marks between productions on the new sheet (pure area ratio; UI labels it as estimate).
-- Persisting scale settings between sessions.
-- Adding scaled value to PDF/CSV export.
+- `src/lib/inkAnalysis.ts` — flip loop direction in `composeSawing` only.
 
