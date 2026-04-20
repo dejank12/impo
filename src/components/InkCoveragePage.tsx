@@ -49,6 +49,16 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [manualPages, setManualPages] = useState(100);
   const [detailedMode, setDetailedMode] = useState(false);
   const [kCandidatesDismissed, setKCandidatesDismissed] = useState(false);
+  const [pdfDimensions, setPdfDimensions] = useState<{ w: number; h: number } | null>(null);
+
+  // Scale-to-sheet state
+  const [scaleEnabled, setScaleEnabled] = useState(false);
+  const [targetPaperId, setTargetPaperId] = useState<string>('custom');
+  const [customW, setCustomW] = useState<number>(320);
+  const [customH, setCustomH] = useState<number>(450);
+  const [productionsN, setProductionsN] = useState<number>(1);
+  const [userEditedN, setUserEditedN] = useState(false);
+
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
