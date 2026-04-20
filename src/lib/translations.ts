@@ -277,6 +277,9 @@ export const translations = {
     kOnlyCandidatesDismiss: 'Dismiss',
     kOnlyCandidatesSavings: 'Estimated savings:',
     kOnlyCandidatesClicks: 'color clicks',
+    avgInkCoverage: 'Average ink coverage',
+    avgInkCoverageDesc: 'Mean per-channel coverage across all pages',
+    avgTotal: 'Total',
   },
   sr: {
     // Header
@@ -554,6 +557,9 @@ export const translations = {
     kOnlyCandidatesDismiss: 'Sakrij',
     kOnlyCandidatesSavings: 'Procenjena ušteda:',
     kOnlyCandidatesClicks: 'kolor klikova',
+    avgInkCoverage: 'Prosečna pokrivenost mastilom',
+    avgInkCoverageDesc: 'Prosek po kanalu kroz sve strane',
+    avgTotal: 'Ukupno',
   },
 } as const;
 
