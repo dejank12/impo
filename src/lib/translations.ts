@@ -56,8 +56,9 @@ export const translations = {
     paperType: 'Paper type',
     selectPaper: 'Select paper',
     managePaperTypes: 'Manage paper types',
-    searchByNameOrWeight: 'Search by name or weight…',
+    searchByNameOrWeight: 'Search by name, manufacturer, or weight…',
     name: 'Name',
+    manufacturer: 'Manufacturer',
     weight: 'Weight',
     thickness: 'Thickness',
 
@@ -330,8 +331,9 @@ export const translations = {
     paperType: 'Tip papira',
     selectPaper: 'Izaberi papir',
     managePaperTypes: 'Upravljanje papirima',
-    searchByNameOrWeight: 'Pretraga po nazivu ili gramaturi…',
+    searchByNameOrWeight: 'Pretraga po nazivu, proizvođaču ili gramaturi…',
     name: 'Naziv',
+    manufacturer: 'Proizvođač',
     weight: 'Gramatura',
     thickness: 'Debljina',
 

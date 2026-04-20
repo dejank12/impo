@@ -28,6 +28,7 @@ export interface PdfInfo {
 export interface PaperType {
   id: string;
   name: string;
+  manufacturer?: string;
   weight: number;     // gsm
   thickness: number;  // mm
 }
