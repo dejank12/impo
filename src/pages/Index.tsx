@@ -262,7 +262,15 @@ const Index = () => {
             {/* Step — Cover */}
             <section className="space-y-3">
               <StepHeader number={step++} title={t('coverCalculation')} />
-              <CoverSection enabled={coverEnabled} onEnabledChange={setCoverEnabled} lamination={lamination} onLaminationChange={setLamination} />
+              <CoverSection
+                enabled={coverEnabled}
+                onEnabledChange={setCoverEnabled}
+                lamination={lamination}
+                onLaminationChange={setLamination}
+                binding={binding}
+                settings={coverSettings}
+                onSettingsChange={setCoverSettings}
+              />
               {realCover && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm space-y-1">
                   <div>
@@ -275,6 +283,17 @@ const Index = () => {
                       </>
                     )}
                   </div>
+                  {binding === 'spiral' && selectedPaper && (
+                    <div>
+                      <span className="text-muted-foreground">{t('spiralDiameter')} </span>
+                      <span className="font-semibold">
+                        {calcRecommendedSpiralDiameter(
+                          calcSpineThickness(pdfInfo.pages, selectedPaper.thickness),
+                          coverSettings
+                        ).toFixed(1)} mm
+                      </span>
+                    </div>
+                  )}
                   {lamination > 0 && (
                     <div>
                       <span className="text-muted-foreground">{t('withLamination')} </span>
