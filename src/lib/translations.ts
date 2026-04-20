@@ -557,6 +557,9 @@ export const translations = {
     kOnlyCandidatesDismiss: 'Sakrij',
     kOnlyCandidatesSavings: 'Procenjena ušteda:',
     kOnlyCandidatesClicks: 'kolor klikova',
+    avgInkCoverage: 'Prosečna pokrivenost mastilom',
+    avgInkCoverageDesc: 'Prosek po kanalu kroz sve strane',
+    avgTotal: 'Ukupno',
   },
 } as const;
 
