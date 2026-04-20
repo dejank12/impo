@@ -31,6 +31,8 @@ export interface PaperType {
   manufacturer?: string;
   weight: number;     // gsm
   thickness: number;  // mm
+  /** Compatible device IDs. Empty/missing = compatible with all devices. */
+  deviceIds?: string[];
 }
 
 export interface PrintDevice {

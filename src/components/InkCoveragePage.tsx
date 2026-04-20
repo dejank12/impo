@@ -294,6 +294,8 @@ const InkCoveragePage = () => {
                   onPapersChange={setPapers}
                   selectedPaperId={selectedPaperId}
                   onSelectedPaperChange={setSelectedPaperId}
+                  devices={[]}
+                  selectedDeviceIds={[]}
                 />
               </section>
 
