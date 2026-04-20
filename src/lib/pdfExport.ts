@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult } from './types';
-import { OptimizationSuggestion } from './calculations';
+import { OptimizationSuggestion, calcInterGaps, calcMixedInterGaps } from './calculations';
 
 interface ExportData {
   pdfWidth: number;
