@@ -600,6 +600,98 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     <AvgChannelCard label="K" value={avgCoverage.black} className="text-foreground border-border bg-muted/40" />
                     <AvgChannelCard label={t('avgTotal')} value={avgCoverage.total} className="text-primary border-primary/40 bg-primary/5" />
                   </div>
+
+                  {/* Scale-to-sheet panel */}
+                  <div className="mt-4 pt-4 border-t border-border">
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="scale-to-sheet"
+                        checked={scaleEnabled}
+                        onCheckedChange={(c) => setScaleEnabled(c === true)}
+                      />
+                      <Label htmlFor="scale-to-sheet" className="text-sm cursor-pointer font-medium">
+                        {t('scaleToSheet')}
+                      </Label>
+                    </div>
+                    <div className="text-xs text-muted-foreground ml-6 mt-1">
+                      {t('scaleToSheetDesc')}
+                    </div>
+
+                    {scaleEnabled && (
+                      <div className="mt-4 space-y-4">
+                        {!pdfDimensions ? (
+                          <div className="text-xs text-muted-foreground italic">{t('importPdfFirst')}</div>
+                        ) : (
+                          <>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div className="flex flex-col gap-1.5">
+                                <Label className="text-xs text-muted-foreground">{t('targetSheetSize')}</Label>
+                                <Select value={targetPaperId} onValueChange={setTargetPaperId}>
+                                  <SelectTrigger className="h-9">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {compatiblePapers.map(p => (
+                                      <SelectItem key={p.id} value={p.id}>
+                                        {p.name} — {p.width}×{p.height} mm
+                                      </SelectItem>
+                                    ))}
+                                    <SelectItem value="custom">{t('customSize')}…</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              <div>
+                                <NumberInput
+                                  label={t('productionsPerSheet')}
+                                  value={productionsN}
+                                  onChange={(v) => { setProductionsN(v); setUserEditedN(true); }}
+                                  min={1}
+                                  max={1000}
+                                  step={1}
+                                  unit=""
+                                />
+                              </div>
+                            </div>
+
+                            {targetPaperId === 'custom' && (
+                              <div className="grid grid-cols-2 gap-3">
+                                <NumberInput label={t('width')} value={customW} onChange={setCustomW} min={1} max={2000} step={1} unit="mm" />
+                                <NumberInput label={t('height')} value={customH} onChange={setCustomH} min={1} max={2000} step={1} unit="mm" />
+                              </div>
+                            )}
+
+                            <div className="text-xs text-muted-foreground font-mono">
+                              PDF: {pdfDimensions.w.toFixed(0)}×{pdfDimensions.h.toFixed(0)} mm
+                              {targetSheet && <> · {t('targetSheetSize')}: {targetSheet.w.toFixed(0)}×{targetSheet.h.toFixed(0)} mm</>}
+                            </div>
+
+                            {fitsOk && scaledTotal !== null && (
+                              <div className="rounded-lg border-2 border-primary/40 bg-primary/5 p-4">
+                                <div className="text-xs uppercase tracking-wide text-muted-foreground font-medium">
+                                  {t('scaledTotalCoverage')}
+                                </div>
+                                <div className="text-3xl font-bold font-mono text-primary mt-1">
+                                  {scaledTotal.toFixed(2)}%
+                                </div>
+                                <div className="text-xs text-muted-foreground mt-1.5">
+                                  {targetSheet?.w.toFixed(0)}×{targetSheet?.h.toFixed(0)} mm · {productionsN} {t('productionsPerSheet').toLowerCase()} · {t('sheetFill')} {(k * 100).toFixed(1)}%
+                                </div>
+                              </div>
+                            )}
+
+                            {!fitsOk && targetSheet && sPdf > 0 && (
+                              <Alert variant="destructive">
+                                <AlertTriangle className="h-4 w-4" />
+                                <AlertDescription className="text-sm">
+                                  {t('doesNotFitWarning')} ({neededArea.toFixed(0)} mm² &gt; {sNew.toFixed(0)} mm²)
+                                </AlertDescription>
+                              </Alert>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
