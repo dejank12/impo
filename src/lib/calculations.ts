@@ -1,4 +1,4 @@
-import { BindingType, PdfInfo, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, SignatureSplit } from './types';
+import { BindingType, PdfInfo, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, SignatureSplit, CoverSettings } from './types';
 
 export function calcRealDimensions(
   pdf: PdfInfo,
@@ -9,6 +9,7 @@ export function calcRealDimensions(
   switch (binding) {
     case 'perfect':
     case 'free-bind':
+    case 'spiral':
       return { wr: w + 2 * bleed, hr: h + 2 * bleed };
     case 'perfect-sawing':
       return { wr: 2 * w + 2 * bleed, hr: h + 2 * bleed };
@@ -23,27 +24,59 @@ export function calcSpineThickness(pages: number, paperThickness: number): numbe
   return (pages / 2) * paperThickness;
 }
 
+/** Default cover/binding constants, mirroring the original hardcoded math. */
+export const DEFAULT_COVER_SETTINGS = {
+  perfect: { spineExtra: 1 },
+  perfectSawing: { spineMultiplier: 1.15, spineExtra: 1 },
+  hardcover: {
+    edgeInset: -4,
+    wrap: 10,
+    spineMultiplier: 1.15,
+    footExtra: 4,
+    boardMargin: 20,
+    heightExtra: 6,
+  },
+  spiral: { spiralAddition: 4 },
+} as const;
+
+export function calcRecommendedSpiralDiameter(
+  blockThickness: number,
+  settings?: CoverSettings
+): number {
+  const add = settings?.spiral?.spiralAddition ?? DEFAULT_COVER_SETTINGS.spiral.spiralAddition;
+  return blockThickness + add;
+}
+
 export function calcCoverDimensions(
   pdf: PdfInfo,
   bleed: number,
   binding: BindingType,
-  spineThickness: number
+  spineThickness: number,
+  settings?: CoverSettings
 ): { wr: number; hr: number } {
   const { width: w, height: h } = pdf;
   const rt = spineThickness;
+  const D = DEFAULT_COVER_SETTINGS;
   switch (binding) {
-    case 'perfect':
-      return { wr: 2 * w + rt + 1 + 2 * bleed, hr: h + 2 * bleed };
-    case 'perfect-sawing':
-      return { wr: 2 * w + 1.15 * rt + 1 + 2 * bleed, hr: h + 2 * bleed };
-    case 'hardcover':
+    case 'perfect': {
+      const extra = settings?.perfect?.spineExtra ?? D.perfect.spineExtra;
+      return { wr: 2 * w + rt + extra + 2 * bleed, hr: h + 2 * bleed };
+    }
+    case 'perfect-sawing': {
+      const mult = settings?.perfectSawing?.spineMultiplier ?? D.perfectSawing.spineMultiplier;
+      const extra = settings?.perfectSawing?.spineExtra ?? D.perfectSawing.spineExtra;
+      return { wr: 2 * w + mult * rt + extra + 2 * bleed, hr: h + 2 * bleed };
+    }
+    case 'hardcover': {
+      const s = { ...D.hardcover, ...(settings?.hardcover ?? {}) };
       return {
-        wr: 2 * (w - 4 + 10) + rt * 1.15 + 4 + 2 * 20,
-        hr: h + 6 + 2 * 20,
+        wr: 2 * (w + s.edgeInset + s.wrap) + rt * s.spineMultiplier + s.footExtra + 2 * s.boardMargin,
+        hr: h + s.heightExtra + 2 * s.boardMargin,
       };
+    }
     case 'saddle-stitch':
-      return { wr: w + 2 * bleed, hr: h + 2 * bleed };
     case 'free-bind':
+    case 'spiral':
       return { wr: w + 2 * bleed, hr: h + 2 * bleed };
   }
 }
