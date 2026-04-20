@@ -694,4 +694,13 @@ const SummaryCard = ({ label, value, className }: { label: string; value: number
   </div>
 );
 
+const AvgChannelCard = ({ label, value, className }: { label: string; value: number; className: string }) => (
+  <div className={`rounded-md border p-3 ${className}`}>
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="text-xs font-bold uppercase tracking-wider opacity-80">{label}</span>
+      <span className="text-lg font-bold font-mono">{value.toFixed(2)}%</span>
+    </div>
+  </div>
+);
+
 export default InkCoveragePage;
