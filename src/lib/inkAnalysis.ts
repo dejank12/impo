@@ -319,7 +319,7 @@ function composeSawing(
     const sigStart = pageOffset + 1;
     const sigEnd = pageOffset + sigSize;
 
-    for (let i = 0; i < sigSize / 4; i++) {
+    for (let i = sigSize / 4 - 1; i >= 0; i--) {
       const p1 = sigStart + 2 * i;
       const p2 = sigStart + 2 * i + 1;
       const p3 = sigEnd - 2 * i;
