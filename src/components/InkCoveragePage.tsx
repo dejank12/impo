@@ -237,6 +237,37 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     );
   }, [pageResults, binding, sigSplit, showSignature]);
 
+  // ── Scale-to-sheet ────────────────────────────────────────────────
+  const compatiblePapers = useMemo(() => {
+    if (paperSizes.length === 0) return [];
+    if (selectedDeviceIds.length === 0) return paperSizes;
+    return paperSizes.filter(p => selectedDeviceIds.includes(p.deviceId));
+  }, [paperSizes, selectedDeviceIds]);
+
+  const targetSheet = useMemo(() => {
+    if (targetPaperId === 'custom') {
+      return { w: customW, h: customH };
+    }
+    const p = paperSizes.find(p => p.id === targetPaperId);
+    return p ? { w: p.width, h: p.height } : null;
+  }, [targetPaperId, customW, customH, paperSizes]);
+
+  const sPdf = pdfDimensions ? pdfDimensions.w * pdfDimensions.h : 0;
+  const sNew = targetSheet ? targetSheet.w * targetSheet.h : 0;
+  const suggestedN = sPdf > 0 && sNew > 0 ? Math.max(1, Math.floor(sNew / sPdf)) : 1;
+
+  // Auto-update suggestion when sheet changes (unless user edited)
+  useEffect(() => {
+    if (!userEditedN) {
+      setProductionsN(suggestedN);
+    }
+  }, [suggestedN, userEditedN]);
+
+  // Reset edit flag when sheet changes
+  useEffect(() => {
+    setUserEditedN(false);
+  }, [targetPaperId, customW, customH]);
+
   const insertionGuide = useMemo(() => {
     if (!pageResults) return [];
     const guide: { afterBwPage: number; insertCount: number }[] = [];
