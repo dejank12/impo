@@ -67,7 +67,8 @@ function formatSuggestion(s: OptimizationSuggestion, t: (k: TranslationKey) => s
     s.kind === 'both' ? t('sugReducingBoth') :
     s.kind === 'bleed' ? t('sugReducingBleed') :
     t('sugReducingCutMarks');
-  return `${prefix} ${totalDelta} ${t('sugMm')} ${t('sugOn')} ${s.deviceName} / ${s.paperName}`;
+  const base = `${prefix} ${totalDelta} ${t('sugMm')} ${t('sugOn')} ${s.deviceName} / ${s.paperName}`;
+  return s.layout === 'mixed' ? `${base} ${t('sugMixedSuffix')}` : base;
 }
 
 export function exportResultsPdf(data: ExportData) {

@@ -344,6 +344,7 @@ export interface OptimizationSuggestion {
   waste: number;
   paperName: string;
   deviceName: string;
+  layout: 'single' | 'mixed';
 }
 
 export function calcOptimizationSuggestions(
@@ -368,6 +369,7 @@ export function calcOptimizationSuggestions(
       if (newBleed < 0 || newCut < 0) continue;
 
       const dims = calcDims(newBleed);
+      // Probe single-orientation across all device/paper combos
       const allResults: ImpositionResult[] = [];
       for (const dev of devices) {
         const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
@@ -375,9 +377,55 @@ export function calcOptimizationSuggestions(
           allResults.push(...calcImposition(dims.wr, dims.hr, dev, paper, newCut));
         }
       }
-      const sorted = getBestResults(allResults);
-      if (sorted.length === 0) continue;
-      const best = sorted[0];
+      const sortedSingle = getBestResults(allResults);
+      const bestSingle = sortedSingle[0] || null;
+
+      // Probe mixed-orientation across all device/paper combos; pick best
+      let bestMixed: MixedImpositionResult | null = null;
+      for (const dev of devices) {
+        const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
+        for (const paper of devPapers) {
+          const mixed = calcMixedImposition(dims.wr, dims.hr, dev, paper, newCut);
+          if (!mixed) continue;
+          if (
+            !bestMixed ||
+            mixed.totalPagesPerSheet > bestMixed.totalPagesPerSheet ||
+            (mixed.totalPagesPerSheet === bestMixed.totalPagesPerSheet && mixed.waste < bestMixed.waste)
+          ) {
+            bestMixed = mixed;
+          }
+        }
+      }
+
+      // Build a unified candidate
+      type Candidate = {
+        layout: 'single' | 'mixed';
+        totalPagesPerSheet: number;
+        waste: number;
+        paper: PaperSize;
+        device: PrintDevice;
+      };
+      const candidates: Candidate[] = [];
+      if (bestSingle) candidates.push({
+        layout: 'single',
+        totalPagesPerSheet: bestSingle.totalPagesPerSheet,
+        waste: bestSingle.waste,
+        paper: bestSingle.paper,
+        device: bestSingle.device,
+      });
+      if (bestMixed) candidates.push({
+        layout: 'mixed',
+        totalPagesPerSheet: bestMixed.totalPagesPerSheet,
+        waste: bestMixed.waste,
+        paper: bestMixed.paper,
+        device: bestMixed.device,
+      });
+      if (candidates.length === 0) continue;
+      candidates.sort((a, b) => {
+        if (b.totalPagesPerSheet !== a.totalPagesPerSheet) return b.totalPagesPerSheet - a.totalPagesPerSheet;
+        return a.waste - b.waste;
+      });
+      const best = candidates[0];
 
       const morePages = best.totalPagesPerSheet > currentBest.totalPagesPerSheet;
       const samePagesLessWaste =
@@ -386,7 +434,7 @@ export function calcOptimizationSuggestions(
       if (!morePages && !samePagesLessWaste) continue;
 
       const kind: SuggestionKind = bAdj !== 0 && cAdj !== 0 ? 'both' : bAdj !== 0 ? 'bleed' : 'cutMarks';
-      const key = `${best.totalPagesPerSheet}|${best.waste}|${bAdj}|${cAdj}|${best.paper.id}|${best.device.id}`;
+      const key = `${best.layout}|${best.totalPagesPerSheet}|${best.waste}|${bAdj}|${cAdj}|${best.paper.id}|${best.device.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
 
@@ -398,6 +446,7 @@ export function calcOptimizationSuggestions(
         waste: best.waste,
         paperName: `${best.paper.name} (${best.paper.width}×${best.paper.height})`,
         deviceName: best.device.name,
+        layout: best.layout,
       });
     }
   }

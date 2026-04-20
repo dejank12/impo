@@ -15,7 +15,8 @@ const SuggestionsList = ({ suggestions }: SuggestionsListProps) => {
     const prefixKey: TranslationKey =
       s.kind === 'both' ? 'sugReducingBoth' :
       s.kind === 'bleed' ? 'sugReducingBleed' : 'sugReducingCutMarks';
-    return `${t(prefixKey)} ${totalDelta} ${t('sugMm')} ${t('sugOn')} ${s.deviceName} / ${s.paperName}`;
+    const base = `${t(prefixKey)} ${totalDelta} ${t('sugMm')} ${t('sugOn')} ${s.deviceName} / ${s.paperName}`;
+    return s.layout === 'mixed' ? `${base} ${t('sugMixedSuffix')}` : base;
   };
   return (
     <div className="rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3 space-y-1.5">

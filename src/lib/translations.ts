@@ -202,6 +202,7 @@ export const translations = {
     sugReducingBoth: 'Reducing bleed and cut marks by',
     sugMm: 'mm',
     sugOn: 'on',
+    sugMixedSuffix: '(mixed orientation)',
 
     // PdfImport
     importPdf: 'Import PDF',
@@ -475,6 +476,7 @@ export const translations = {
     sugReducingBoth: 'Smanji prepust i cajtne za',
     sugMm: 'mm',
     sugOn: 'na',
+    sugMixedSuffix: '(mešana orijentacija)',
 
     // PdfImport
     importPdf: 'Učitaj PDF',
