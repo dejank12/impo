@@ -1,16 +1,51 @@
 import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import NumberInput from '@/components/NumberInput';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { Settings, RotateCcw } from 'lucide-react';
+import { BindingType, CoverSettings } from '@/lib/types';
+import { DEFAULT_COVER_SETTINGS } from '@/lib/calculations';
 
 interface CoverSectionProps {
   enabled: boolean;
   onEnabledChange: (v: boolean) => void;
   lamination: number;
   onLaminationChange: (v: number) => void;
+  binding: BindingType;
+  settings: CoverSettings;
+  onSettingsChange: (s: CoverSettings) => void;
 }
 
-const CoverSection = ({ enabled, onEnabledChange, lamination, onLaminationChange }: CoverSectionProps) => {
+const CoverSection = ({
+  enabled, onEnabledChange, lamination, onLaminationChange,
+  binding, settings, onSettingsChange,
+}: CoverSectionProps) => {
   const { t } = useLanguage();
+  const D = DEFAULT_COVER_SETTINGS;
+
+  const updatePerfect = (k: 'spineExtra', v: number) =>
+    onSettingsChange({ ...settings, perfect: { ...settings.perfect, [k]: v } });
+  const updatePerfectSawing = (k: 'spineMultiplier' | 'spineExtra', v: number) =>
+    onSettingsChange({ ...settings, perfectSawing: { ...settings.perfectSawing, [k]: v } });
+  const updateHardcover = (k: keyof NonNullable<CoverSettings['hardcover']>, v: number) =>
+    onSettingsChange({ ...settings, hardcover: { ...settings.hardcover, [k]: v } });
+  const updateSpiral = (v: number) =>
+    onSettingsChange({ ...settings, spiral: { spiralAddition: v } });
+
+  const reset = () => {
+    const next = { ...settings };
+    if (binding === 'perfect') delete next.perfect;
+    else if (binding === 'perfect-sawing') delete next.perfectSawing;
+    else if (binding === 'hardcover') delete next.hardcover;
+    else if (binding === 'spiral') delete next.spiral;
+    onSettingsChange(next);
+  };
+
+  const hasOptions =
+    binding === 'perfect' || binding === 'perfect-sawing' ||
+    binding === 'hardcover' || binding === 'spiral';
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3">
@@ -19,9 +54,91 @@ const CoverSection = ({ enabled, onEnabledChange, lamination, onLaminationChange
           checked={enabled}
           onCheckedChange={v => onEnabledChange(!!v)}
         />
-        <label htmlFor="cover-calc" className="text-sm font-medium cursor-pointer">
+        <label htmlFor="cover-calc" className="text-sm font-medium cursor-pointer flex-1">
           {t('calculateCoverDimensions')}
         </label>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={t('coverSettingsTitle')}>
+              <Settings className="h-4 w-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-80" align="end">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-semibold text-sm">{t('coverSettingsTitle')}</h4>
+                {hasOptions && (
+                  <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={reset}>
+                    <RotateCcw className="h-3 w-3" />
+                    {t('coverSettingsReset')}
+                  </Button>
+                )}
+              </div>
+
+              {!hasOptions && (
+                <p className="text-xs text-muted-foreground">{t('coverSettingsNoOptions')}</p>
+              )}
+
+              {binding === 'perfect' && (
+                <NumberInput
+                  label={t('settingSpineExtra')}
+                  value={settings.perfect?.spineExtra ?? D.perfect.spineExtra}
+                  onChange={v => updatePerfect('spineExtra', v)}
+                  min={0} max={10} step={0.5}
+                />
+              )}
+
+              {binding === 'perfect-sawing' && (
+                <>
+                  <NumberInput
+                    label={t('settingSpineMultiplier')}
+                    value={settings.perfectSawing?.spineMultiplier ?? D.perfectSawing.spineMultiplier}
+                    onChange={v => updatePerfectSawing('spineMultiplier', v)}
+                    min={1} max={2} step={0.05}
+                  />
+                  <NumberInput
+                    label={t('settingSpineExtra')}
+                    value={settings.perfectSawing?.spineExtra ?? D.perfectSawing.spineExtra}
+                    onChange={v => updatePerfectSawing('spineExtra', v)}
+                    min={0} max={10} step={0.5}
+                  />
+                </>
+              )}
+
+              {binding === 'hardcover' && (
+                <>
+                  <NumberInput label={t('settingEdgeInset')}
+                    value={settings.hardcover?.edgeInset ?? D.hardcover.edgeInset}
+                    onChange={v => updateHardcover('edgeInset', v)} min={-20} max={20} step={1} />
+                  <NumberInput label={t('settingWrap')}
+                    value={settings.hardcover?.wrap ?? D.hardcover.wrap}
+                    onChange={v => updateHardcover('wrap', v)} min={0} max={30} step={1} />
+                  <NumberInput label={t('settingSpineMultiplier')}
+                    value={settings.hardcover?.spineMultiplier ?? D.hardcover.spineMultiplier}
+                    onChange={v => updateHardcover('spineMultiplier', v)} min={1} max={2} step={0.05} />
+                  <NumberInput label={t('settingFootExtra')}
+                    value={settings.hardcover?.footExtra ?? D.hardcover.footExtra}
+                    onChange={v => updateHardcover('footExtra', v)} min={0} max={20} step={1} />
+                  <NumberInput label={t('settingBoardMargin')}
+                    value={settings.hardcover?.boardMargin ?? D.hardcover.boardMargin}
+                    onChange={v => updateHardcover('boardMargin', v)} min={0} max={50} step={1} />
+                  <NumberInput label={t('settingHeightExtra')}
+                    value={settings.hardcover?.heightExtra ?? D.hardcover.heightExtra}
+                    onChange={v => updateHardcover('heightExtra', v)} min={0} max={20} step={1} />
+                </>
+              )}
+
+              {binding === 'spiral' && (
+                <NumberInput
+                  label={t('spiralAddition')}
+                  value={settings.spiral?.spiralAddition ?? D.spiral.spiralAddition}
+                  onChange={updateSpiral}
+                  min={0} max={20} step={0.5}
+                />
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
       {enabled && (
         <NumberInput
