@@ -96,11 +96,19 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     setPageResults(null);
     setSheetResults(null);
 
-    // Get page count via pdfjs
+    // Get page count + page-1 dimensions via pdfjs (pts → mm)
     const pdfjsLib = await import('pdfjs-dist');
     pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
     const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     setPdfPages(doc.numPages);
+    try {
+      const p1 = await doc.getPage(1);
+      const vp = p1.getViewport({ scale: 1 });
+      // pdfjs viewport is in pts; 1pt = 0.352778 mm
+      setPdfDimensions({ w: vp.width * 0.352778, h: vp.height * 0.352778 });
+    } catch {
+      setPdfDimensions(null);
+    }
   };
 
   // Auto-recompose sheets when binding/signature changes
