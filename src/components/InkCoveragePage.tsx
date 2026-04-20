@@ -24,7 +24,13 @@ import { useLanguage } from '@/contexts/LanguageContext';
 
 const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color" page is flagged as a K-only candidate
 
-const InkCoveragePage = () => {
+interface InkCoveragePageProps {
+  paperSizes?: PaperSize[];
+  devices?: PrintDevice[];
+  selectedDeviceIds?: string[];
+}
+
+const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
   const { t } = useLanguage();
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
   const [pdfFileName, setPdfFileName] = useState<string>('');
