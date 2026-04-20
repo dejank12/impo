@@ -268,6 +268,11 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     setUserEditedN(false);
   }, [targetPaperId, customW, customH]);
 
+  const k = sPdf > 0 && sNew > 0 ? (productionsN * sPdf) / sNew : 0;
+  const fitsOk = k > 0 && k <= 1;
+  const neededArea = productionsN * sPdf;
+  const scaledTotal = avgCoverage && fitsOk ? avgCoverage.total * k : null;
+
   const insertionGuide = useMemo(() => {
     if (!pageResults) return [];
     const guide: { afterBwPage: number; insertCount: number }[] = [];
