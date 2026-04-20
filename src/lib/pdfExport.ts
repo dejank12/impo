@@ -424,8 +424,6 @@ export function exportResultsPdf(data: ExportData) {
     }
     y += 4;
   };
-    y += 3;
-  };
 
   if (data.mixedBlockResult) {
     drawMixed('Block — Mixed Orientation', data.mixedBlockResult);
