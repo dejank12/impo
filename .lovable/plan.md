@@ -1,49 +1,41 @@
 
 
-## Plan: Add `manufacturer` column to paper types
+## Plan: Many-to-many "Compatible devices" for paper types
 
 ### Data model
-
-Add optional `manufacturer?: string` to `PaperType` in `src/lib/types.ts`. Optional keeps existing data and `localStorage`-persisted papers backward compatible (older entries simply render with an empty manufacturer).
+Add `deviceIds?: string[]` to `PaperType` in `src/lib/types.ts`. Empty/missing = compatible with all devices (backward compat for existing localStorage entries).
 
 ### Default data
+In `src/lib/defaultData.ts`, tag built-in papers:
+- "offset" papers → all device IDs (`['d1','d2','d3','d4']`) since offset stocks are broadly usable
+- "kun" papers → same, until you tell us otherwise
 
-Update `src/lib/defaultData.ts` to tag built-in papers:
-- "offset" papers → `manufacturer: 'Offset'` (or leave blank — see question below)
-- "kun" papers → `manufacturer: 'Kun'`
+(We can refine which papers belong to which press in a follow-up — for now defaults stay broad to avoid hiding stocks.)
 
-(The "offset"/"kun" suffix is currently baked into the `name` field. With a dedicated column we can optionally drop the suffix from `name` for cleanliness, but that risks breaking user recognition — safer to leave names as-is.)
+### `PaperSelector.tsx`
+1. New prop: `selectedDeviceId: string`.
+2. Filter `Select` options: show paper if `!p.deviceIds?.length || p.deviceIds.includes(selectedDeviceId)`.
+3. If currently selected paper becomes incompatible after device change, show a small inline warning chip ("Not compatible with current device") but keep the value — don't auto-reset.
+4. Manage dialog: add a "Devices" column showing compatible device names as small badges. Edit mode = a compact multi-select (checkbox list in a Popover) of all devices. Add-row gets the same multi-select.
+5. Search also matches device name.
 
-### UI: `src/components/PaperSelector.tsx`
-
-1. **Manage dialog table** — add a "Manufacturer" column between "Name" and "Weight":
-   - Display cell: plain text
-   - Edit cell: `<Input>` bound to `editDraft.manufacturer`
-   - Add row: a new `<Input placeholder="Manufacturer">` between name and weight
-2. **Search** — extend `filteredPapers` to also match `manufacturer`.
-3. **Select dropdown label** — change from `{name} — {weight}gsm ({thickness}mm)` to `{name} — {manufacturer ? manufacturer + ' · ' : ''}{weight}gsm ({thickness}mm)` so operators can disambiguate identical-spec papers from different mills.
+### `Index.tsx`
+Pass `selectedDeviceId` into `<PaperSelector>`. No layout reorder for now (you can request that separately) — keeps this change focused.
 
 ### Translations
-
-Add `manufacturer` key to `src/lib/translations.ts` (EN: "Manufacturer", SR: "Proizvođač").
-
-### Other surfaces
-
-Quick search for paper-name rendering elsewhere:
-- `pdfExport.ts` — if it prints the selected paper, append manufacturer there too.
-- `ResultsSection.tsx` / `SinglePaperCheck.tsx` — check whether they show paper labels and update format consistently.
+Add keys in `src/lib/translations.ts`:
+- `compatibleDevices` → "Compatible devices" / "Kompatibilni uređaji"
+- `notCompatibleWithDevice` → "Not compatible with current device" / "Nije kompatibilno sa trenutnim uređajem"
 
 ### Files touched
-
-- `src/lib/types.ts` — add `manufacturer?: string`
+- `src/lib/types.ts` — add `deviceIds?: string[]`
 - `src/lib/defaultData.ts` — tag defaults
-- `src/components/PaperSelector.tsx` — column, edit, add, search
-- `src/lib/translations.ts` — 1 key × 2 languages
-- `src/lib/pdfExport.ts`, `src/components/ResultsSection.tsx`, `src/components/SinglePaperCheck.tsx` — include manufacturer in paper labels where shown
+- `src/components/PaperSelector.tsx` — filter, warning chip, devices column + multi-select editor, search
+- `src/pages/Index.tsx` — pass `selectedDeviceId`
+- `src/lib/translations.ts` — 2 keys × 2 languages
 
 ### Out of scope
-
-- A dedicated "Manufacturer" filter dropdown in the manage dialog (search box already covers it)
-- Migrating existing `name` strings to strip the "offset"/"kun" suffix
-- Grouping the Select dropdown by manufacturer
+- Reordering the page so paper sits below device/cover (separate request)
+- Auto-reset of paper on device change
+- Per-device default paper
 
