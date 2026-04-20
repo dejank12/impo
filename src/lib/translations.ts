@@ -277,6 +277,9 @@ export const translations = {
     kOnlyCandidatesDismiss: 'Dismiss',
     kOnlyCandidatesSavings: 'Estimated savings:',
     kOnlyCandidatesClicks: 'color clicks',
+    avgInkCoverage: 'Average ink coverage',
+    avgInkCoverageDesc: 'Mean per-channel coverage across all pages',
+    avgTotal: 'Total',
   },
   sr: {
     // Header
