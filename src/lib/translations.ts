@@ -288,6 +288,15 @@ export const translations = {
     sheetCol: 'Sheet',
     pagesCol: 'Pages',
     resultCol: 'Result',
+    scaleToSheet: 'Estimate coverage on a printing sheet',
+    scaleToSheetDesc: 'Project the average total coverage onto a target sheet size with N productions per sheet.',
+    targetSheetSize: 'Target sheet size',
+    customSize: 'Custom',
+    productionsPerSheet: 'Productions per sheet',
+    sheetFill: 'fill',
+    scaledTotalCoverage: 'Scaled total coverage',
+    doesNotFitWarning: "Productions don't fit on this sheet. Reduce N or pick a larger sheet.",
+    importPdfFirst: 'Import a PDF to enable scaling.',
   },
   sr: {
     // Header
@@ -576,6 +585,15 @@ export const translations = {
     sheetCol: 'Tabak',
     pagesCol: 'Strane',
     resultCol: 'Rezultat',
+    scaleToSheet: 'Proceni pokrivenost na štamparskom tabaku',
+    scaleToSheetDesc: 'Projektuj prosečnu ukupnu pokrivenost na ciljani format tabaka sa N proizvoda po tabaku.',
+    targetSheetSize: 'Ciljani format tabaka',
+    customSize: 'Prilagođeno',
+    productionsPerSheet: 'Proizvoda po tabaku',
+    sheetFill: 'popunjenost',
+    scaledTotalCoverage: 'Skalirana ukupna pokrivenost',
+    doesNotFitWarning: 'Proizvodi ne staju na ovaj tabak. Smanji N ili izaberi veći tabak.',
+    importPdfFirst: 'Učitaj PDF da omogućiš skaliranje.',
   },
 } as const;
 
