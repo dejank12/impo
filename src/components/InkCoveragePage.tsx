@@ -14,7 +14,7 @@ import SignatureSection from '@/components/SignatureSection';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible';
 import PaperSelector from '@/components/PaperSelector';
 import { BindingType, PaperType, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
-import { detectColorSpace, analyzePdfColors, composeSheets } from '@/lib/inkAnalysis';
+import { detectColorSpace, analyzePdfColors, composeSheets, composeSides } from '@/lib/inkAnalysis';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
@@ -201,6 +201,15 @@ const InkCoveragePage = () => {
     });
     return pairs.join(', ');
   }, [sheetResults]);
+
+  const sides = useMemo(() => {
+    if (!pageResults) return [];
+    return composeSides(
+      pageResults,
+      binding,
+      showSignature && sigSplit ? sigSplit : undefined
+    );
+  }, [pageResults, binding, sigSplit, showSignature]);
 
   const insertionGuide = useMemo(() => {
     if (!pageResults) return [];
@@ -599,6 +608,64 @@ const InkCoveragePage = () => {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+
+              {detailedMode && sides.length > 0 && (
+                <div className="space-y-2">
+                  <div>
+                    <div className="text-sm font-semibold">{t('pagesAsPrinted')}</div>
+                    <div className="text-xs text-muted-foreground">{t('pagesAsPrintedDesc')}</div>
+                  </div>
+                  <div className="rounded-lg border overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b bg-muted/30">
+                          <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('sheetCol')}</th>
+                          <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('sideLabel')}</th>
+                          <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('pagesCol')}</th>
+                          <th className="text-right py-2 px-3 font-semibold text-cyan-600 dark:text-cyan-400">{t('detailCyan')}</th>
+                          <th className="text-right py-2 px-3 font-semibold text-pink-600 dark:text-pink-400">{t('detailMagenta')}</th>
+                          <th className="text-right py-2 px-3 font-semibold text-yellow-600 dark:text-yellow-400">{t('detailYellow')}</th>
+                          <th className="text-right py-2 px-3 font-semibold text-foreground">{t('detailK')}</th>
+                          <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('resultCol')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sides.map((s, i) => {
+                          const prev = i > 0 ? sides[i - 1] : null;
+                          const isNewSheet = !prev || prev.sheetNumber !== s.sheetNumber;
+                          return (
+                            <tr
+                              key={`${s.sheetNumber}-${s.side}`}
+                              className={`border-b last:border-0 hover:bg-muted/20 ${isNewSheet ? 'border-t-2 border-t-border' : ''}`}
+                            >
+                              <td className="py-1.5 px-3 font-mono">{isNewSheet ? s.sheetNumber : ''}</td>
+                              <td className="py-1.5 px-3 text-muted-foreground">
+                                {s.side === 'front' ? t('sideFront') : t('sideBack')}
+                              </td>
+                              <td className="py-1.5 px-3 font-mono">{s.pages[0]}, {s.pages[1]}</td>
+                              <td className="py-1.5 px-3 font-mono text-right">{s.cyan.toFixed(2)}</td>
+                              <td className="py-1.5 px-3 font-mono text-right">{s.magenta.toFixed(2)}</td>
+                              <td className="py-1.5 px-3 font-mono text-right">{s.yellow.toFixed(2)}</td>
+                              <td className="py-1.5 px-3 font-mono text-right">{s.black.toFixed(2)}</td>
+                              <td className="py-1.5 px-3">
+                                {s.isColor ? (
+                                  <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
+                                    {t('verdictColor')}
+                                  </Badge>
+                                ) : (
+                                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
+                                    {t('verdictKOnly')}
+                                  </Badge>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
 
