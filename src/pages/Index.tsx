@@ -415,7 +415,11 @@ const Index = () => {
 
           <TabsContent value="ink-coverage">
             <Suspense fallback={<div className="py-12 text-center text-muted-foreground">{t('loading')}</div>}>
-              <InkCoveragePage />
+              <InkCoveragePage
+                paperSizes={paperSizes}
+                devices={devices}
+                selectedDeviceIds={selectedDeviceIds}
+              />
             </Suspense>
           </TabsContent>
         </Tabs>
