@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
-import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult } from './types';
-import { OptimizationSuggestion, calcInterGaps, calcMixedInterGaps } from './calculations';
+import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from './types';
+import { OptimizationSuggestion, calcInterGaps, calcMixedInterGaps, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter } from './calculations';
+import { Lang, TranslationKey, translations } from './translations';
 
 interface ExportData {
   pdfWidth: number;
@@ -29,14 +30,17 @@ interface ExportData {
   singleCheckPaperName?: string;
   mixedBlockResult?: MixedImpositionResult | null;
   mixedCoverResult?: MixedImpositionResult | null;
+  lang: Lang;
+  coverSettings?: CoverSettings;
 }
 
-const BINDING_LABELS: Record<BindingType, string> = {
-  'perfect': 'Perfect Binding',
-  'perfect-sawing': 'Perfect Binding + Sawing',
-  'hardcover': 'Hardcover',
-  'saddle-stitch': 'Saddle Stitch',
-  'free-bind': 'Open Binding',
+const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
+  'perfect': 'perfect',
+  'perfect-sawing': 'perfectSawing',
+  'hardcover': 'hardcover',
+  'saddle-stitch': 'saddleStitch',
+  'free-bind': 'freeBind',
+  'spiral': 'spiral',
 };
 
 function transliterate(str: string): string {
@@ -57,7 +61,21 @@ function transliterate(str: string): string {
   return str.split('').map(c => map[c] ?? c).join('');
 }
 
+function formatSuggestion(s: OptimizationSuggestion, t: (k: TranslationKey) => string): string {
+  const totalDelta = Math.max(Math.abs(s.bleedDelta), Math.abs(s.cutMarksDelta));
+  const prefix =
+    s.kind === 'both' ? t('sugReducingBoth') :
+    s.kind === 'bleed' ? t('sugReducingBleed') :
+    t('sugReducingCutMarks');
+  return `${prefix} ${totalDelta} ${t('sugMm')} ${t('sugOn')} ${s.deviceName} / ${s.paperName}`;
+}
+
 export function exportResultsPdf(data: ExportData) {
+  const lang = data.lang;
+  const t = (k: TranslationKey) => (translations[lang][k] ?? translations.en[k] ?? k) as string;
+  const settings = data.coverSettings;
+  const D = DEFAULT_COVER_SETTINGS;
+
   const doc = new jsPDF('p', 'mm', 'a4');
   const pageW = 210;
   const margin = 15;
@@ -74,19 +92,18 @@ export function exportResultsPdf(data: ExportData) {
   // Title
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
-  doc.text('Imposition Calculation Report', margin, y);
+  doc.text(t('pdfReportTitle'), margin, y);
   y += 10;
 
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(120);
-  doc.text(`Generated: ${new Date().toLocaleString()}`, margin, y);
+  doc.text(`${t('pdfGenerated')}: ${new Date().toLocaleString()}`, margin, y);
   y += 4;
-  doc.text(`Source: ${transliterate(data.pdfFileName || 'Manual entry')}`, margin, y);
+  doc.text(`${t('pdfSource')}: ${transliterate(data.pdfFileName || t('pdfManualEntry'))}`, margin, y);
   doc.setTextColor(0);
   y += 10;
 
-  // --- Section: Input Parameters ---
   const sectionTitle = (title: string) => {
     checkPage(20);
     doc.setFontSize(12);
@@ -111,199 +128,173 @@ export function exportResultsPdf(data: ExportData) {
     y += 5;
   };
 
-  sectionTitle('1. Input Parameters');
-  labelValue('PDF Dimensions', `${data.pdfWidth} x ${data.pdfHeight} mm`);
-  labelValue('PDF Pages', `${data.pdfPages}`);
-  labelValue('Bleed', `${data.bleed} mm`);
-  labelValue('Binding Type', BINDING_LABELS[data.binding]);
-  labelValue('Book Block Paper', `${data.paper.name} (${data.paper.weight}gsm, ${data.paper.thickness}mm)`);
-  labelValue('Cut Marks Distance', `${data.cutMarks} mm`);
-  labelValue('Cover Calculation', data.coverEnabled ? 'Enabled' : 'Disabled');
+  // --- 1. Inputs ---
+  sectionTitle(t('pdfSecInputs'));
+  labelValue(t('pdfPdfDimensions'), `${data.pdfWidth} x ${data.pdfHeight} mm`);
+  labelValue(t('pdfPdfPages'), `${data.pdfPages}`);
+  labelValue(t('bleed'), `${data.bleed} mm`);
+  labelValue(t('pdfBindingType'), t(BINDING_LABEL_KEYS[data.binding]));
+  labelValue(t('pdfBookBlockPaper'), `${data.paper.name} (${data.paper.weight}gsm, ${data.paper.thickness}mm)`);
+  labelValue(t('pdfCutMarksDistance'), `${data.cutMarks} mm`);
+  labelValue(t('pdfCoverCalculation'), data.coverEnabled ? t('pdfEnabled') : t('pdfDisabled'));
   y += 3;
 
-  // --- Section: Block Dimensions ---
-  sectionTitle('2. Book Block Dimensions');
+  // --- 2. Block dimensions ---
+  sectionTitle(t('pdfSecBlock'));
 
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
 
-  const describeBlockFormula = () => {
-    const w = data.pdfWidth;
-    const h = data.pdfHeight;
-    const b = data.bleed;
-    switch (data.binding) {
-      case 'perfect':
-        return [
-          `Binding: Perfect — each page printed individually with bleed on all sides.`,
-          `Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
-          `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
-        ];
-      case 'free-bind':
-        return [
-          `Binding: Open Binding — loose sheets with cover, same block layout as perfect binding.`,
-          `Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
-          `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
-        ];
-      case 'perfect-sawing':
-        return [
-          `Binding: Perfect + Sawing — pages printed in pairs (2-up), bleed on outer edges.`,
-          `Wr = 2 x Wpdf + 2 x bleed = 2 x ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
-          `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
-        ];
-      case 'hardcover':
-        return [
-          `Binding: Hardcover — pages printed in pairs (2-up), bleed on outer edges.`,
-          `Wr = 2 x Wpdf + 2 x bleed = 2 x ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
-          `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
-        ];
-      case 'saddle-stitch':
-        return [
-          `Binding: Saddle Stitch — pages printed in pairs (2-up), bleed on outer edges.`,
-          `Wr = 2 x Wpdf + 2 x bleed = 2 x ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`,
-          `Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`,
-        ];
-    }
-  };
-
-  for (const line of describeBlockFormula()) {
+  const w = data.pdfWidth;
+  const h = data.pdfHeight;
+  const b = data.bleed;
+  const blockLines: string[] = [];
+  switch (data.binding) {
+    case 'perfect':
+    case 'free-bind':
+    case 'spiral':
+      blockLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`);
+      blockLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`);
+      break;
+    case 'perfect-sawing':
+    case 'hardcover':
+    case 'saddle-stitch':
+      blockLines.push(`Wr = 2 x Wpdf + 2 x bleed = 2 x ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`);
+      blockLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`);
+      break;
+  }
+  for (const line of blockLines) {
     checkPage(6);
     doc.text(line, margin, y);
     y += 5;
   }
 
-  labelValue('Real Block Size', `${data.wrBlock.toFixed(1)} x ${data.hrBlock.toFixed(1)} mm`);
+  labelValue(t('pdfRealBlockSize'), `${data.wrBlock.toFixed(1)} x ${data.hrBlock.toFixed(1)} mm`);
   y += 3;
 
-  // --- Section: Signature Split (if applicable) ---
+  // --- Signature ---
   if (data.signatureSplit && (data.binding === 'perfect-sawing' || data.binding === 'hardcover')) {
-    sectionTitle('3. Signature Split');
+    sectionTitle(`3. ${t('pdfSecSignature')}`);
     const sig = data.signatureSplit;
-    labelValue('Total Pages (rounded to 4)', `${sig.totalPages}`);
-
+    labelValue(t('pdfTotalPages'), `${sig.totalPages}`);
     if (sig.setsB > 0) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9);
       checkPage(6);
-      doc.text(`Split: ${sig.setsA} sets x ${sig.pagesA} pages + ${sig.setsB} sets x ${sig.pagesB} pages`, margin, y);
+      doc.text(`${t('pdfSplit')}: ${sig.setsA} ${t('pdfSets')} x ${sig.pagesA} ${t('pdfPagesWord')} + ${sig.setsB} ${t('pdfSets')} x ${sig.pagesB} ${t('pdfPagesWord')}`, margin, y);
       y += 5;
-      doc.text(`  = ${sig.setsA * sig.pagesA} + ${sig.setsB * sig.pagesB} = ${sig.totalPages} pages`, margin, y);
+      doc.text(`  = ${sig.setsA * sig.pagesA} + ${sig.setsB * sig.pagesB} = ${sig.totalPages} ${t('pdfPagesWord')}`, margin, y);
       y += 5;
     } else {
-      doc.text(`Split: ${sig.setsA} sets x ${sig.pagesA} pages = ${sig.totalPages} pages`, margin, y);
+      doc.text(`${t('pdfSplit')}: ${sig.setsA} ${t('pdfSets')} x ${sig.pagesA} ${t('pdfPagesWord')} = ${sig.totalPages} ${t('pdfPagesWord')}`, margin, y);
       y += 5;
     }
-
-    labelValue(`Thickness (${sig.pagesA}p set)`, `${sig.thicknessA.toFixed(2)} mm`);
+    labelValue(`${t('pdfThickness')} (${sig.pagesA}p)`, `${sig.thicknessA.toFixed(2)} mm`);
     if (sig.setsB > 0) {
-      labelValue(`Thickness (${sig.pagesB}p set)`, `${sig.thicknessB.toFixed(2)} mm`);
+      labelValue(`${t('pdfThickness')} (${sig.pagesB}p)`, `${sig.thicknessB.toFixed(2)} mm`);
     }
     if (sig.warning) {
       doc.setTextColor(180, 80, 0);
       checkPage(6);
-      doc.text(`Warning: ${sig.warning}`, margin, y);
+      doc.text(`${t('pdfWarning')}: ${sig.warning}`, margin, y);
       doc.setTextColor(0);
       y += 5;
     }
     y += 3;
   }
 
-  // --- Section: Cover Dimensions (if enabled) ---
+  // --- Cover ---
   if (data.coverEnabled && data.wrCover && data.hrCover) {
-    sectionTitle(data.signatureSplit ? '4. Cover Dimensions' : '3. Cover Dimensions');
-    labelValue('Spine Thickness', `${data.spineThickness?.toFixed(1) || '—'} mm`);
-    labelValue('Real Cover Size', `${data.wrCover.toFixed(1)} x ${data.hrCover.toFixed(1)} mm`);
+    sectionTitle(`${data.signatureSplit ? '4' : '3'}. ${t('pdfSecCover')}`);
+    labelValue(t('pdfSpineThickness'), `${data.spineThickness?.toFixed(1) || '—'} mm`);
+    labelValue(t('pdfRealCoverSize'), `${data.wrCover.toFixed(1)} x ${data.hrCover.toFixed(1)} mm`);
 
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     checkPage(6);
     const Rt = data.spineThickness?.toFixed(1) || '0';
-    doc.text(`Spine Rt = (pages / 2) x paper_thickness = (${data.pdfPages} / 2) x ${data.paper.thickness} = ${Rt} mm`, margin, y);
+    doc.text(`Rt = (pages / 2) x paper_thickness = (${data.pdfPages} / 2) x ${data.paper.thickness} = ${Rt} mm`, margin, y);
     y += 5;
 
-    // Cover dimension formulas per binding type
-    const w = data.pdfWidth;
-    const h = data.pdfHeight;
-    const b = data.bleed;
     const rt = data.spineThickness || 0;
     const coverLines: string[] = [];
-
     switch (data.binding) {
-      case 'perfect':
-        coverLines.push(`Wr = 2 x Wpdf + Rt + 1 + 2 x bleed = 2 x ${w} + ${Rt} + 1 + 2 x ${b} = ${(2 * w + rt + 1 + 2 * b).toFixed(1)} mm`);
-        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
+      case 'perfect': {
+        const ex = settings?.perfect?.spineExtra ?? D.perfect.spineExtra;
+        coverLines.push(`Wr = 2 x Wpdf + Rt + ${ex} + 2 x bleed = ${(2 * w + rt + ex + 2 * b).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 2 x bleed = ${(h + 2 * b).toFixed(1)} mm`);
         break;
-      case 'perfect-sawing':
-        coverLines.push(`Wr = 2 x Wpdf + 1.15 x Rt + 1 + 2 x bleed = 2 x ${w} + 1.15 x ${Rt} + 1 + 2 x ${b} = ${(2 * w + 1.15 * rt + 1 + 2 * b).toFixed(1)} mm`);
-        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
+      }
+      case 'perfect-sawing': {
+        const m = settings?.perfectSawing?.spineMultiplier ?? D.perfectSawing.spineMultiplier;
+        const ex = settings?.perfectSawing?.spineExtra ?? D.perfectSawing.spineExtra;
+        coverLines.push(`Wr = 2 x Wpdf + ${m} x Rt + ${ex} + 2 x bleed = ${(2 * w + m * rt + ex + 2 * b).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 2 x bleed = ${(h + 2 * b).toFixed(1)} mm`);
         break;
-      case 'hardcover':
-        coverLines.push(`Wr = 2 x (Wpdf - 4 + 10) + 1.15 x Rt + 4 + 2 x 20 = 2 x (${w} - 4 + 10) + 1.15 x ${Rt} + 4 + 2 x 20 = ${(2 * (w - 4 + 10) + 1.15 * rt + 4 + 2 * 20).toFixed(1)} mm`);
-        coverLines.push(`Hr = Hpdf + 6 + 2 x 20 = ${h} + 6 + 40 = ${(h + 6 + 40).toFixed(1)} mm`);
+      }
+      case 'hardcover': {
+        const s = { ...D.hardcover, ...(settings?.hardcover ?? {}) };
+        coverLines.push(`Wr = 2 x (Wpdf + ${s.edgeInset} + ${s.wrap}) + ${s.spineMultiplier} x Rt + ${s.footExtra} + 2 x ${s.boardMargin} = ${(2 * (w + s.edgeInset + s.wrap) + rt * s.spineMultiplier + s.footExtra + 2 * s.boardMargin).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + ${s.heightExtra} + 2 x ${s.boardMargin} = ${(h + s.heightExtra + 2 * s.boardMargin).toFixed(1)} mm`);
         break;
+      }
       case 'saddle-stitch':
-        coverLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${(w + 2 * b).toFixed(1)} mm`);
-        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
-        break;
       case 'free-bind':
-        coverLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${(w + 2 * b).toFixed(1)} mm`);
-        coverLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${(h + 2 * b).toFixed(1)} mm`);
+      case 'spiral':
+        coverLines.push(`Wr = Wpdf + 2 x bleed = ${(w + 2 * b).toFixed(1)} mm`);
+        coverLines.push(`Hr = Hpdf + 2 x bleed = ${(h + 2 * b).toFixed(1)} mm`);
         break;
     }
-
     for (const line of coverLines) {
       checkPage(6);
       doc.text(line, margin, y);
       y += 5;
     }
 
-    if (data.lamination > 0) {
+    if (data.binding === 'spiral' && data.spineThickness != null) {
+      const dia = calcRecommendedSpiralDiameter(data.spineThickness, settings);
       checkPage(6);
-      const lam = data.lamination;
-      doc.text(`With lamination (${lam} mm): ${data.wrCover!.toFixed(1)} x ${data.hrCover!.toFixed(1)} mm`, margin, y);
+      doc.text(`${t('spiralDiameter')} ${dia.toFixed(1)} mm`, margin, y);
       y += 5;
     }
 
+    if (data.lamination > 0) {
+      checkPage(6);
+      doc.text(`${t('pdfWithLamination')} (${data.lamination} mm): ${data.wrCover.toFixed(1)} x ${data.hrCover.toFixed(1)} mm`, margin, y);
+      y += 5;
+    }
     y += 3;
   }
 
-  // --- Section: Best Block Result ---
   const drawResult = (title: string, result: ImpositionResult, wr: number, hr: number, suggestions: OptimizationSuggestion[]) => {
     sectionTitle(title);
-
-    labelValue('Device', result.device.name);
-    labelValue('Sheet', `${result.paper.name} (${result.paper.width} x ${result.paper.height} mm)`);
-    labelValue('Orientation', result.orientation);
-    labelValue('Layout', `${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} pages/sheet`);
-    labelValue('Waste', `${result.waste}%`);
-    labelValue('Printable Area', `${result.printableWidth.toFixed(1)} x ${result.printableHeight.toFixed(1)} mm`);
-    labelValue('Used Area', `${result.usedWidth.toFixed(1)} x ${result.usedHeight.toFixed(1)} mm`);
+    labelValue(t('pdfDevice'), result.device.name);
+    labelValue(t('pdfSheet'), `${result.paper.name} (${result.paper.width} x ${result.paper.height} mm)`);
+    labelValue(t('pdfOrientation'), result.orientation === 'portrait' ? t('portrait') : t('landscape'));
+    labelValue(t('pdfLayout'), `${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
+    labelValue(t('pdfWaste'), `${result.waste}%`);
+    labelValue(t('pdfPrintableArea'), `${result.printableWidth.toFixed(1)} x ${result.printableHeight.toFixed(1)} mm`);
+    labelValue(t('pdfUsedArea'), `${result.usedWidth.toFixed(1)} x ${result.usedHeight.toFixed(1)} mm`);
     {
       const { gapH, gapV } = calcInterGaps(result, wr, hr, data.cutMarks);
-      if (result.cols > 1) labelValue('Gap between columns', `${gapH.toFixed(1)} mm`);
-      if (result.rows > 1) labelValue('Gap between rows', `${gapV.toFixed(1)} mm`);
+      if (result.cols > 1) labelValue(t('gapBetweenColumns').replace(':', ''), `${gapH.toFixed(1)} mm`);
+      if (result.rows > 1) labelValue(t('gapBetweenRows').replace(':', ''), `${gapV.toFixed(1)} mm`);
     }
     y += 2;
 
-    // Calculation breakdown
     doc.setFontSize(9);
     doc.setFont('helvetica', 'italic');
     checkPage(6);
-    doc.text('Fit calculation:', margin, y);
+    doc.text(t('pdfFitCalculation'), margin, y);
     y += 5;
     doc.setFont('helvetica', 'normal');
 
-    if (result.orientation === 'portrait') {
-      checkPage(12);
-      doc.text(`Columns = floor(${result.printableWidth.toFixed(1)} / ${wr.toFixed(1)}) = ${result.cols}`, margin + 5, y); y += 5;
-      doc.text(`Rows = floor(${result.printableHeight.toFixed(1)} / ${hr.toFixed(1)}) = ${result.rows}`, margin + 5, y); y += 5;
-    } else {
-      checkPage(12);
-      doc.text(`Columns = floor(${result.printableWidth.toFixed(1)} / ${hr.toFixed(1)}) = ${result.cols}`, margin + 5, y); y += 5;
-      doc.text(`Rows = floor(${result.printableHeight.toFixed(1)} / ${wr.toFixed(1)}) = ${result.rows}`, margin + 5, y); y += 5;
-    }
-    doc.text(`Total = ${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} pages per sheet`, margin + 5, y); y += 5;
+    const pwLabel = result.orientation === 'portrait' ? wr : hr;
+    const phLabel = result.orientation === 'portrait' ? hr : wr;
+    checkPage(15);
+    doc.text(`${t('pdfColumns')} = floor(${result.printableWidth.toFixed(1)} / ${pwLabel.toFixed(1)}) = ${result.cols}`, margin + 5, y); y += 5;
+    doc.text(`${t('pdfRows')} = floor(${result.printableHeight.toFixed(1)} / ${phLabel.toFixed(1)}) = ${result.rows}`, margin + 5, y); y += 5;
+    doc.text(`${t('pdfTotal')} = ${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`, margin + 5, y); y += 5;
 
-    // Draw sheet visualization
+    // visualization
     checkPage(55);
     y += 3;
     const vizW = 80;
@@ -313,43 +304,36 @@ export function exportResultsPdf(data: ExportData) {
     const sh = result.paper.height * scale;
     const vizX = margin;
     const vizY = y;
-
-    // Sheet outline
     doc.setFillColor(240, 240, 240);
     doc.setDrawColor(180);
     doc.rect(vizX, vizY, sw, sh, 'FD');
-
-    // Pages
-    const pageW = (result.orientation === 'portrait' ? wr : hr) * scale;
-    const pageH = (result.orientation === 'portrait' ? hr : wr) * scale;
-    const gridW = result.cols * pageW;
-    const gridH = result.rows * pageH;
+    const pageWv = (result.orientation === 'portrait' ? wr : hr) * scale;
+    const pageHv = (result.orientation === 'portrait' ? hr : wr) * scale;
+    const gridW = result.cols * pageWv;
+    const gridH = result.rows * pageHv;
     const offX = vizX + (sw - gridW) / 2;
     const offY = vizY + (sh - gridH) / 2;
-
     doc.setFillColor(200, 220, 255);
     doc.setDrawColor(60, 100, 180);
     for (let c = 0; c < result.cols; c++) {
       for (let r = 0; r < result.rows; r++) {
-        doc.rect(offX + c * pageW + 0.5, offY + r * pageH + 0.5, pageW - 1, pageH - 1, 'FD');
+        doc.rect(offX + c * pageWv + 0.5, offY + r * pageHv + 0.5, pageWv - 1, pageHv - 1, 'FD');
       }
     }
-
     y += sh + 8;
 
-    // Suggestions
     if (suggestions.length > 0) {
       checkPage(10 + suggestions.length * 5);
       doc.setFontSize(9);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(40, 120, 40);
-      doc.text('Optimization tips:', margin, y);
+      doc.text(t('pdfOptimizationTips'), margin, y);
       doc.setTextColor(0);
       y += 5;
       doc.setFont('helvetica', 'normal');
       for (const s of suggestions) {
         checkPage(6);
-        doc.text(`• ${s.description} -> ${s.pagesPerSheet} per sheet (${s.waste}% waste)`, margin + 3, y);
+        doc.text(`• ${formatSuggestion(s, t)} -> ${s.pagesPerSheet} ${t('perSheet')} (${s.waste}% ${t('waste')})`, margin + 3, y);
         y += 5;
       }
       y += 3;
@@ -357,80 +341,60 @@ export function exportResultsPdf(data: ExportData) {
   };
 
   if (data.bestBlock) {
-    drawResult('Best Block Imposition Result', data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions);
+    drawResult(t('pdfSecBestBlock'), data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions);
   }
-
   if (data.bestCover && data.wrCover && data.hrCover) {
-    drawResult('Best Cover Imposition Result', data.bestCover, data.wrCover, data.hrCover, data.coverSuggestions);
+    drawResult(t('pdfSecBestCover'), data.bestCover, data.wrCover, data.hrCover, data.coverSuggestions);
   }
 
-  // --- Section: Single Paper Check ---
   if (data.singleCheckBlock || data.singleCheckCover) {
-    sectionTitle('Single Paper Check');
-    if (data.singleCheckDeviceName) {
-      labelValue('Device', data.singleCheckDeviceName);
-    }
-    if (data.singleCheckPaperName) {
-      labelValue('Paper', data.singleCheckPaperName);
-    }
+    sectionTitle(t('pdfSecSingleCheck'));
+    if (data.singleCheckDeviceName) labelValue(t('pdfDevice'), data.singleCheckDeviceName);
+    if (data.singleCheckPaperName) labelValue(t('pdfPaper'), data.singleCheckPaperName);
 
     if (data.singleCheckBlock) {
       y += 2;
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'bold');
-      checkPage(8);
-      doc.text('Block:', margin, y);
-      y += 5;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9);
-      labelValue('Layout', `${data.singleCheckBlock.cols} x ${data.singleCheckBlock.rows} = ${data.singleCheckBlock.totalPagesPerSheet} pages/sheet`);
-      labelValue('Orientation', data.singleCheckBlock.orientation);
-      labelValue('Waste', `${data.singleCheckBlock.waste}%`);
+      doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+      checkPage(8); doc.text(`${t('block')}:`, margin, y); y += 5;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      labelValue(t('pdfLayout'), `${data.singleCheckBlock.cols} x ${data.singleCheckBlock.rows} = ${data.singleCheckBlock.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
+      labelValue(t('pdfOrientation'), data.singleCheckBlock.orientation === 'portrait' ? t('portrait') : t('landscape'));
+      labelValue(t('pdfWaste'), `${data.singleCheckBlock.waste}%`);
     }
-
     if (data.singleCheckCover) {
       y += 2;
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'bold');
-      checkPage(8);
-      doc.text('Cover:', margin, y);
-      y += 5;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9);
-      labelValue('Layout', `${data.singleCheckCover.cols} x ${data.singleCheckCover.rows} = ${data.singleCheckCover.totalPagesPerSheet} pages/sheet`);
-      labelValue('Orientation', data.singleCheckCover.orientation);
-      labelValue('Waste', `${data.singleCheckCover.waste}%`);
+      doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+      checkPage(8); doc.text(`${t('cover')}:`, margin, y); y += 5;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      labelValue(t('pdfLayout'), `${data.singleCheckCover.cols} x ${data.singleCheckCover.rows} = ${data.singleCheckCover.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
+      labelValue(t('pdfOrientation'), data.singleCheckCover.orientation === 'portrait' ? t('portrait') : t('landscape'));
+      labelValue(t('pdfWaste'), `${data.singleCheckCover.waste}%`);
     }
   }
 
-  // --- Section: Mixed Orientation Results ---
   const drawMixed = (title: string, mixed: MixedImpositionResult) => {
     sectionTitle(title);
-    labelValue('Device', mixed.device.name);
-    labelValue('Sheet', `${mixed.paper.name} (${mixed.paper.width} x ${mixed.paper.height} mm)`);
-    labelValue('Split', `${mixed.splitDirection} at ${mixed.splitPosition.toFixed(1)} mm`);
-    labelValue('Zone A', `${mixed.zoneA.cols} x ${mixed.zoneA.rows} ${mixed.zoneA.orientation} (${mixed.zoneA.cols * mixed.zoneA.rows} pages)`);
-    labelValue('Zone B', `${mixed.zoneB.cols} x ${mixed.zoneB.rows} ${mixed.zoneB.orientation} (${mixed.zoneB.cols * mixed.zoneB.rows} pages)`);
-    labelValue('Total per sheet', `${mixed.totalPagesPerSheet}`);
-    labelValue('Waste', `${mixed.waste}%`);
+    labelValue(t('pdfDevice'), mixed.device.name);
+    labelValue(t('pdfSheet'), `${mixed.paper.name} (${mixed.paper.width} x ${mixed.paper.height} mm)`);
+    labelValue(t('pdfSplit'), `${mixed.splitDirection === 'horizontal' ? t('horizontal') : t('vertical')} @ ${mixed.splitPosition.toFixed(1)} mm`);
+    labelValue(t('pdfZoneA'), `${mixed.zoneA.cols} x ${mixed.zoneA.rows} ${mixed.zoneA.orientation === 'portrait' ? t('portrait') : t('landscape')} (${mixed.zoneA.cols * mixed.zoneA.rows} ${t('pdfPagesWord')})`);
+    labelValue(t('pdfZoneB'), `${mixed.zoneB.cols} x ${mixed.zoneB.rows} ${mixed.zoneB.orientation === 'portrait' ? t('portrait') : t('landscape')} (${mixed.zoneB.cols * mixed.zoneB.rows} ${t('pdfPagesWord')})`);
+    labelValue(t('pdfTotalPerSheet'), `${mixed.totalPagesPerSheet}`);
+    labelValue(t('pdfWaste'), `${mixed.waste}%`);
     {
       const wr = mixed === data.mixedBlockResult ? data.wrBlock : (data.wrCover ?? data.wrBlock);
       const hr = mixed === data.mixedBlockResult ? data.hrBlock : (data.hrCover ?? data.hrBlock);
       const gaps = calcMixedInterGaps(mixed, wr, hr, data.cutMarks);
-      if (mixed.zoneA.cols > 1) labelValue('Zone A gap (cols)', `${gaps.zoneA.gapH.toFixed(1)} mm`);
-      if (mixed.zoneA.rows > 1) labelValue('Zone A gap (rows)', `${gaps.zoneA.gapV.toFixed(1)} mm`);
-      if (mixed.zoneB.cols > 1) labelValue('Zone B gap (cols)', `${gaps.zoneB.gapH.toFixed(1)} mm`);
-      if (mixed.zoneB.rows > 1) labelValue('Zone B gap (rows)', `${gaps.zoneB.gapV.toFixed(1)} mm`);
+      if (mixed.zoneA.cols > 1) labelValue(t('pdfZoneACols'), `${gaps.zoneA.gapH.toFixed(1)} mm`);
+      if (mixed.zoneA.rows > 1) labelValue(t('pdfZoneARows'), `${gaps.zoneA.gapV.toFixed(1)} mm`);
+      if (mixed.zoneB.cols > 1) labelValue(t('pdfZoneBCols'), `${gaps.zoneB.gapH.toFixed(1)} mm`);
+      if (mixed.zoneB.rows > 1) labelValue(t('pdfZoneBRows'), `${gaps.zoneB.gapV.toFixed(1)} mm`);
     }
     y += 4;
   };
 
-  if (data.mixedBlockResult) {
-    drawMixed('Block — Mixed Orientation', data.mixedBlockResult);
-  }
-  if (data.mixedCoverResult) {
-    drawMixed('Cover — Mixed Orientation', data.mixedCoverResult);
-  }
+  if (data.mixedBlockResult) drawMixed(t('pdfSecMixedBlock'), data.mixedBlockResult);
+  if (data.mixedCoverResult) drawMixed(t('pdfSecMixedCover'), data.mixedCoverResult);
 
   doc.save('imposition-report.pdf');
 }
