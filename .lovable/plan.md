@@ -1,51 +1,65 @@
 
 
-## Plan: "Safe K-only candidate" suggestions in Color Whisperer
+## Plan: Show inter-production gaps in imposition results
 
-Add a heuristic that flags pages currently classified as **color** but where **C+M+Y total coverage is very low** (e.g. < 5%). These are likely candidates the operator could safely print as K-only — saving a color click on the press without visible quality loss.
+Add a per-axis "gap between productions" readout to every imposition visualization, so the operator immediately knows how much breathing room exists between rows/columns on the sheet.
 
-### Where it appears
-At the **top** of the per-page results table in `src/components/InkCoveragePage.tsx`, render a small advisory panel only when at least one such page exists:
+### The math (matches your example)
+
+For a layout of `cols × rows` productions on a paper `W × H` with device margins `(mt, mb, ml, mr)` and cut-mark allowance `cm` per gap:
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│  💡 Safe K-only candidates                                  │
-│  3 pages were detected as color but have very faint CMY     │
-│  (< 5% combined). Consider printing these as K-only:        │
-│  Pages: 13, 14, 15                                          │
-│  Estimated savings: 3 color clicks                          │
-└─────────────────────────────────────────────────────────────┘
+usable_width  = W - ml - mr
+usable_height = H - mt - mb
+
+total_h_marks_space = cm * (cols - 1)   // cut marks live in gaps
+total_v_marks_space = cm * (rows - 1)
+
+free_h = usable_width  - cols * Wr - total_h_marks_space
+free_v = usable_height - rows * Hr - total_v_marks_space
+
+gap_h = cols > 1 ? free_h / (cols - 1) : free_h   // mm between columns
+gap_v = rows > 1 ? free_v / (rows - 1) : free_v   // mm between rows
 ```
 
-The panel is dismissible (local state only, not persisted). Pages listed are also subtly highlighted in the detailed table (e.g. a small "K?" badge in the verdict column) so the user can locate them.
+Your example sanity-check: HP Duplex, 700×500, 3×1 portrait, Hr (with bleed) = 206, long-side margin 4+4=8, no cut marks → `usable = 500 - 8 = 492`; wait — your example uses width 700 with 3 productions vertically, margin 2+4=6 long side, marks `2*3=6` → `700 - 6 - 6 = 688`; `688 - 3*206 = 70`; `70 / 2 = 35 mm` between productions. ✓
 
-### Detection rule
-For each page in `pageResults`:
-- `isColor === true` AND
-- `(cyan + magenta + yellow) < 5%` (threshold constant, easy to tune)
-- → mark as `kOnlyCandidate: true`
+### Where it appears
 
-Pure data derivation in the component — no changes to `inkAnalysis.ts` or `types.ts` needed. We compute the candidate list with a `useMemo` over `pageResults`.
+**1. `SheetVisualization.tsx`** — add a small two-line readout below the existing "X×Y per sheet · waste %" caption:
+```text
+Gap between columns: 35.0 mm
+Gap between rows: 12.5 mm
+```
+Only show the relevant axis when `cols > 1` or `rows > 1`; hide the line when there's only one production on that axis.
 
-### Threshold choice
-- **5%** combined CMY is conservative — visibly faint, often just a logo tint or a thin colored rule.
-- Constant lives at the top of `InkCoveragePage.tsx` so it's trivial to adjust later. (We can promote it to a user-configurable slider in a follow-up if you want.)
+**2. `MixedSheetVisualization`** — same readout, computed per region of the mixed layout (portrait band + landscape band each get their own gap values). Falls back gracefully if not computable.
+
+**3. PDF export (`pdfExport.ts`)** — append the gap values to the result block so the printed report carries the same info the operator sees on screen.
+
+### Implementation details
+
+- **No changes to `calculations.ts` types**; gaps are derived at render time from `result.cols`, `result.rows`, `result.paper`, `result.device`, `wr`, `hr`, and the `cutMarks` value already in scope.
+- Add a tiny pure helper `calcInterGaps(result, wr, hr, cutMarks)` in `src/lib/calculations.ts` returning `{ gapH, gapV, freeH, freeV }` so both the React component and the PDF exporter use the same source of truth.
+- Round display to **1 decimal mm**; keep raw value for export.
+- Respect existing margin model — including Canon's dynamic short-side margins (the helper just reads whatever margins the result already used).
 
 ### Translations
-Add 4 new keys to `src/lib/translations.ts` (EN + SR):
-- `kOnlyCandidatesTitle` — "Safe K-only candidates"
-- `kOnlyCandidatesDescription` — "{count} pages were detected as color but have very faint CMY coverage (< 5%). Consider printing these as K-only."
-- `kOnlyCandidatesPagesLabel` — "Pages:"
-- `kOnlyCandidatesBadge` — "K?" (table badge tooltip: "Faint color — K-only candidate")
+
+Add to `src/lib/translations.ts` (EN + SR):
+- `gapBetweenColumns` — "Gap between columns" / "Razmak između kolona"
+- `gapBetweenRows` — "Gap between rows" / "Razmak između redova"
+- `gapUnit` — "mm"
 
 ### Files touched
-- `src/components/InkCoveragePage.tsx` — advisory panel + per-row badge + memoized candidate list
-- `src/lib/translations.ts` — 4 new keys × 2 languages
 
-### Out of scope (can follow up)
-- Auto-applying the override to sheet composition / PDF splitting
-- User-configurable threshold slider
-- Bulk "treat all candidates as K-only" toggle that re-runs `composeSheets()`
+- `src/lib/calculations.ts` — add `calcInterGaps()` helper
+- `src/components/SheetVisualization.tsx` — render gap readout under both `SheetVisualization` and `MixedSheetVisualization`
+- `src/lib/pdfExport.ts` — include gaps in the imposition result block
+- `src/lib/translations.ts` — 3 new keys × 2 languages
 
-If you want any of those bundled in, say so and I'll add them before implementation.
+### Out of scope (ask if you want them)
+
+- Visualizing the gap as a measured dimension line on the SVG (could clutter small thumbnails)
+- A "minimum gap" warning when the gap drops below a threshold (e.g. < 5 mm = hard for the cutter)
 
