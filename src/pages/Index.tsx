@@ -398,6 +398,13 @@ const Index = () => {
                 hpdf={pdfInfo.height}
                 onResultsChange={setSingleCheckResults}
                 mixedOrientations={mixedOrientations}
+                pdfInfo={pdfInfo}
+                bleed={bleed}
+                binding={binding}
+                lamination={lamination}
+                coverSettings={coverSettings}
+                pdfPages={pdfInfo.pages}
+                paperThickness={selectedPaper?.thickness}
               />
             )}
           </>

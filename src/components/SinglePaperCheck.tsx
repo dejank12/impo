@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
-import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult } from '@/lib/types';
-import { calcImposition, calcMixedImposition } from '@/lib/calculations';
+import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, PdfInfo, BindingType, CoverSettings } from '@/lib/types';
+import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcRealDimensions, calcCoverDimensions, calcSpineThickness } from '@/lib/calculations';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
+import SuggestionsList from './SuggestionsList';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronDown, Search } from 'lucide-react';
@@ -27,10 +28,18 @@ interface SinglePaperCheckProps {
   hpdf: number;
   onResultsChange?: (results: SingleCheckResults | null) => void;
   mixedOrientations?: boolean;
+  pdfInfo?: PdfInfo;
+  bleed?: number;
+  binding?: BindingType;
+  lamination?: number;
+  coverSettings?: CoverSettings;
+  pdfPages?: number;
+  paperThickness?: number;
 }
 
 const SinglePaperCheck = ({
-  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange, mixedOrientations
+  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange, mixedOrientations,
+  pdfInfo, bleed, binding, lamination = 0, coverSettings, pdfPages, paperThickness,
 }: SinglePaperCheckProps) => {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -69,6 +78,31 @@ const SinglePaperCheck = ({
     if (!mixedOrientations || !selectedDevice || !selectedPaper || !coverEnabled || !wrCover || !hrCover) return null;
     return calcMixedImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
   }, [mixedOrientations, selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
+
+  // Optimization suggestions scoped to the selected device + paper
+  const blockSuggestions = useMemo(() => {
+    if (!selectedDevice || !selectedPaper || !pdfInfo || bleed === undefined || !binding) return [];
+    const best = blockResults[0] || null;
+    if (!best) return [];
+    const calcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
+    return calcOptimizationSuggestions(
+      pdfInfo, bleed, cutMarks, binding, [selectedDevice], [selectedPaper], best, calcDims
+    );
+  }, [selectedDevice, selectedPaper, pdfInfo, bleed, binding, cutMarks, blockResults]);
+
+  const coverSuggestions = useMemo(() => {
+    if (!selectedDevice || !selectedPaper || !pdfInfo || bleed === undefined || !binding || !coverEnabled) return [];
+    const best = coverResultsList[0] || null;
+    if (!best || !pdfPages || !paperThickness) return [];
+    const spine = calcSpineThickness(pdfPages, paperThickness);
+    const calcDims = (b: number) => {
+      const dims = calcCoverDimensions(pdfInfo, b, binding, spine, coverSettings);
+      return { wr: dims.wr + 2 * lamination, hr: dims.hr + 2 * lamination };
+    };
+    return calcOptimizationSuggestions(
+      pdfInfo, bleed, cutMarks, binding, [selectedDevice], [selectedPaper], best, calcDims
+    );
+  }, [selectedDevice, selectedPaper, pdfInfo, bleed, binding, cutMarks, coverEnabled, coverResultsList, pdfPages, paperThickness, lamination, coverSettings]);
 
   useEffect(() => {
     if (!selectedDevice || !selectedPaper) {
@@ -154,6 +188,7 @@ const SinglePaperCheck = ({
                 <MixedSheetVisualization result={mixedBlock} wr={wrBlock} hr={hrBlock} label={t('mixed')} cutMarks={cutMarks} />
               </div>
             )}
+            <SuggestionsList suggestions={blockSuggestions} />
           </div>
         )}
 
@@ -179,6 +214,7 @@ const SinglePaperCheck = ({
                 <MixedSheetVisualization result={mixedCover} wr={wrCover || 0} hr={hrCover || 0} label={t('mixed')} cutMarks={cutMarks} />
               </div>
             )}
+            <SuggestionsList suggestions={coverSuggestions} />
           </div>
         )}
       </CollapsibleContent>
