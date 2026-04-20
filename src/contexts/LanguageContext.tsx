@@ -1,13 +1,13 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useEffect, useState, ReactNode } from 'react';
 import { Lang, translations, TranslationKey } from '@/lib/translations';
 
-interface LanguageContextValue {
+export interface LanguageContextValue {
   lang: Lang;
   setLang: (l: Lang) => void;
   t: (key: TranslationKey) => string;
 }
 
-const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
+export const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
 
 const STORAGE_KEY = 'app_lang';
 
@@ -36,8 +36,4 @@ export const LanguageProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
-export const useLanguage = () => {
-  const ctx = useContext(LanguageContext);
-  if (!ctx) throw new Error('useLanguage must be used within LanguageProvider');
-  return ctx;
-};
+export { useLanguage } from './useLanguage';
