@@ -1,91 +1,65 @@
 
 
-## Plan: Fix Ghostscript K over-reporting on RGB/color pages
+## Plan: Switch K extraction to grayscale luminance render (Option 3)
 
-### Symptom
+### Where we are
 
-| Page | Content | APFill K | Ours K |
-|------|---------|----------|--------|
-| 11 | BW image + text | ~match | ~match |
-| 46 | BW image + text | 1.7% | 4.5% |
-| 7–9 | Color images | low | much higher |
+| Approach | Avg K (book.pdf) | vs APFill (3.34%) |
+|---|---|---|
+| MuPDF only | 3.25% | -0.09 |
+| PDFium AA-off 300dpi | 2.94% | -0.40 |
+| Ghostscript inkcov + GCR off (current) | ~4.34% | **+1.0** |
+| APFill | 3.34% | — |
 
-We're over-reporting K specifically on pages where bitmaps live in an RGB color space (or where color images undergo RGB→CMYK separation).
+GCR-suppression flags helped on color pages but the document average is still ~1% high. The remaining overshoot comes from `inkcov` measuring the **K plate after CMYK separation** — even with `LeaveColorUnchanged`, GS still generates K from any source that reaches the K channel (vector text, native CMYK content, PDF objects with explicit K).
 
-### Root cause
+APFill effectively ignores "what plate the ink is on" and uses **per-pixel darkness (luminance)** as the K coverage proxy. We need to do the same.
 
-`inkcov` operates after Ghostscript's color pipeline. When a PDF page contains:
+### Approach — render to grayscale and compute K = (255 − pixel)/255
 
-- **RGB images** (most "BW" scans are saved as 8-bit RGB, not grayscale) — GS converts RGB → CMYK using its **default sRGB → SWOP/Coated CMYK** profile, which applies aggressive **UCR/GCR**. This generates a K plate even from light grey RGB pixels.
-- **Color images (sRGB)** — same conversion adds substantial K under saturated/dark colors via GCR.
+Replace the `inkcov` device in the worker with a grayscale raster pass:
 
-Page 11 matches because its image is probably already grayscale (DeviceGray) → goes straight to K in both tools the same way.
-Page 46's "BW image" is almost certainly RGB-encoded → APFill keeps it as light grey on K, GS pumps it through GCR and inflates K.
-Pages 7–9 (color) — same GCR over-generation of K.
+1. Render each page via `-sDEVICE=pgmraw -sColorConversionStrategy=Gray -dOverrideICC` at 150 DPI.
+2. `pgmraw` outputs concatenated 8-bit grayscale pixmaps (one per page, with PGM headers we parse).
+3. For each page, walk the pixel buffer and compute `K_pct = mean(255 - pixel) / 255 * 100`.
+4. Return the same `GsInkResult[]` shape — `blackPct` populated; CMY left undefined (already covered by MuPDF).
 
-APFill, by contrast, uses a **K = darkness of pixel** model (or a no-GCR / minimal-GCR conversion), so RGB greys produce far less K.
-
-### The fix — tune Ghostscript's color conversion to suppress GCR
-
-Three concrete changes to `public/wasm/gs-worker.js`, ordered by likelihood of impact:
-
-1. **Disable / minimize GCR + UCR** by switching default CMYK profile or by passing flags that force "no black generation" for non-K source content. Concretely add:
-
-   ```
-   -dOverrideICC
-   -sDefaultRGBProfile=srgb.icc
-   -sOutputICCProfile=default_cmyk.icc
-   -dRenderIntent=1
-   -dBlackPtComp=0
-   -dKPreserve=0
-   ```
-
-   And the key one — force light/no GCR via a custom **transfer function** or by selecting a CMYK output profile with no black generation. The cleanest GS-native way is:
-
-   ```
-   -dColorConversionStrategy=/CMYK
-   -dProcessColorModel=/DeviceCMYK
-   -sColorConversionStrategyForImages=/LeaveColorUnchanged
-   ```
-
-   Setting `LeaveColorUnchanged` for images means RGB images are not separated into CMYK at all for ink-cov purposes — they're treated by their luminance only, much closer to APFill's behavior.
-
-2. **Alternatively / additionally — pre-convert via grayscale path for K only**, while keeping the existing run for CMY:
-   - Run `inkcov` once with `-sColorConversionStrategy=Gray` to get pure luminance-based K (matches APFill on greyscale-feeling content).
-   - Keep MuPDF for true CMY (already working).
-   - This sidesteps GCR entirely.
-
-3. **If GS flags don't tame GCR enough**, fall back to the simplest model: **render the page to grayscale via GS (`-sDEVICE=pgmraw -sColorConversionStrategy=Gray`) and compute K = `(255 − pixel) / 255` averaged**. This is exactly what APFill effectively does for RGB-sourced black ink and will match its numbers on pages 11 and 46. We lose some "true K plate" purity for native CMYK pages — acceptable trade-off given current overshoot.
-
-### Recommended path
-
-Start with **option 1** (the GS flag tuning) as a single-line change. Re-test against `book.pdf`. If pages 7/8/9/46 still over-report by >0.5%, escalate to **option 3** (grayscale luminance render) — it's the model APFill effectively uses and will give the closest match across the board.
+This is exactly how APFill's "K from luminance" model works on RGB-sourced content, and it generalises across:
+- pure text pages (luminance ≈ ink coverage)
+- BW images (whether DeviceGray or RGB-encoded)
+- color images (only the dark portions contribute)
+- native CMYK pages (rendered to grey via GS's standard CMYK→Gray conversion)
 
 ### Files touched
 
-- `public/wasm/gs-worker.js` — add color-conversion / GCR-suppression flags to the `gs` argv.
-- `src/lib/gsRender.ts` — no API change; bump internal version comment.
-- `src/lib/inkAnalysis.ts` — no change unless we add a second GS pass for grayscale K.
+- `public/wasm/gs-worker.js` — replace `inkcov` invocation with `pgmraw` + grayscale strategy. Parse PGM stream (each page: `P5\n<W> <H>\n255\n<W*H bytes>`) and compute average darkness per page. Drop the inkcov text parser.
+- `src/lib/gsRender.ts` — bump comment to "v3: grayscale luminance K"; result shape unchanged (`blackPct` set, CMY left undefined). MuPDF continues to provide CMY upstream.
+- `src/lib/inkAnalysis.ts` — no API change. The merge logic already prefers GS K and falls back to MuPDF on failure; unchanged.
+
+### Performance
+
+- Grayscale raw at 150 DPI for A5 ≈ 1.5 MB per page → ~150 MB peak for 100 pages. We process **one page at a time** by running GS once per page (or in small batches) and freeing the buffer after each. Slight slowdown vs single-shot inkcov but still under 20 s for 100 pages.
+- Alternative: keep single-shot run, parse the concatenated PGM stream sequentially without holding all pages in memory at once. Preferred — same speed as current.
 
 ### Validation
 
-Re-run `book.pdf` and compare per-page against the uploaded `book_ap-cw_comparison.xls`:
+Re-run `book.pdf`:
+- **Avg K**: target 3.34% ± 0.15%.
+- **Page 11** (BW image + text): stays matched.
+- **Page 46** (RGB BW image): target 1.7% ± 0.3% (was 4.5% pre-fix, ~? after Option 1).
+- **Pages 7–9** (color images): within ± 0.5% of APFill.
+- **Pages 2/5/6** (text-heavy): no regression.
 
-- Page 11: stays matched.
-- Page 46: target 1.7% ± 0.3%.
-- Pages 7–9: within ± 0.5% of APFill.
-- Pages 2/5/6/7 (text): K stays in current good range (no regression).
-
-If option 1 doesn't land, switch to option 3 (grayscale luminance) in a follow-up — same file, different device + flags.
+If avg now lands within ±0.15%, ship. If still off by >0.5% on a class of pages, that points to a DPI mismatch with APFill — try 200 or 240 DPI.
 
 ### Risk & rollback
 
-- Tuning GS color flags is non-destructive — wrong flags either error out (worker reports failure → MuPDF fallback) or shift numbers, never crash the app.
-- Single-file change in `gs-worker.js`; revert by removing added flags.
+- Single-file change in `gs-worker.js`. If grayscale render fails, MuPDF K fallback still kicks in (existing chain in `inkAnalysis.ts`).
+- We're moving from "true K plate measurement" to "luminance-based K estimate". This is a deliberate alignment with APFill's model, which is what the user is comparing against. Documented in the worker comment header.
 
 ### Out of scope
 
-- Replacing CMY pipeline (still MuPDF, still accurate).
+- CMY pipeline (still MuPDF, untouched).
 - Spot colors.
 - On-screen previews.
 
