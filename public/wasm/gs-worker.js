@@ -1,13 +1,17 @@
 /* Classic Web Worker hosting Ghostscript-WASM.
- * Receives PDF bytes, returns per-page K coverage via a grayscale luminance
- * render (pgmraw device). This matches APFill's per-pixel darkness model and
- * sidesteps Ghostscript's CMYK separation pipeline (UCR/GCR), which over-
- * reports K on RGB images and native-CMYK pages.
+ * v4: True Press K. Receives PDF bytes, returns per-page K coverage via the
+ * `inkcov` device — the actual K-plate coverage after CMYK separation, the
+ * same number a Fiery/RIP densitometer reports. We deliberately do NOT chase
+ * APFill's luminance-based "visual K" estimate here; that approach was a
+ * cat-and-mouse with errors that only canceled by chance per document.
+ *
+ * GCR-suppression flags keep RGB images from getting an inflated K plate via
+ * aggressive black generation during separation.
  *
  * Protocol:
  *   in:  { type: 'analyze', pdf: Uint8Array, dpi: number }
  *   out: { type: 'result', perPage: Array<{C,M,Y,K}> }     // values 0..1
- *        // C,M,Y are 0 (use MuPDF upstream); K is luminance-derived darkness.
+ *        // C,M,Y are 0 (use MuPDF upstream); K is true plate coverage from inkcov.
  *        { type: 'error', message: string }
  */
 
