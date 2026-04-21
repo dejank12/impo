@@ -1,84 +1,91 @@
 
 
-## Plan: Replace PDFium-K with Ghostscript-WASM for accurate K coverage
+## Plan: Fix Ghostscript K over-reporting on RGB/color pages
 
-### Goal
+### Symptom
 
-Swap the K-coverage path from PDFium (stuck at ~2.94% vs APFill's 3.34%) to Ghostscript-WASM, which uses the same rendering pipeline family as APFill and commercial pre-press tools. CMY stays on MuPDF (already accurate).
+| Page | Content | APFill K | Ours K |
+|------|---------|----------|--------|
+| 11 | BW image + text | ~match | ~match |
+| 46 | BW image + text | 1.7% | 4.5% |
+| 7–9 | Color images | low | much higher |
 
-### What we're building
+We're over-reporting K specifically on pages where bitmaps live in an RGB color space (or where color images undergo RGB→CMYK separation).
 
-A new K-rendering module backed by Ghostscript compiled to WebAssembly. It runs the PDF through Ghostscript's `tiffsep1` (or `psdcmyk`) device, which produces real per-channel CMYK separations — not RGB-derived K. We sum the K channel directly per page.
+### Root cause
 
-### Approach
+`inkcov` operates after Ghostscript's color pipeline. When a PDF page contains:
 
-1. **Add Ghostscript-WASM** as a lazy-loaded module. Use the maintained `@jspawn/ghostscript-wasm` port (or equivalent — we'll pin whichever has working CMYK separation device support and an active maintainer at implementation time).
+- **RGB images** (most "BW" scans are saved as 8-bit RGB, not grayscale) — GS converts RGB → CMYK using its **default sRGB → SWOP/Coated CMYK** profile, which applies aggressive **UCR/GCR**. This generates a K plate even from light grey RGB pixels.
+- **Color images (sRGB)** — same conversion adds substantial K under saturated/dark colors via GCR.
 
-2. **New file `src/lib/gsRender.ts`** — wraps Ghostscript:
-   - Lazy-init the WASM module on first call (cached across pages).
-   - Write the input PDF into Ghostscript's virtual FS.
-   - Run `gs -dNOPAUSE -dBATCH -sDEVICE=tiffsep1 -r150 -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -o page-%d.tif input.pdf` (or psdcmyk for combined output).
-   - Read back the K separation TIFF per page, walk pixel buffer, compute K coverage as `(sum of K samples) / (totalPixels * 255) * 100`.
-   - Return a `Map<pageNumber, kPct>` shape compatible with the current `pdfiumK` map.
-   - Clean up VFS files after each run.
+Page 11 matches because its image is probably already grayscale (DeviceGray) → goes straight to K in both tools the same way.
+Page 46's "BW image" is almost certainly RGB-encoded → APFill keeps it as light grey on K, GS pumps it through GCR and inflates K.
+Pages 7–9 (color) — same GCR over-generation of K.
 
-3. **Update `src/lib/inkAnalysis.ts`**:
-   - Replace the `analyzePdfKCoverage` (PDFium) call with `analyzePdfKWithGhostscript`.
-   - Keep the same fallback chain: if Ghostscript fails to init or render, fall back to MuPDF-derived K (existing behavior).
-   - Update `source` enum value from `mupdf-cmyk+pdfium-k` to `mupdf-cmyk+gs-k`.
-   - Update the `reason` string to note "K via Ghostscript" / "K via MuPDF fallback".
+APFill, by contrast, uses a **K = darkness of pixel** model (or a no-GCR / minimal-GCR conversion), so RGB greys produce far less K.
 
-4. **Remove PDFium**:
-   - Delete `src/lib/pdfiumRender.ts`.
-   - Remove `@hyzyla/pdfium` from `package.json`.
-   - Remove the PDFium-specific `?url` import for the WASM asset.
+### The fix — tune Ghostscript's color conversion to suppress GCR
 
-5. **Type updates** in `src/lib/types.ts`:
-   - Replace `'mupdf-cmyk+pdfium-k'` with `'mupdf-cmyk+gs-k'` in `ColorDetectionSource`.
+Three concrete changes to `public/wasm/gs-worker.js`, ordered by likelihood of impact:
 
-### Performance & UX
+1. **Disable / minimize GCR + UCR** by switching default CMYK profile or by passing flags that force "no black generation" for non-K source content. Concretely add:
 
-- **Bundle**: Ghostscript-WASM is ~10–14 MB compressed. Lazy-loaded only on first ink analysis — zero impact on initial page load.
-- **Worker**: Run Ghostscript inside a Web Worker so the main thread stays responsive during the multi-second render. Progress reported back via `postMessage` and surfaced through the existing progress callback.
-- **Speed**: Expect 50–150 ms per page on a modern laptop for A5/A4 at 150 DPI. A 100-page book ≈ 10–15 s, comparable to current PDFium time, behind the existing progress bar.
-- **Memory**: Per-page peak ~3–5 MB freed immediately. Total Ghostscript heap pre-allocated to ~256 MB (configurable).
+   ```
+   -dOverrideICC
+   -sDefaultRGBProfile=srgb.icc
+   -sOutputICCProfile=default_cmyk.icc
+   -dRenderIntent=1
+   -dBlackPtComp=0
+   -dKPreserve=0
+   ```
 
-### Validation plan
+   And the key one — force light/no GCR via a custom **transfer function** or by selecting a CMYK output profile with no black generation. The cleanest GS-native way is:
 
-After implementation, re-run `book.pdf` and compare to `book.xls`:
+   ```
+   -dColorConversionStrategy=/CMYK
+   -dProcessColorModel=/DeviceCMYK
+   -sColorConversionStrategyForImages=/LeaveColorUnchanged
+   ```
 
-- **Avg K**: target 3.34% ± 0.1%.
-- **Per-page K** on text pages 2/5/6/7: within ± 0.15% of APFill.
-- **CMY**: unchanged.
-- **Verdicts**: unchanged.
+   Setting `LeaveColorUnchanged` for images means RGB images are not separated into CMYK at all for ink-cov purposes — they're treated by their luminance only, much closer to APFill's behavior.
 
-Then validate against 2–3 other test PDFs (image-heavy, halftone, mixed) to confirm Ghostscript generalizes — the whole point of switching engines.
+2. **Alternatively / additionally — pre-convert via grayscale path for K only**, while keeping the existing run for CMY:
+   - Run `inkcov` once with `-sColorConversionStrategy=Gray` to get pure luminance-based K (matches APFill on greyscale-feeling content).
+   - Keep MuPDF for true CMY (already working).
+   - This sidesteps GCR entirely.
 
-### Risk & rollback
+3. **If GS flags don't tame GCR enough**, fall back to the simplest model: **render the page to grayscale via GS (`-sDEVICE=pgmraw -sColorConversionStrategy=Gray`) and compute K = `(255 − pixel) / 255` averaged**. This is exactly what APFill effectively does for RGB-sourced black ink and will match its numbers on pages 11 and 46. We lose some "true K plate" purity for native CMYK pages — acceptable trade-off given current overshoot.
 
-- **Bundle bloat**: +10 MB lazy WASM. Mitigated by lazy load + worker isolation.
-- **First-render latency**: ~1–2 s WASM init on first analysis. Acceptable behind progress bar; cached for subsequent analyses in the same session.
-- **Library maturity**: Ghostscript-WASM ports are less polished than PDFium's. If the chosen port has bugs (broken CMYK separation, init failures), we either patch our wrapper or escalate to a different port. The MuPDF-K fallback ensures the feature never fully breaks.
-- **Rollback**: Revert the commit. PDFium implementation can be restored from git history if needed.
+### Recommended path
+
+Start with **option 1** (the GS flag tuning) as a single-line change. Re-test against `book.pdf`. If pages 7/8/9/46 still over-report by >0.5%, escalate to **option 3** (grayscale luminance render) — it's the model APFill effectively uses and will give the closest match across the board.
 
 ### Files touched
 
-- `package.json` — remove `@hyzyla/pdfium`, add Ghostscript-WASM package.
-- `src/lib/gsRender.ts` — **new**. Ghostscript wrapper + worker.
-- `src/lib/gsWorker.ts` — **new**. Web Worker hosting Ghostscript.
-- `src/lib/inkAnalysis.ts` — swap PDFium call for Ghostscript call; update source/reason strings.
-- `src/lib/types.ts` — update `ColorDetectionSource` enum.
-- `src/lib/pdfiumRender.ts` — **delete**.
-- `vite.config.ts` — add Ghostscript WASM to `optimizeDeps.exclude`, ensure worker format is ES.
+- `public/wasm/gs-worker.js` — add color-conversion / GCR-suppression flags to the `gs` argv.
+- `src/lib/gsRender.ts` — no API change; bump internal version comment.
+- `src/lib/inkAnalysis.ts` — no change unless we add a second GS pass for grayscale K.
+
+### Validation
+
+Re-run `book.pdf` and compare per-page against the uploaded `book_ap-cw_comparison.xls`:
+
+- Page 11: stays matched.
+- Page 46: target 1.7% ± 0.3%.
+- Pages 7–9: within ± 0.5% of APFill.
+- Pages 2/5/6/7 (text): K stays in current good range (no regression).
+
+If option 1 doesn't land, switch to option 3 (grayscale luminance) in a follow-up — same file, different device + flags.
+
+### Risk & rollback
+
+- Tuning GS color flags is non-destructive — wrong flags either error out (worker reports failure → MuPDF fallback) or shift numbers, never crash the app.
+- Single-file change in `gs-worker.js`; revert by removing added flags.
 
 ### Out of scope
 
-- Replacing MuPDF for CMY (working well, no reason to change).
-- Spot-color (S1–S8) separation — possible later with `tiffsep` (multi-plate) but adds complexity.
-- Server-side Ghostscript (Option D from prior plan) — not needed if WASM works.
-- Replacing on-screen PDF previews.
-
-### Decision point during implementation
-
-If the chosen Ghostscript-WASM port fails to expose CMYK separation devices or won't init in the browser worker, I'll stop and report back rather than silently fall back to a worse approach. At that point we'd evaluate either: (a) a different port, (b) building our own Emscripten compile (multi-day effort), or (c) accepting Option A's calibration factor as the pragmatic answer.
+- Replacing CMY pipeline (still MuPDF, still accurate).
+- Spot colors.
+- On-screen previews.
 
