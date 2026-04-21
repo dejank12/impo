@@ -91,16 +91,19 @@ export async function analyzePdfColors(
 
       let totalPixels = 0;
       let cSum = 0, mSum = 0, ySum = 0, kSum = 0;
+      let kBinarySum = 0;
       let colorPixels = 0;
       let maxCmyVal = 0;
 
       for (let p = 0; p < samples.length; p += stride) {
-        // Binarize each channel: hard cutoff matches APFill's ink-or-no-ink
-        // counting and removes MuPDF anti-aliasing bias on glyph edges.
-        const c = samples[p]     >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
-        const m = samples[p + 1] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
-        const y = samples[p + 2] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
-        const k = samples[p + 3] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
+        // Raw weighted samples — preserves APFill-matching CMY on color pages.
+        const c = samples[p];
+        const m = samples[p + 1];
+        const y = samples[p + 2];
+        const k = samples[p + 3];
+        // Binary K only — applied later for K-only text pages to offset
+        // MuPDF anti-aliasing bias on glyph edges (matches APFill counting).
+        if (k >= PIXEL_BINARIZE_CUTOFF) kBinarySum += 255;
         totalPixels++;
         cSum += c;
         mSum += m;
@@ -115,13 +118,17 @@ export async function analyzePdfColors(
       const cyanPct = (cSum / denom) * 100;
       const magentaPct = (mSum / denom) * 100;
       const yellowPct = (ySum / denom) * 100;
-      const blackPct = (kSum / denom) * 100;
+      const blackRawPct = (kSum / denom) * 100;
+      const blackBinaryPct = (kBinarySum / denom) * 100;
       const colorRatioPct = totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0;
 
       const isColor =
         cyanPct > PAGE_COLOR_THRESHOLD_PERCENT ||
         magentaPct > PAGE_COLOR_THRESHOLD_PERCENT ||
         yellowPct > PAGE_COLOR_THRESHOLD_PERCENT;
+
+      // Hybrid K: binary on K-only text pages (APFill match), raw on color pages.
+      const blackPct = isColor ? blackRawPct : blackBinaryPct;
 
       result = {
         pageNumber: i + 1,
