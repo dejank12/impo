@@ -1,16 +1,15 @@
 /**
- * Ghostscript-WASM wrapper for K (and CMY) coverage measurement via the
- * `inkcov` device. Ghostscript computes ink coverage on its own at the chosen
- * DPI, so we don't render pixmaps in JS — we just parse the per-page output:
+ * Ghostscript-WASM wrapper for K coverage. Returns per-page K only — CMY is
+ * provided by the upstream MuPDF pipeline.
  *
- *     " 0.00000  0.00000  0.00000  0.00118 CMYK OK"
+ * v3: switched from `inkcov` (CMYK plate measurement) to a grayscale render
+ * via `pgmraw` + `-sColorConversionStrategy=Gray`. K is computed as the
+ * mean per-pixel darkness `(255 - px) / 255`, which matches APFill's
+ * luminance-based model and avoids the +~1% over-report introduced by
+ * Ghostscript's CMYK separation (UCR/GCR) on RGB and native-CMYK content.
  *
  * The worker keeps Ghostscript off the main thread (16 MB WASM, multi-second
  * runs on long PDFs) and is instantiated lazily on first call.
- *
- * v2: GCR/UCR suppression flags added to the worker invocation to stop
- * Ghostscript from pumping RGB greys into the K plate during default
- * sRGB->SWOP CMYK conversion. See public/wasm/gs-worker.js for flag list.
  */
 
 const RENDER_DPI = 150;

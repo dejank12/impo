@@ -1,9 +1,13 @@
 /* Classic Web Worker hosting Ghostscript-WASM.
- * Receives PDF bytes, returns per-page K coverage via the `inkcov` device.
+ * Receives PDF bytes, returns per-page K coverage via a grayscale luminance
+ * render (pgmraw device). This matches APFill's per-pixel darkness model and
+ * sidesteps Ghostscript's CMYK separation pipeline (UCR/GCR), which over-
+ * reports K on RGB images and native-CMYK pages.
  *
  * Protocol:
  *   in:  { type: 'analyze', pdf: Uint8Array, dpi: number }
  *   out: { type: 'result', perPage: Array<{C,M,Y,K}> }     // values 0..1
+ *        // C,M,Y are 0 (use MuPDF upstream); K is luminance-derived darkness.
  *        { type: 'error', message: string }
  */
 
@@ -52,39 +56,88 @@ self.onmessage = async (ev) => {
     const exit = mod.callMain([
       '-dNOPAUSE', '-dBATCH', '-dSAFER', '-dQUIET',
       '-r' + dpi,
-      // Suppress GCR/UCR so RGB greys don't get pumped into the K plate.
-      // Without these flags, GS uses its default sRGB->SWOP CMYK conversion
-      // which adds substantial K under any darker RGB pixel — over-reporting
-      // K vs APFill's luminance model on RGB-encoded "BW" scans.
-      '-dColorConversionStrategy=/CMYK',
-      '-dProcessColorModel=/DeviceCMYK',
-      '-sColorConversionStrategyForImages=/LeaveColorUnchanged',
-      '-dKPreserve=0',
-      '-dBlackPtComp=0',
-      '-dRenderIntent=1',
-      '-sDEVICE=inkcov',
-      '-sOutputFile=/cov.txt',
+      // Render every page to 8-bit grayscale. K coverage = mean((255-px)/255).
+      // This is APFill's model: ink darkness regardless of source color space
+      // or which CMYK plate it would land on. Fixes ~+1% over-report from
+      // inkcov's K plate measurement on RGB/CMYK content.
+      '-sDEVICE=pgmraw',
+      '-sColorConversionStrategy=Gray',
+      '-dOverrideICC',
+      '-sOutputFile=/out-%d.pgm',
       '/in.pdf',
     ]);
     if (exit !== 0) {
       throw new Error('gs exited ' + exit + ' — stderr: ' + err.join('\n'));
     }
-    const txt = mod.FS.readFile('/cov.txt', { encoding: 'utf8' });
-    // Each page: " 0.00000  0.00000  0.00000  0.00118 CMYK OK"
+    // Walk emitted PGM files (/out-1.pgm, /out-2.pgm, ...) and compute
+    // per-page luminance-darkness. Each PGM:
+    //   "P5\n<W> <H>\n255\n<W*H bytes>"
+    // Header may contain comment lines starting with '#'; we skip them.
     const perPage = [];
-    for (const line of txt.split('\n')) {
-      const m = line.match(/\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+CMYK/);
-      if (m) {
-        perPage.push({
-          C: parseFloat(m[1]),
-          M: parseFloat(m[2]),
-          Y: parseFloat(m[3]),
-          K: parseFloat(m[4]),
-        });
+    for (let i = 1; ; i++) {
+      const path = '/out-' + i + '.pgm';
+      let bytes;
+      try {
+        bytes = mod.FS.readFile(path);
+      } catch {
+        break; // no more pages
       }
+      const k = computePgmDarkness(bytes);
+      perPage.push({ C: 0, M: 0, Y: 0, K: k });
+      // Free the file in the in-memory FS so peak memory stays bounded.
+      try { mod.FS.unlink(path); } catch { /* ignore */ }
     }
     self.postMessage({ type: 'result', perPage });
   } catch (e) {
     self.postMessage({ type: 'error', message: String((e && e.message) || e) });
   }
 };
+
+/**
+ * Parse a binary PGM (P5) buffer and return mean darkness in [0,1].
+ * darkness = mean((255 - pixel) / 255)
+ */
+function computePgmDarkness(bytes) {
+  // Header: ASCII tokens separated by whitespace, optional '#'-comment lines.
+  // Tokens: magic ("P5"), width, height, maxval. Then a single whitespace,
+  // then raw pixel bytes (1 byte/pixel for maxval<256).
+  let pos = 0;
+  const readToken = () => {
+    // skip whitespace + comments
+    while (pos < bytes.length) {
+      const c = bytes[pos];
+      if (c === 0x23 /* # */) {
+        while (pos < bytes.length && bytes[pos] !== 0x0a) pos++;
+      } else if (c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d) {
+        pos++;
+      } else {
+        break;
+      }
+    }
+    const start = pos;
+    while (pos < bytes.length) {
+      const c = bytes[pos];
+      if (c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d) break;
+      pos++;
+    }
+    let s = '';
+    for (let i = start; i < pos; i++) s += String.fromCharCode(bytes[i]);
+    return s;
+  };
+  const magic = readToken();
+  if (magic !== 'P5') throw new Error('Unexpected PGM magic: ' + magic);
+  const w = parseInt(readToken(), 10);
+  const h = parseInt(readToken(), 10);
+  const maxval = parseInt(readToken(), 10);
+  // Skip exactly one whitespace byte after maxval (per PGM spec).
+  pos++;
+  const pixelCount = w * h;
+  if (maxval !== 255) {
+    // We only requested 8-bit output; if GS ever emits 16-bit, bail safely.
+    throw new Error('Unsupported PGM maxval: ' + maxval);
+  }
+  let sum = 0;
+  const end = pos + pixelCount;
+  for (let i = pos; i < end; i++) sum += (255 - bytes[i]);
+  return (sum / pixelCount) / 255;
+}
