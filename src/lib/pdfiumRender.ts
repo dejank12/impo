@@ -11,7 +11,7 @@
  * directly with our own flag set.
  */
 
-const RENDER_DPI = 150;
+const RENDER_DPI = 300;
 
 // FPDF render flags (subset). Bit-OR together.
 const FPDF_ANNOT = 0x01;
@@ -101,11 +101,12 @@ export async function analyzePdfKCoverage(
         // Fill white (0xFFFFFFFF) — same as default render.
         mod._FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
 
-        // The flags that matter: AA OFF on text, images, paths.
+        // AA OFF on images and paths, but keep text AA ON: anti-aliased
+        // edge pixels carry real ink weight and match APFill's high-DPI
+        // accumulation better than hard-pixel aliased text.
         const flags =
           FPDF_ANNOT |
           FPDF_REVERSE_BYTE_ORDER |
-          FPDF_RENDER_NO_SMOOTHTEXT |
           FPDF_RENDER_NO_SMOOTHIMAGE |
           FPDF_RENDER_NO_SMOOTHPATH;
 
