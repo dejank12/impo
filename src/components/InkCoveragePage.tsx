@@ -441,6 +441,14 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             <section className="space-y-6">
               <StepHeader number={step++} title={t('results')} />
 
+              {/* Press K info banner */}
+              <Alert className="border-blue-500/40 bg-blue-500/5">
+                <Info className="h-4 w-4 text-blue-500" />
+                <AlertDescription className="text-sm">
+                  {t('pressKBanner')}
+                </AlertDescription>
+              </Alert>
+
               {/* Safe K-only candidates advisory */}
               {kOnlyCandidates.length > 0 && !kCandidatesDismissed && (
                 <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 relative">
@@ -710,7 +718,12 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                         <th className="text-right py-2 px-3 font-semibold text-cyan-600 dark:text-cyan-400">{t('detailCyan')}</th>
                         <th className="text-right py-2 px-3 font-semibold text-pink-600 dark:text-pink-400">{t('detailMagenta')}</th>
                         <th className="text-right py-2 px-3 font-semibold text-yellow-600 dark:text-yellow-400">{t('detailYellow')}</th>
-                        <th className="text-right py-2 px-3 font-semibold text-foreground">{t('detailK')}</th>
+                        <th
+                          className="text-right py-2 px-3 font-semibold text-foreground cursor-help"
+                          title={t('detailKTooltip')}
+                        >
+                          {t('detailK')}
+                        </th>
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailSource')}</th>
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailReason')}</th>
                       </tr>
@@ -753,7 +766,15 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                             {p.black !== undefined ? p.black.toFixed(2) : (p.kInk !== undefined ? (p.kInk * 100).toFixed(2) : '—')}
                           </td>
                           <td className="py-1.5 px-3 font-mono text-muted-foreground">
-                            {p.source === 'mupdf-cmyk' ? t('sourceMupdf') : p.source === 'vector' ? t('sourceVector') : p.source === 'raster' ? t('sourceRaster') : '—'}
+                            {p.source === 'mupdf-cmyk+gs-press-k' || p.source === 'mupdf-cmyk+gs-k'
+                              ? t('sourcePressK')
+                              : p.source === 'mupdf-cmyk'
+                              ? t('sourceMupdf')
+                              : p.source === 'vector'
+                              ? t('sourceVector')
+                              : p.source === 'raster'
+                              ? t('sourceRaster')
+                              : '—'}
                           </td>
                           <td className="py-1.5 px-3 text-muted-foreground truncate max-w-[280px]" title={p.reason}>
                             {p.reason ?? '—'}
