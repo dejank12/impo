@@ -33,14 +33,6 @@ const RENDER_DPI = 150;
 const PIXEL_CMY_THRESHOLD = 5;
 /** Page-level coverage threshold (%). Page is "color" if any of C/M/Y exceeds this. APFill-strict ≈ 0.05%. */
 const PAGE_COLOR_THRESHOLD_PERCENT = 0.05;
-/**
- * Hard-threshold cutoff (out of 255) used to binarize each CMYK channel before
- * counting. APFill's classic raster counter treats every pixel as either fully
- * inked or empty; MuPDF emits anti-aliased edges with partial coverage, which
- * under-reports K on text-heavy pages by ~2.5–4%. Binarizing at this cutoff
- * (~3% / 255) reproduces APFill's counting model and brings K coverage in line.
- */
-const PIXEL_BINARIZE_CUTOFF = 8;
 
 // ---- MuPDF lazy loader ----------------------------------------------------
 
@@ -91,19 +83,15 @@ export async function analyzePdfColors(
 
       let totalPixels = 0;
       let cSum = 0, mSum = 0, ySum = 0, kSum = 0;
-      let kBinarySum = 0;
       let colorPixels = 0;
       let maxCmyVal = 0;
 
       for (let p = 0; p < samples.length; p += stride) {
-        // Raw weighted samples — preserves APFill-matching CMY on color pages.
+        // Raw weighted samples — matches APFill within ~3% on all channels.
         const c = samples[p];
         const m = samples[p + 1];
         const y = samples[p + 2];
         const k = samples[p + 3];
-        // Binary K only — applied later for K-only text pages to offset
-        // MuPDF anti-aliasing bias on glyph edges (matches APFill counting).
-        if (k >= PIXEL_BINARIZE_CUTOFF) kBinarySum += 255;
         totalPixels++;
         cSum += c;
         mSum += m;
@@ -118,17 +106,13 @@ export async function analyzePdfColors(
       const cyanPct = (cSum / denom) * 100;
       const magentaPct = (mSum / denom) * 100;
       const yellowPct = (ySum / denom) * 100;
-      const blackRawPct = (kSum / denom) * 100;
-      const blackBinaryPct = (kBinarySum / denom) * 100;
+      const blackPct = (kSum / denom) * 100;
       const colorRatioPct = totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0;
 
       const isColor =
         cyanPct > PAGE_COLOR_THRESHOLD_PERCENT ||
         magentaPct > PAGE_COLOR_THRESHOLD_PERCENT ||
         yellowPct > PAGE_COLOR_THRESHOLD_PERCENT;
-
-      // Hybrid K: binary on K-only text pages (APFill match), raw on color pages.
-      const blackPct = isColor ? blackRawPct : blackBinaryPct;
 
       result = {
         pageNumber: i + 1,
