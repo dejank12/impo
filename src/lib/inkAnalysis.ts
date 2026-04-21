@@ -1,5 +1,5 @@
 import { BindingType, PageColorResult, SheetColorResult, DetectedColorSpace, ColorDetectionSource } from './types';
-import { analyzePdfKCoverage } from './pdfiumRender';
+import { analyzePdfKCoverage } from './gsRender';
 
 /**
  * Detect dominant color space by scanning raw PDF bytes for colorspace entries.
@@ -70,18 +70,19 @@ export async function analyzePdfColors(
   const scale = RENDER_DPI / 72;
   const matrix = Matrix.scale(scale, scale);
 
-  // Render every page with PDFium first (AA off → matches APFill's K).
-  // If PDFium fails entirely, fall back to MuPDF-derived K below.
-  let pdfiumK: Map<number, number> | null = null;
+  // Run Ghostscript's `inkcov` first — its K coverage matches APFill (same
+  // engine family). If Ghostscript fails to load or run, fall back to
+  // MuPDF-derived K so the analysis still completes.
+  let gsK: Map<number, number> | null = null;
   try {
     const kResults = await analyzePdfKCoverage(data, (cur, tot) => {
-      // Treat PDFium pass as the first half of progress (0–50%).
+      // Treat the Ghostscript pass as the first half of progress (0–50%).
       onProgress?.(Math.ceil((cur / tot) * (numPages / 2)), numPages);
     });
-    pdfiumK = new Map(kResults.map(r => [r.pageNumber, r.blackPct]));
+    gsK = new Map(kResults.map(r => [r.pageNumber, r.blackPct]));
   } catch (err) {
-    console.warn('PDFium K analysis failed, falling back to MuPDF K:', err);
-    pdfiumK = null;
+    console.warn('Ghostscript K analysis failed, falling back to MuPDF K:', err);
+    gsK = null;
   }
 
   for (let i = 0; i < numPages; i++) {
@@ -122,11 +123,11 @@ export async function analyzePdfColors(
       const magentaPct = (mSum / denom) * 100;
       const yellowPct = (ySum / denom) * 100;
       const mupdfBlackPct = (kSum / denom) * 100;
-      // Prefer PDFium K (AA off, matches APFill). Fall back to MuPDF if missing/failed.
-      const pdfiumVal = pdfiumK?.get(i + 1);
-      const usePdfium = pdfiumVal !== undefined && pdfiumVal >= 0;
-      const blackPct = usePdfium ? (pdfiumVal as number) : mupdfBlackPct;
-      const kSource: ColorDetectionSource = usePdfium ? 'mupdf-cmyk+pdfium-k' : 'mupdf-cmyk';
+      // Prefer Ghostscript K (matches APFill). Fall back to MuPDF if missing/failed.
+      const gsVal = gsK?.get(i + 1);
+      const useGs = gsVal !== undefined && gsVal >= 0;
+      const blackPct = useGs ? (gsVal as number) : mupdfBlackPct;
+      const kSource: ColorDetectionSource = useGs ? 'mupdf-cmyk+gs-k' : 'mupdf-cmyk';
       const colorRatioPct = totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0;
 
       const isColor =
@@ -146,8 +147,8 @@ export async function analyzePdfColors(
         black: Math.round(blackPct * 1000) / 1000,
         source: kSource,
         reason: isColor
-          ? `CMY coverage C=${cyanPct.toFixed(3)}% M=${magentaPct.toFixed(3)}% Y=${yellowPct.toFixed(3)}% (K via ${usePdfium ? 'PDFium AA-off' : 'MuPDF'})`
-          : `K-only (CMY all < ${PAGE_COLOR_THRESHOLD_PERCENT}%, K via ${usePdfium ? 'PDFium AA-off' : 'MuPDF'})`,
+          ? `CMY coverage C=${cyanPct.toFixed(3)}% M=${magentaPct.toFixed(3)}% Y=${yellowPct.toFixed(3)}% (K via ${useGs ? 'Ghostscript' : 'MuPDF'})`
+          : `K-only (CMY all < ${PAGE_COLOR_THRESHOLD_PERCENT}%, K via ${useGs ? 'Ghostscript' : 'MuPDF'})`,
       };
 
       pixmap.destroy();
