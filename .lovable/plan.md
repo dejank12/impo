@@ -1,50 +1,65 @@
 
 
-## Plan: Use raw weighted K on all pages (drop binary-K correction)
+## Plan: Add PDFium-WASM for K coverage, keep MuPDF for CMY
 
-### Diagnosis
+### Goal
 
-Current code uses **binary K** (`kBinarySum`, cutoff 8/255) on K-only pages and **raw K** on color pages. Result on `book.pdf`:
+Replace MuPDF's K measurement (currently ~3% under APFill due to text anti-aliasing) with a PDFium render that has AA disabled. Keep MuPDF for C/M/Y where it already matches APFill.
 
-- APFill avg K = 3.34%
-- CW avg K = 4.03% → ~21% over
+### Approach
 
-But your earlier comparison showed **raw weighted K was already accurate**, only ~2.5–4% under APFill:
+Dual-render every page:
 
-| Page | APFill | CW raw K | Diff |
-|------|--------|----------|------|
-| 2    | 3.62   | 3.48     | -3.9% |
-| 5    | 5.53   | 5.40     | -2.4% |
-| 6    | 5.45   | 5.30     | -2.8% |
-| 7    | 2.90   | 2.83     | -2.4% |
+1. **MuPDF** → CMYK pixmap → derive raw weighted **C, M, Y** (unchanged from today).
+2. **PDFium** → RGBA pixmap rendered at 150 DPI with `RENDER_NO_SMOOTHTEXT | RENDER_NO_SMOOTHIMAGE | RENDER_NO_SMOOTHPATH` flags → derive **K** from `255 - max(R, G, B)` per pixel, summed and percent-normalized.
+3. Report C/M/Y from MuPDF, K from PDFium. `isColor` decision and verdict logic untouched.
 
-The binary-K correction was solving a problem that was already small, and it overshoots because cutoff=8 (≈3% of 255) promotes every faintly anti-aliased edge pixel to fully inked (255). On dense text pages this stacks up to a +20% overshoot.
+### Why PDFium
 
-The cleanest answer: **drop the binary-K correction entirely** — raw K matches APFill within ~3%, well within real-world tolerances and far better than the +21% overshoot we have now.
+- It's the only browser-side PDF engine that exposes a hard AA-off switch.
+- AA-off rendering matches APFill's hard-pixel counting model exactly — closes the residual 3% K gap.
+- Mature WASM bindings exist (`@hyzyla/pdfium`, actively maintained).
+- ~2–3 MB additional bundle, comparable to MuPDF.
 
-### The fix (one file, minimal)
+### Why not all-PDFium
 
-In `src/lib/inkAnalysis.ts` → `analyzePdfColors`:
-
-1. Use `blackRawPct` for **all pages** (no more isColor-based switch).
-2. Remove the now-unused `kBinarySum` accumulator and `if (k >= PIXEL_BINARIZE_CUTOFF) kBinarySum += 255;` line in the pixel loop.
-3. Remove the `blackBinaryPct` derivation.
-4. Remove the `PIXEL_BINARIZE_CUTOFF` constant and its big comment block (no longer used).
-
-CMY logic stays exactly as it is now (raw weighted, matches APFill).
-
-### Expected outcome
-
-- Avg K on `book.pdf` drops from 4.03% → ~3.25–3.30%, within ~0.05–0.1% of APFill's 3.34%.
-- Per-page K returns to the previously-verified values (page 2 ≈ 3.48, page 5 ≈ 5.40, etc.).
-- CMY unchanged (already accurate).
-- Color/K-only verdicts unchanged (uses CMY threshold, not K).
+- PDFium renders to RGB even for CMYK PDFs. The RGB→CMY conversion is approximate and would regress current good CMY accuracy on color pages.
+- Hybrid keeps each engine doing what it's best at.
 
 ### Files touched
 
-- `src/lib/inkAnalysis.ts` — remove binary-K accumulator + constant; always report raw K.
+- `package.json` — add `@hyzyla/pdfium` (or equivalent maintained binding).
+- `src/lib/pdfiumRender.ts` — **new**. Lazy-loads PDFium WASM, opens the document once per `analyzePdfColors` call, renders one page at 150 DPI RGBA with AA flags off, returns the raw pixel buffer. Exposes a small wrapper that handles init + per-page render + cleanup.
+- `src/lib/inkAnalysis.ts` — in `analyzePdfColors`:
+  - Load PDFium document alongside the existing MuPDF document.
+  - For each page, do the existing MuPDF render (used for C/M/Y).
+  - Also render the same page via PDFium → walk the RGBA buffer → for each pixel compute `k = 255 - Math.max(r, g, b)`, accumulate `kSum` and pixel count → `blackPct = (kSum / (totalPixels * 255)) * 100`.
+  - Replace the current MuPDF-derived `blackPct` with the PDFium one.
+  - Update `reason` string to note K source.
+  - Mark `source` as `'mupdf-cmyk+pdfium-k'` (extend `ColorDetectionSource` union in `src/lib/types.ts`).
+
+### Validation
+
+After implementation, re-run `book.pdf` and compare to APFill `book.xls`:
+
+- **Per-page K** on text pages 2, 5, 6, 7 should land within ±0.1% of APFill (vs current −2.5 to −3.9%).
+- **Avg K** should land near APFill's 3.34% (vs current ~3.25%).
+- **CMY** should be unchanged.
+- **Color/K-only verdict** should be unchanged on all pages.
+
+If K matches APFill within ±0.2% across all pages → ship it. If it doesn't materially improve over current MuPDF K, revert and document the limitation rather than escalate to Ghostscript.
+
+### Risk & rollback
+
+- **Bundle size**: +2–3 MB WASM. Loaded lazily on first ink analysis only — no impact on initial page load.
+- **Performance**: doubles per-page render time during ink analysis (one MuPDF + one PDFium render). Acceptable; ink analysis already shows a progress bar.
+- **Binding maturity**: pin the exact PDFium-WASM package version. If init fails, surface a clear error and fall back to MuPDF-only K so the feature still works.
+- **Rollback**: single commit; reverting restores current behavior.
 
 ### Out of scope
 
-- Trying to close the last ~2–3% K gap to APFill exactly. That gap is the unavoidable residual from MuPDF anti-aliasing vs APFill's hard-pixel counting model; closing it requires either a proper render-time AA disable (not exposed by the binding) or a per-pixel scheme more nuanced than a single cutoff. Not worth the regression risk given current accuracy.
+- Replacing MuPDF for color-space detection, page count, or sheet composition.
+- Spot color (S1–S8) separation.
+- Ghostscript path (only revisit if PDFium proves insufficient).
+- Re-rendering on-screen previews.
 
