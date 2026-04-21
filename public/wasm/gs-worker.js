@@ -52,6 +52,16 @@ self.onmessage = async (ev) => {
     const exit = mod.callMain([
       '-dNOPAUSE', '-dBATCH', '-dSAFER', '-dQUIET',
       '-r' + dpi,
+      // Suppress GCR/UCR so RGB greys don't get pumped into the K plate.
+      // Without these flags, GS uses its default sRGB->SWOP CMYK conversion
+      // which adds substantial K under any darker RGB pixel — over-reporting
+      // K vs APFill's luminance model on RGB-encoded "BW" scans.
+      '-dColorConversionStrategy=/CMYK',
+      '-dProcessColorModel=/DeviceCMYK',
+      '-sColorConversionStrategyForImages=/LeaveColorUnchanged',
+      '-dKPreserve=0',
+      '-dBlackPtComp=0',
+      '-dRenderIntent=1',
       '-sDEVICE=inkcov',
       '-sOutputFile=/cov.txt',
       '/in.pdf',

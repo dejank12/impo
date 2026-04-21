@@ -7,6 +7,10 @@
  *
  * The worker keeps Ghostscript off the main thread (16 MB WASM, multi-second
  * runs on long PDFs) and is instantiated lazily on first call.
+ *
+ * v2: GCR/UCR suppression flags added to the worker invocation to stop
+ * Ghostscript from pumping RGB greys into the K plate during default
+ * sRGB->SWOP CMYK conversion. See public/wasm/gs-worker.js for flag list.
  */
 
 const RENDER_DPI = 150;
