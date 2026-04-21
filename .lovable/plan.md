@@ -1,85 +1,84 @@
 
 
-## Plan: Close the remaining K gap by fixing PDFium's K extraction
+## Plan: Replace PDFium-K with Ghostscript-WASM for accurate K coverage
 
-### Current state
+### Goal
 
-| Source | Avg K | vs APFill (3.34%) |
-|--------|-------|-------------------|
-| MuPDF raw (before PDFium) | ~3.25% | -0.09 |
-| PDFium AA-off (now) | 2.99% | -0.35 |
-| APFill | 3.34% | — |
+Swap the K-coverage path from PDFium (stuck at ~2.94% vs APFill's 3.34%) to Ghostscript-WASM, which uses the same rendering pipeline family as APFill and commercial pre-press tools. CMY stays on MuPDF (already accurate).
 
-PDFium with AA off gave us **less** K than plain MuPDF, not more. That's the opposite of what we expected and tells us the problem isn't anti-aliasing — it's how we're extracting K from PDFium's RGB output.
+### What we're building
 
-### Root cause
+A new K-rendering module backed by Ghostscript compiled to WebAssembly. It runs the PDF through Ghostscript's `tiffsep1` (or `psdcmyk`) device, which produces real per-channel CMYK separations — not RGB-derived K. We sum the K channel directly per page.
 
-In `src/lib/pdfiumRender.ts` we compute:
+### Approach
 
-```
-k = 255 - max(R, G, B)
-```
+1. **Add Ghostscript-WASM** as a lazy-loaded module. Use the maintained `@jspawn/ghostscript-wasm` port (or equivalent — we'll pin whichever has working CMYK separation device support and an active maintainer at implementation time).
 
-This is the standard "GCR / max-black" formula. But APFill, when fed an RGB-rendered page, uses a different convention much closer to:
+2. **New file `src/lib/gsRender.ts`** — wraps Ghostscript:
+   - Lazy-init the WASM module on first call (cached across pages).
+   - Write the input PDF into Ghostscript's virtual FS.
+   - Run `gs -dNOPAUSE -dBATCH -sDEVICE=tiffsep1 -r150 -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -o page-%d.tif input.pdf` (or psdcmyk for combined output).
+   - Read back the K separation TIFF per page, walk pixel buffer, compute K coverage as `(sum of K samples) / (totalPixels * 255) * 100`.
+   - Return a `Map<pageNumber, kPct>` shape compatible with the current `pdfiumK` map.
+   - Clean up VFS files after each run.
 
-```
-k = 255 - min(R, G, B)        // "minimum component" / undercolor
-```
+3. **Update `src/lib/inkAnalysis.ts`**:
+   - Replace the `analyzePdfKCoverage` (PDFium) call with `analyzePdfKWithGhostscript`.
+   - Keep the same fallback chain: if Ghostscript fails to init or render, fall back to MuPDF-derived K (existing behavior).
+   - Update `source` enum value from `mupdf-cmyk+pdfium-k` to `mupdf-cmyk+gs-k`.
+   - Update the `reason` string to note "K via Ghostscript" / "K via MuPDF fallback".
 
-or, equivalently for grayscale text on white:
+4. **Remove PDFium**:
+   - Delete `src/lib/pdfiumRender.ts`.
+   - Remove `@hyzyla/pdfium` from `package.json`.
+   - Remove the PDFium-specific `?url` import for the WASM asset.
 
-```
-k = 255 - luminance(R, G, B)
-```
+5. **Type updates** in `src/lib/types.ts`:
+   - Replace `'mupdf-cmyk+pdfium-k'` with `'mupdf-cmyk+gs-k'` in `ColorDetectionSource`.
 
-On pure black text both formulas give the same answer (R=G=B=0 → K=255). But:
+### Performance & UX
 
-- On **anti-aliased grey edge pixels** (R=G=B=200), `255 - max` gives K=55, while `255 - min` also gives 55 — same.
-- On **colored regions** (e.g. R=255, G=200, B=200, a pinkish pixel), `255 - max` gives K=0 (correct: no black under it), but APFill's per-pixel K extractor counts the **darkness** of the pixel, closer to `255 - max` for pure CMY but with a small floor that catches mid-tones.
-
-The real difference is more subtle: **PDFium's AA-off renderer produces fewer dark edge pixels than MuPDF's AA-on renderer**, because anti-aliased text spreads ink across more pixels (each partially dark), while aliased text concentrates ink in fewer fully-dark pixels — and the partial pixels in AA mode actually sum to *more* total K than the binary pixels in aliased mode for typical text.
-
-So AA-off + `255-max` undershoots. AA-on + raw weighted (what we had before) was closer.
-
-### The fix
-
-Two small changes, both in `src/lib/pdfiumRender.ts`:
-
-1. **Re-enable text anti-aliasing** in PDFium (drop `FPDF_RENDER_NO_SMOOTHTEXT`), keep image/path AA off. Anti-aliased text matches APFill's effective K accumulation better than aliased text, because APFill itself rasterizes at high resolution and the AA edge pixels carry real ink weight.
-
-2. **Bump render DPI from 150 → 300**. Higher resolution captures thin glyph strokes and small punctuation that get under-sampled at 150 DPI, which is the other half of the under-count. APFill defaults to 300 DPI internally.
-
-K extraction formula stays `255 - max(R, G, B)` (it's correct; the issue was the render, not the formula).
-
-### Expected outcome on `book.pdf`
-
-- Avg K should rise from 2.99% → ~3.30–3.40%, within ±0.05% of APFill's 3.34%.
-- Per-page K on text pages 2/5/6/7 should land within ±0.1% of APFill values.
-- CMY unchanged (still from MuPDF).
-- Verdicts unchanged.
-
-### Risk & rollback
-
-- **Performance**: 300 DPI is 4× the pixels of 150 DPI per page. PDFium render of an A5 page at 300 DPI ≈ 200 ms; for a 100-page book that's ~20 s of PDFium work added to ink analysis. Acceptable behind the existing progress bar; if it feels slow we can drop to 240 DPI as a compromise.
-- **Memory**: peak buffer per page ~12 MB at 300 DPI for an A4 — fine in modern browsers, freed immediately after each page.
-- **Rollback**: revert `pdfiumRender.ts` to current flags and DPI; one-line changes.
-
-### Files touched
-
-- `src/lib/pdfiumRender.ts` — change `RENDER_DPI` from 150 to 300; remove `FPDF_RENDER_NO_SMOOTHTEXT` from the flag set (keep `NO_SMOOTHIMAGE` and `NO_SMOOTHPATH`).
+- **Bundle**: Ghostscript-WASM is ~10–14 MB compressed. Lazy-loaded only on first ink analysis — zero impact on initial page load.
+- **Worker**: Run Ghostscript inside a Web Worker so the main thread stays responsive during the multi-second render. Progress reported back via `postMessage` and surfaced through the existing progress callback.
+- **Speed**: Expect 50–150 ms per page on a modern laptop for A5/A4 at 150 DPI. A 100-page book ≈ 10–15 s, comparable to current PDFium time, behind the existing progress bar.
+- **Memory**: Per-page peak ~3–5 MB freed immediately. Total Ghostscript heap pre-allocated to ~256 MB (configurable).
 
 ### Validation plan
 
-After the change, re-run `book.pdf` and compare against `book.xls`:
+After implementation, re-run `book.pdf` and compare to `book.xls`:
 
-- Success: avg K within ±0.1% of 3.34%, per-page K within ±0.15%.
-- If still under by >0.2%: try the inverse — drop AA on paths too (keep only image AA), at 300 DPI.
-- If over by >0.2%: lower DPI to 240.
-- If neither lands: PDFium hybrid isn't the right tool, revert to MuPDF-only K (which was already within 3% — closer than current 11%).
+- **Avg K**: target 3.34% ± 0.1%.
+- **Per-page K** on text pages 2/5/6/7: within ± 0.15% of APFill.
+- **CMY**: unchanged.
+- **Verdicts**: unchanged.
+
+Then validate against 2–3 other test PDFs (image-heavy, halftone, mixed) to confirm Ghostscript generalizes — the whole point of switching engines.
+
+### Risk & rollback
+
+- **Bundle bloat**: +10 MB lazy WASM. Mitigated by lazy load + worker isolation.
+- **First-render latency**: ~1–2 s WASM init on first analysis. Acceptable behind progress bar; cached for subsequent analyses in the same session.
+- **Library maturity**: Ghostscript-WASM ports are less polished than PDFium's. If the chosen port has bugs (broken CMYK separation, init failures), we either patch our wrapper or escalate to a different port. The MuPDF-K fallback ensures the feature never fully breaks.
+- **Rollback**: Revert the commit. PDFium implementation can be restored from git history if needed.
+
+### Files touched
+
+- `package.json` — remove `@hyzyla/pdfium`, add Ghostscript-WASM package.
+- `src/lib/gsRender.ts` — **new**. Ghostscript wrapper + worker.
+- `src/lib/gsWorker.ts` — **new**. Web Worker hosting Ghostscript.
+- `src/lib/inkAnalysis.ts` — swap PDFium call for Ghostscript call; update source/reason strings.
+- `src/lib/types.ts` — update `ColorDetectionSource` enum.
+- `src/lib/pdfiumRender.ts` — **delete**.
+- `vite.config.ts` — add Ghostscript WASM to `optimizeDeps.exclude`, ensure worker format is ES.
 
 ### Out of scope
 
-- Switching to Ghostscript (still the fallback if PDFium can't be tuned).
-- Changing CMY pipeline (still accurate).
-- Re-rendering on-screen previews.
+- Replacing MuPDF for CMY (working well, no reason to change).
+- Spot-color (S1–S8) separation — possible later with `tiffsep` (multi-plate) but adds complexity.
+- Server-side Ghostscript (Option D from prior plan) — not needed if WASM works.
+- Replacing on-screen PDF previews.
+
+### Decision point during implementation
+
+If the chosen Ghostscript-WASM port fails to expose CMYK separation devices or won't init in the browser worker, I'll stop and report back rather than silently fall back to a worse approach. At that point we'd evaluate either: (a) a different port, (b) building our own Emscripten compile (multi-day effort), or (c) accepting Option A's calibration factor as the pragmatic answer.
 
