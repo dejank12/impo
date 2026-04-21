@@ -123,11 +123,13 @@ export async function analyzePdfColors(
       const magentaPct = (mSum / denom) * 100;
       const yellowPct = (ySum / denom) * 100;
       const mupdfBlackPct = (kSum / denom) * 100;
-      // Prefer Ghostscript K (matches APFill). Fall back to MuPDF if missing/failed.
+      // Prefer Ghostscript inkcov K (true Press K — real K-plate coverage
+      // after CMYK separation, matches Fiery/RIP densitometers). Fall back to
+      // MuPDF if Ghostscript failed.
       const gsVal = gsK?.get(i + 1);
       const useGs = gsVal !== undefined && gsVal >= 0;
       const blackPct = useGs ? (gsVal as number) : mupdfBlackPct;
-      const kSource: ColorDetectionSource = useGs ? 'mupdf-cmyk+gs-k' : 'mupdf-cmyk';
+      const kSource: ColorDetectionSource = useGs ? 'mupdf-cmyk+gs-press-k' : 'mupdf-cmyk';
       const colorRatioPct = totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0;
 
       const isColor =
@@ -147,8 +149,14 @@ export async function analyzePdfColors(
         black: Math.round(blackPct * 1000) / 1000,
         source: kSource,
         reason: isColor
-          ? `CMY coverage C=${cyanPct.toFixed(3)}% M=${magentaPct.toFixed(3)}% Y=${yellowPct.toFixed(3)}% (K via ${useGs ? 'Ghostscript' : 'MuPDF'})`
-          : `K-only (CMY all < ${PAGE_COLOR_THRESHOLD_PERCENT}%, K via ${useGs ? 'Ghostscript' : 'MuPDF'})`,
+          ? `CMY coverage C=${cyanPct.toFixed(3)}% M=${magentaPct.toFixed(3)}% Y=${yellowPct.toFixed(3)}%` +
+            (useGs
+              ? ' (K via Ghostscript inkcov — Press K, what the K plate actually burns)'
+              : ' (K via MuPDF fallback)')
+          : `K-only (CMY all < ${PAGE_COLOR_THRESHOLD_PERCENT}%)` +
+            (useGs
+              ? ' (K via Ghostscript inkcov — Press K, what the K plate actually burns)'
+              : ' (K via MuPDF fallback)'),
       };
 
       pixmap.destroy();
