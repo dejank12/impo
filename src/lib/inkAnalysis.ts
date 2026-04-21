@@ -95,10 +95,12 @@ export async function analyzePdfColors(
       let maxCmyVal = 0;
 
       for (let p = 0; p < samples.length; p += stride) {
-        const c = samples[p];
-        const m = samples[p + 1];
-        const y = samples[p + 2];
-        const k = samples[p + 3];
+        // Binarize each channel: hard cutoff matches APFill's ink-or-no-ink
+        // counting and removes MuPDF anti-aliasing bias on glyph edges.
+        const c = samples[p]     >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
+        const m = samples[p + 1] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
+        const y = samples[p + 2] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
+        const k = samples[p + 3] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
         totalPixels++;
         cSum += c;
         mSum += m;
