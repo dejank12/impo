@@ -27,7 +27,14 @@ let libPromise: Promise<unknown> | null = null;
 
 function loadLibrary(): Promise<unknown> {
   if (!libPromise) {
-    libPromise = import('@hyzyla/pdfium').then(mod => mod.PDFiumLibrary.init());
+    libPromise = (async () => {
+      const [{ PDFiumLibrary }, wasmUrlMod] = await Promise.all([
+        import('@hyzyla/pdfium'),
+        // Vite resolves this to a hashed asset URL at build time.
+        import('@hyzyla/pdfium/dist/pdfium.wasm?url'),
+      ]);
+      return PDFiumLibrary.init({ wasmUrl: wasmUrlMod.default });
+    })();
   }
   return libPromise;
 }
