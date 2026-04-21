@@ -33,6 +33,14 @@ const RENDER_DPI = 150;
 const PIXEL_CMY_THRESHOLD = 5;
 /** Page-level coverage threshold (%). Page is "color" if any of C/M/Y exceeds this. APFill-strict ≈ 0.05%. */
 const PAGE_COLOR_THRESHOLD_PERCENT = 0.05;
+/**
+ * Hard-threshold cutoff (out of 255) used to binarize each CMYK channel before
+ * counting. APFill's classic raster counter treats every pixel as either fully
+ * inked or empty; MuPDF emits anti-aliased edges with partial coverage, which
+ * under-reports K on text-heavy pages by ~2.5–4%. Binarizing at this cutoff
+ * (~3% / 255) reproduces APFill's counting model and brings K coverage in line.
+ */
+const PIXEL_BINARIZE_CUTOFF = 8;
 
 // ---- MuPDF lazy loader ----------------------------------------------------
 
@@ -87,10 +95,12 @@ export async function analyzePdfColors(
       let maxCmyVal = 0;
 
       for (let p = 0; p < samples.length; p += stride) {
-        const c = samples[p];
-        const m = samples[p + 1];
-        const y = samples[p + 2];
-        const k = samples[p + 3];
+        // Binarize each channel: hard cutoff matches APFill's ink-or-no-ink
+        // counting and removes MuPDF anti-aliasing bias on glyph edges.
+        const c = samples[p]     >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
+        const m = samples[p + 1] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
+        const y = samples[p + 2] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
+        const k = samples[p + 3] >= PIXEL_BINARIZE_CUTOFF ? 255 : 0;
         totalPixels++;
         cSum += c;
         mSum += m;
