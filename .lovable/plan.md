@@ -1,65 +1,85 @@
 
 
-## Plan: Add PDFium-WASM for K coverage, keep MuPDF for CMY
+## Plan: Close the remaining K gap by fixing PDFium's K extraction
 
-### Goal
+### Current state
 
-Replace MuPDF's K measurement (currently ~3% under APFill due to text anti-aliasing) with a PDFium render that has AA disabled. Keep MuPDF for C/M/Y where it already matches APFill.
+| Source | Avg K | vs APFill (3.34%) |
+|--------|-------|-------------------|
+| MuPDF raw (before PDFium) | ~3.25% | -0.09 |
+| PDFium AA-off (now) | 2.99% | -0.35 |
+| APFill | 3.34% | — |
 
-### Approach
+PDFium with AA off gave us **less** K than plain MuPDF, not more. That's the opposite of what we expected and tells us the problem isn't anti-aliasing — it's how we're extracting K from PDFium's RGB output.
 
-Dual-render every page:
+### Root cause
 
-1. **MuPDF** → CMYK pixmap → derive raw weighted **C, M, Y** (unchanged from today).
-2. **PDFium** → RGBA pixmap rendered at 150 DPI with `RENDER_NO_SMOOTHTEXT | RENDER_NO_SMOOTHIMAGE | RENDER_NO_SMOOTHPATH` flags → derive **K** from `255 - max(R, G, B)` per pixel, summed and percent-normalized.
-3. Report C/M/Y from MuPDF, K from PDFium. `isColor` decision and verdict logic untouched.
+In `src/lib/pdfiumRender.ts` we compute:
 
-### Why PDFium
+```
+k = 255 - max(R, G, B)
+```
 
-- It's the only browser-side PDF engine that exposes a hard AA-off switch.
-- AA-off rendering matches APFill's hard-pixel counting model exactly — closes the residual 3% K gap.
-- Mature WASM bindings exist (`@hyzyla/pdfium`, actively maintained).
-- ~2–3 MB additional bundle, comparable to MuPDF.
+This is the standard "GCR / max-black" formula. But APFill, when fed an RGB-rendered page, uses a different convention much closer to:
 
-### Why not all-PDFium
+```
+k = 255 - min(R, G, B)        // "minimum component" / undercolor
+```
 
-- PDFium renders to RGB even for CMYK PDFs. The RGB→CMY conversion is approximate and would regress current good CMY accuracy on color pages.
-- Hybrid keeps each engine doing what it's best at.
+or, equivalently for grayscale text on white:
 
-### Files touched
+```
+k = 255 - luminance(R, G, B)
+```
 
-- `package.json` — add `@hyzyla/pdfium` (or equivalent maintained binding).
-- `src/lib/pdfiumRender.ts` — **new**. Lazy-loads PDFium WASM, opens the document once per `analyzePdfColors` call, renders one page at 150 DPI RGBA with AA flags off, returns the raw pixel buffer. Exposes a small wrapper that handles init + per-page render + cleanup.
-- `src/lib/inkAnalysis.ts` — in `analyzePdfColors`:
-  - Load PDFium document alongside the existing MuPDF document.
-  - For each page, do the existing MuPDF render (used for C/M/Y).
-  - Also render the same page via PDFium → walk the RGBA buffer → for each pixel compute `k = 255 - Math.max(r, g, b)`, accumulate `kSum` and pixel count → `blackPct = (kSum / (totalPixels * 255)) * 100`.
-  - Replace the current MuPDF-derived `blackPct` with the PDFium one.
-  - Update `reason` string to note K source.
-  - Mark `source` as `'mupdf-cmyk+pdfium-k'` (extend `ColorDetectionSource` union in `src/lib/types.ts`).
+On pure black text both formulas give the same answer (R=G=B=0 → K=255). But:
 
-### Validation
+- On **anti-aliased grey edge pixels** (R=G=B=200), `255 - max` gives K=55, while `255 - min` also gives 55 — same.
+- On **colored regions** (e.g. R=255, G=200, B=200, a pinkish pixel), `255 - max` gives K=0 (correct: no black under it), but APFill's per-pixel K extractor counts the **darkness** of the pixel, closer to `255 - max` for pure CMY but with a small floor that catches mid-tones.
 
-After implementation, re-run `book.pdf` and compare to APFill `book.xls`:
+The real difference is more subtle: **PDFium's AA-off renderer produces fewer dark edge pixels than MuPDF's AA-on renderer**, because anti-aliased text spreads ink across more pixels (each partially dark), while aliased text concentrates ink in fewer fully-dark pixels — and the partial pixels in AA mode actually sum to *more* total K than the binary pixels in aliased mode for typical text.
 
-- **Per-page K** on text pages 2, 5, 6, 7 should land within ±0.1% of APFill (vs current −2.5 to −3.9%).
-- **Avg K** should land near APFill's 3.34% (vs current ~3.25%).
-- **CMY** should be unchanged.
-- **Color/K-only verdict** should be unchanged on all pages.
+So AA-off + `255-max` undershoots. AA-on + raw weighted (what we had before) was closer.
 
-If K matches APFill within ±0.2% across all pages → ship it. If it doesn't materially improve over current MuPDF K, revert and document the limitation rather than escalate to Ghostscript.
+### The fix
+
+Two small changes, both in `src/lib/pdfiumRender.ts`:
+
+1. **Re-enable text anti-aliasing** in PDFium (drop `FPDF_RENDER_NO_SMOOTHTEXT`), keep image/path AA off. Anti-aliased text matches APFill's effective K accumulation better than aliased text, because APFill itself rasterizes at high resolution and the AA edge pixels carry real ink weight.
+
+2. **Bump render DPI from 150 → 300**. Higher resolution captures thin glyph strokes and small punctuation that get under-sampled at 150 DPI, which is the other half of the under-count. APFill defaults to 300 DPI internally.
+
+K extraction formula stays `255 - max(R, G, B)` (it's correct; the issue was the render, not the formula).
+
+### Expected outcome on `book.pdf`
+
+- Avg K should rise from 2.99% → ~3.30–3.40%, within ±0.05% of APFill's 3.34%.
+- Per-page K on text pages 2/5/6/7 should land within ±0.1% of APFill values.
+- CMY unchanged (still from MuPDF).
+- Verdicts unchanged.
 
 ### Risk & rollback
 
-- **Bundle size**: +2–3 MB WASM. Loaded lazily on first ink analysis only — no impact on initial page load.
-- **Performance**: doubles per-page render time during ink analysis (one MuPDF + one PDFium render). Acceptable; ink analysis already shows a progress bar.
-- **Binding maturity**: pin the exact PDFium-WASM package version. If init fails, surface a clear error and fall back to MuPDF-only K so the feature still works.
-- **Rollback**: single commit; reverting restores current behavior.
+- **Performance**: 300 DPI is 4× the pixels of 150 DPI per page. PDFium render of an A5 page at 300 DPI ≈ 200 ms; for a 100-page book that's ~20 s of PDFium work added to ink analysis. Acceptable behind the existing progress bar; if it feels slow we can drop to 240 DPI as a compromise.
+- **Memory**: peak buffer per page ~12 MB at 300 DPI for an A4 — fine in modern browsers, freed immediately after each page.
+- **Rollback**: revert `pdfiumRender.ts` to current flags and DPI; one-line changes.
+
+### Files touched
+
+- `src/lib/pdfiumRender.ts` — change `RENDER_DPI` from 150 to 300; remove `FPDF_RENDER_NO_SMOOTHTEXT` from the flag set (keep `NO_SMOOTHIMAGE` and `NO_SMOOTHPATH`).
+
+### Validation plan
+
+After the change, re-run `book.pdf` and compare against `book.xls`:
+
+- Success: avg K within ±0.1% of 3.34%, per-page K within ±0.15%.
+- If still under by >0.2%: try the inverse — drop AA on paths too (keep only image AA), at 300 DPI.
+- If over by >0.2%: lower DPI to 240.
+- If neither lands: PDFium hybrid isn't the right tool, revert to MuPDF-only K (which was already within 3% — closer than current 11%).
 
 ### Out of scope
 
-- Replacing MuPDF for color-space detection, page count, or sheet composition.
-- Spot color (S1–S8) separation.
-- Ghostscript path (only revisit if PDFium proves insufficient).
+- Switching to Ghostscript (still the fallback if PDFium can't be tuned).
+- Changing CMY pipeline (still accurate).
 - Re-rendering on-screen previews.
 
