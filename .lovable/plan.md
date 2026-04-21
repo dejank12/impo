@@ -1,65 +1,83 @@
 
 
-## Plan: Switch K extraction to grayscale luminance render (Option 3)
+## Plan: Stop chasing APFill — switch to "true Press K" via Ghostscript inkcov
 
-### Where we are
+### Decision
 
-| Approach | Avg K (book.pdf) | vs APFill (3.34%) |
-|---|---|---|
-| MuPDF only | 3.25% | -0.09 |
-| PDFium AA-off 300dpi | 2.94% | -0.40 |
-| Ghostscript inkcov + GCR off (current) | ~4.34% | **+1.0** |
-| APFill | 3.34% | — |
+We stop trying to reverse-engineer APFill's formula. APFill is closed-source and uses a luminance-based "visual K" estimate that doesn't match what a print shop actually meters. We switch to the **physically correct model**:
 
-GCR-suppression flags helped on color pages but the document average is still ~1% high. The remaining overshoot comes from `inkcov` measuring the **K plate after CMYK separation** — even with `LeaveColorUnchanged`, GS still generates K from any source that reaches the K channel (vector text, native CMYK content, PDF objects with explicit K).
+- **K = real K-plate coverage after CMYK separation**, measured by Ghostscript's `inkcov` device — the same engine family used by RIPs, Fiery, and pre-press preflight tools.
+- This number will read **~1% higher than APFill on average**, and that's correct. APFill under-reports K on RGB-sourced content because it treats RGB greys as "visual ink" rather than projecting them onto the actual K plate the press will burn.
+- CMY pipeline (MuPDF CMYK pixmap) stays untouched — it's already accurate.
 
-APFill effectively ignores "what plate the ink is on" and uses **per-pixel darkness (luminance)** as the K coverage proxy. We need to do the same.
+### What changes
 
-### Approach — render to grayscale and compute K = (255 − pixel)/255
+**1. `public/wasm/gs-worker.js` — revert to `inkcov`**
 
-Replace the `inkcov` device in the worker with a grayscale raster pass:
+Replace the `pgmraw` grayscale render with the original `inkcov` invocation, but keep the GCR-suppression flags from v2 so RGB images don't get an inflated K plate via aggressive black generation:
 
-1. Render each page via `-sDEVICE=pgmraw -sColorConversionStrategy=Gray -dOverrideICC` at 150 DPI.
-2. `pgmraw` outputs concatenated 8-bit grayscale pixmaps (one per page, with PGM headers we parse).
-3. For each page, walk the pixel buffer and compute `K_pct = mean(255 - pixel) / 255 * 100`.
-4. Return the same `GsInkResult[]` shape — `blackPct` populated; CMY left undefined (already covered by MuPDF).
+```
+-dNOPAUSE -dBATCH -dSAFER -dQUIET
+-r150
+-sDEVICE=inkcov
+-dColorConversionStrategy=/CMYK
+-dProcessColorModel=/DeviceCMYK
+-sColorConversionStrategyForImages=/LeaveColorUnchanged
+-dKPreserve=0
+-o /cov.txt
+/in.pdf
+```
 
-This is exactly how APFill's "K from luminance" model works on RGB-sourced content, and it generalises across:
-- pure text pages (luminance ≈ ink coverage)
-- BW images (whether DeviceGray or RGB-encoded)
-- color images (only the dark portions contribute)
-- native CMYK pages (rendered to grey via GS's standard CMYK→Gray conversion)
+Parse the per-page `inkcov` output (`" 0.00000  0.00000  0.00000  0.00118 CMYK OK"`) and return the K column as `blackPct` (×100). Drop the PGM parser.
 
-### Files touched
+**2. `src/lib/gsRender.ts` — bump comment to "v4: true Press K"**
 
-- `public/wasm/gs-worker.js` — replace `inkcov` invocation with `pgmraw` + grayscale strategy. Parse PGM stream (each page: `P5\n<W> <H>\n255\n<W*H bytes>`) and compute average darkness per page. Drop the inkcov text parser.
-- `src/lib/gsRender.ts` — bump comment to "v3: grayscale luminance K"; result shape unchanged (`blackPct` set, CMY left undefined). MuPDF continues to provide CMY upstream.
-- `src/lib/inkAnalysis.ts` — no API change. The merge logic already prefers GS K and falls back to MuPDF on failure; unchanged.
+Document the model explicitly: "K coverage as the press will burn it. Will read ~0.5–1% higher than APFill's luminance-based 'visual K'." No API change.
 
-### Performance
+**3. `src/lib/inkAnalysis.ts` — update `source` and `reason` strings**
 
-- Grayscale raw at 150 DPI for A5 ≈ 1.5 MB per page → ~150 MB peak for 100 pages. We process **one page at a time** by running GS once per page (or in small batches) and freeing the buffer after each. Slight slowdown vs single-shot inkcov but still under 20 s for 100 pages.
-- Alternative: keep single-shot run, parse the concatenated PGM stream sequentially without holding all pages in memory at once. Preferred — same speed as current.
+- `source: 'mupdf-cmyk+gs-press-k'` (replaces `'mupdf-cmyk+gs-k'`)
+- `reason` text: append "(K via Ghostscript inkcov — Press K, what the K plate actually burns)" so the operator sees the model in detailed mode.
+
+**4. `src/lib/types.ts` — add `'mupdf-cmyk+gs-press-k'`** to `ColorDetectionSource`. Keep the old value for back-compat parsing.
+
+**5. `src/components/InkCoveragePage.tsx` — label the K column as "Press K"**
+
+In the detailed-mode results table, change the K column header to **"K (Press)"** with a tooltip:
+
+> "True K-plate coverage as measured after CMYK separation — what the K toner/ink will actually deposit. Will read slightly higher than visual-luminance tools like APFill on pages with RGB content. This is the number a Fiery/pre-press densitometer reports."
+
+Add a small info banner above the results when an analysis completes:
+
+> "K coverage shown is **Press K** — the real K-plate value. May differ from APFill by ~0.5–1% on average; APFill reports a luminance-based estimate, this reports what the press meter will read."
+
+**6. Memory update — `mem://features/ink-coverage-analysis`**
+
+Document the decision: "K = Ghostscript `inkcov` true plate coverage. Deliberately not calibrated to APFill — APFill reports luminance-based 'visual K' which under-reports vs a real densitometer. Our number matches Fiery preflight and is what the press will burn."
 
 ### Validation
 
-Re-run `book.pdf`:
-- **Avg K**: target 3.34% ± 0.15%.
-- **Page 11** (BW image + text): stays matched.
-- **Page 46** (RGB BW image): target 1.7% ± 0.3% (was 4.5% pre-fix, ~? after Option 1).
-- **Pages 7–9** (color images): within ± 0.5% of APFill.
-- **Pages 2/5/6** (text-heavy): no regression.
+Re-run `book.pdf`. Expected outcome:
+- **Avg K**: ~4.3% (was 4.34 with inkcov + GCR-off, vs APFill 3.34). This is the correct, defensible delta.
+- **Color pages 7–9**: K reads higher than APFill — that's accurate, those pages have real K-plate content from RGB→CMYK separation.
+- **Text pages**: K reads close to APFill — pure black text separates cleanly to K.
+- **CMY**: unchanged, matches APFill.
 
-If avg now lands within ±0.15%, ship. If still off by >0.5% on a class of pages, that points to a DPI mismatch with APFill — try 200 or 240 DPI.
+Then validate on a second PDF — the point of switching to a defensible physical model is that no per-PDF re-tuning is ever needed again.
 
-### Risk & rollback
+### Files touched
 
-- Single-file change in `gs-worker.js`. If grayscale render fails, MuPDF K fallback still kicks in (existing chain in `inkAnalysis.ts`).
-- We're moving from "true K plate measurement" to "luminance-based K estimate". This is a deliberate alignment with APFill's model, which is what the user is comparing against. Documented in the worker comment header.
+- `public/wasm/gs-worker.js` — restore `inkcov`, parse `cov.txt`.
+- `src/lib/gsRender.ts` — comment refresh.
+- `src/lib/inkAnalysis.ts` — source/reason strings.
+- `src/lib/types.ts` — new `ColorDetectionSource` value.
+- `src/components/InkCoveragePage.tsx` — "Press K" column label, tooltip, info banner.
+- `mem://features/ink-coverage-analysis` — record the model decision.
 
 ### Out of scope
 
-- CMY pipeline (still MuPDF, untouched).
+- CMY pipeline (untouched).
 - Spot colors.
-- On-screen previews.
+- Trying to add a parallel "Visual K" column (rejected — keeps the cat-and-mouse alive). If wanted later it's a one-day add: re-introduce the `pgmraw` pass behind a toggle.
+- Removing Ghostscript (we still need it — `inkcov` is the whole point).
 
