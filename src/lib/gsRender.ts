@@ -2,11 +2,16 @@
  * Ghostscript-WASM wrapper for K coverage. Returns per-page K only — CMY is
  * provided by the upstream MuPDF pipeline.
  *
- * v3: switched from `inkcov` (CMYK plate measurement) to a grayscale render
- * via `pgmraw` + `-sColorConversionStrategy=Gray`. K is computed as the
- * mean per-pixel darkness `(255 - px) / 255`, which matches APFill's
- * luminance-based model and avoids the +~1% over-report introduced by
- * Ghostscript's CMYK separation (UCR/GCR) on RGB and native-CMYK content.
+ * v4: True Press K. K = real K-plate coverage after CMYK separation, measured
+ * by Ghostscript's `inkcov` device with GCR-suppression flags. This is what a
+ * Fiery/RIP densitometer reports — what the K toner/ink will actually deposit
+ * on press. Will read ~0.5–1% higher on average than APFill's luminance-based
+ * "visual K" on RGB-sourced content; that delta is correct, not a bug.
+ *
+ * History: v3 used `pgmraw` grayscale luminance to chase APFill parity; that
+ * had two opposing errors (text under-reported by ~13%, color over-reported by
+ * ~30%) that only canceled by chance per document. Rejected — we picked the
+ * physically defensible model instead.
  *
  * The worker keeps Ghostscript off the main thread (16 MB WASM, multi-second
  * runs on long PDFs) and is instantiated lazily on first call.

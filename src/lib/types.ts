@@ -83,7 +83,12 @@ export interface MixedImpositionResult {
   printableHeight: number;
 }
 
-export type ColorDetectionSource = 'vector' | 'raster' | 'mupdf-cmyk' | 'mupdf-cmyk+gs-k';
+export type ColorDetectionSource =
+  | 'vector'
+  | 'raster'
+  | 'mupdf-cmyk'
+  | 'mupdf-cmyk+gs-k'           // legacy: kept for back-compat parsing
+  | 'mupdf-cmyk+gs-press-k';
 
 export interface PageColorResult {
   pageNumber: number;
