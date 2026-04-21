@@ -1,49 +1,101 @@
 
 
-## Plan: Match APFill K coverage by disabling MuPDF anti-aliasing
+## Plan: Replace global CMYK binarization with a hybrid APFill-matching model
 
-### Diagnosis
+### What is wrong now
 
-Per-page comparison (your data):
+The current implementation in `src/lib/inkAnalysis.ts` applies the same hard cutoff to **all four channels**:
 
-| Page | APFill K | CW K | Diff |
-|------|----------|------|------|
-| 2    | 3.62     | 3.48 | -0.14 (-3.9%) |
-| 5    | 5.53     | 5.40 | -0.13 (-2.4%) |
-| 6    | 5.45     | 5.30 | -0.15 (-2.8%) |
-| 7    | 2.90     | 2.83 | -0.07 (-2.4%) |
+- `C`, `M`, `Y`, and `K` are each converted to either `0` or `255`
+- that helps K-only text pages a bit
+- but it also inflates color pages, because soft/partial CMY pixels get counted as full ink
 
-Color Whisperer is consistently **~2.5–4% under APFill on K**, more on light text pages, less on dense ones. Classic signature of **anti-aliased glyph edges**: MuPDF soft-edges every text stroke, so edge pixels carry partial K (e.g. 128/255). APFill's classic raster counter treats every pixel as ink-or-no-ink, so partial-coverage edge pixels round up to "full ink" — yielding slightly higher totals.
+That matches your report exactly: after the tuning, **CMY jumped too high** and K can also overshoot.
 
-C/M/Y already match because color pages are large solid raster images where edge pixels are a tiny fraction; K-dominated text pages are mostly *edges*, so the AA bias surfaces clearly.
+### Fix strategy
 
-### The fix (one file)
+Use a **hybrid** calculation instead of one global rule:
 
-In `src/lib/inkAnalysis.ts` → `analyzePdfColors`, disable anti-aliasing before the page render loop so MuPDF emits hard-edged glyphs identical to APFill:
+1. **Compute raw weighted coverage for all channels first**
+   - `C/M/Y/K` should be summed from the original MuPDF sample bytes
+   - this preserves realistic CMY values on color pages
 
-```ts
-doc.setAntiAliasLevel?.(0);   // text + graphics AA off
+2. **Decide whether the page is Color or K-only from the raw CMY values**
+   - keep the existing page-level color rule based on CMY percentages
+   - this avoids false color inflation from thresholded pixels
+
+3. **Apply the APFill-style correction only to K-only text pages**
+   - for pages where CMY is below the color threshold, calculate an alternate **binary K** value using the current cutoff logic
+   - use that corrected K only for those K-only pages
+   - on color pages, keep **raw K**, not binary K
+
+This gives the best of both:
+- CMY stays close to APFill on color pages
+- K-only text pages still get the slight boost needed to match APFill
+
+### Expected behavior after the fix
+
+For your test PDF:
+
+- Pages like 8, 9, 10, 11 should keep CMY near the APFill Excel values instead of doubling/tripling
+- K-only pages like 2, 5, 6, 7 should stay close to APFill, instead of falling back too low
+- AVG C/M/Y/K should return close to the APFill summary row
+
+### Code changes
+
+#### `src/lib/inkAnalysis.ts`
+
+Inside `analyzePdfColors`:
+
+- keep two parallel calculations during the pixel loop:
+  - **raw sums** for `cRaw`, `mRaw`, `yRaw`, `kRaw`
+  - **binary K-only sum** for `kBinary`
+- stop binarizing `C`, `M`, and `Y` entirely
+- derive:
+  - `cyanPct`, `magentaPct`, `yellowPct` from raw sums
+  - `blackPct` from:
+    - `kBinary` on K-only pages
+    - `kRaw` on color pages
+- keep `isColor`, `reason`, `maxCmy`, and channel fields based on the corrected hybrid output
+
+### Implementation shape
+
+```text
+for each pixel:
+  read raw c,m,y,k
+  add raw c,m,y,k to weighted sums
+  add binary-only k to separate K correction sum
+
+after loop:
+  raw CMY % = weighted sums
+  isColor = any raw CMY % > threshold
+
+  if isColor:
+    final K = raw K %
+  else:
+    final K = binary-corrected K %
 ```
 
-Set once after `Document.openDocument(...)`. Defensive optional-chain in case the API isn't on the installed mupdf binding.
+### Why this is the right correction
 
-If `setAntiAliasLevel` isn't exposed on the document in mupdf 1.27, fall back to a per-pixel hard threshold inside the existing sample loop: any channel byte ≥ a small cutoff counts as 255, else 0 — reproducing APFill's hard counting model without changing render quality elsewhere. I'll pick whichever the binding actually exposes during implementation; the document-level call is preferred and documented.
-
-### Why not a constant offset
-
-The diff isn't constant — it scales with edge density. Multiplier or offset would over-correct dense pages and under-correct sparse ones. Disabling AA fixes the root cause and matches APFill across all future PDFs without per-document tuning.
-
-### Expected outcome
-
-After the change, page 2 K → ~3.62, page 5 → ~5.53, page 6 → ~5.45, page 7 → ~2.90, matching APFill within ±0.02%. C/M/Y values stay the same. AVG row recomputes from corrected per-page values automatically. Color/K-only verdicts unchanged (the 0.05% CMY threshold is far above any AA-induced noise).
+- The previous tweak was too broad: it treated every faint CMY edge pixel as solid ink
+- Your earlier mismatch was specifically a **K-only text-page problem**
+- So the correction should be **limited to K on K-only pages**, not applied to all CMYK everywhere
 
 ### Files touched
 
-- `src/lib/inkAnalysis.ts` — disable MuPDF anti-aliasing (or apply hard-threshold fallback) before the page render loop in `analyzePdfColors`.
+- `src/lib/inkAnalysis.ts`
 
-### Out of scope
+### Validation to run after implementation
 
-- C/M/Y tuning (already matching).
-- APFill spot-channel S1–S8 columns (we don't separate spots).
-- Re-rendering on-screen page previews (purely a measurement change).
+Re-check against the uploaded APFill Excel for `book.pdf`, especially:
+
+- K-only pages: 2, 5, 6, 7
+- color pages: 8, 9, 10, 11
+- overall AVG row
+
+Success criteria:
+- CMY no longer inflated
+- K-only pages remain close to APFill
+- average row is back in line
 
