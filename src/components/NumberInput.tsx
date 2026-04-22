@@ -26,7 +26,7 @@ const NumberInput = ({ value, onChange, min = 0, max = 100, step = 1, label, uni
         <div className="relative">
           <Input
             type="number"
-            className="h-9 w-20 text-center font-mono pr-8"
+            className="h-9 w-24 text-center font-mono pr-8"
             value={value}
             min={min}
             max={max}
