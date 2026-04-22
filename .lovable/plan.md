@@ -1,42 +1,31 @@
 
 
-## Plan: Show effective cover spine width (with adjustments)
+## Plan: Confirm spine = imposition value, and widen number inputs
 
-### Problem
-The "Spine: X mm" value next to "Real cover" shows the raw block thickness `Rt = (pages/2) × paperThickness`. It ignores the user's spine adjustments (`spineMultiplier`, `spineExtra`), so the number doesn't match the spine portion that's actually used in the cover Wr formula.
+### Part 1 — Confirmation (no code change)
+The "Spine: X mm" value now displayed is **exactly** what feeds the cover imposition. Trace:
+- `Index.tsx` computes cover dims via `calcCoverDimensions(pdfInfo, bleed, binding, rt, coverSettings)`
+- That function uses `spineMultiplier` / `spineExtra` to build `wr` (cover width)
+- The same `coverCalcDims` (line 142–146) is passed into the imposition engine for cover sheet placement
 
-### What changes
+So the breakdown shown next to "Spine:" (e.g. `6.75 mm (Rt 5.0 × 1.15 + 1.0)`) is the real cover spine used downstream. No logic change needed.
 
-In `src/pages/Index.tsx`, the cover info panel (around line 283) will display the **effective spine width on the cover**, computed per binding type, instead of the raw `Rt`.
+### Part 2 — Widen NumberInput to fit decimals
 
-Effective spine formula by binding (mirrors `calcCoverDimensions`):
+**Problem**: `NumberInput` uses `w-20` (80px) with `pr-8` (32px reserved for the "mm" suffix). Only ~48px remains for the digits, so values like `123.45` or even `12.55` get visually clipped.
 
-| Binding | Effective spine shown |
-|---|---|
-| `perfect` | `Rt + spineExtra` |
-| `perfect-sawing` | `spineMultiplier × Rt + spineExtra` |
-| `hardcover` | `spineMultiplier × Rt` (board margins/wrap don't belong to spine width) |
-| `spiral` / `saddle-stitch` / `free-bind` | `Rt` (no adjustment) |
+**File**: `src/components/NumberInput.tsx`
 
-To keep the math transparent, the displayed line will show both:
-```
-Spine: 12.5 mm  (Rt 10.0 × 1.15 + 1.0)
-```
-- Raw `Rt` first (so users still see the block thickness)
-- Followed by the adjustment breakdown in muted text, only when adjustments apply
+**Change**: 
+- Bump input width from `w-20` → `w-24` (96px) so 5-character values like `123.5` fit comfortably alongside the unit suffix.
+- Keep `pr-8` so the unit doesn't overlap digits.
+- Keep the rest of the layout (h-9, font-mono, centered) unchanged.
 
-### Files touched
-- `src/pages/Index.tsx` — replace the single `Spine` span with a small helper that computes the effective spine + breakdown string from `binding`, `Rt`, and `coverSettings`.
-- `src/lib/translations.ts` — add a key like `spineEffective` / `spineRaw` if needed for localization (en / sr-Latn / sr-Cyrl).
-
-### Out of scope
-- `calcCoverDimensions` (already correct — Wr already uses adjustments).
-- PDF export (already correct — formula lines already show the adjusted spine math).
-- `calcSpineThickness` signature (kept as raw block thickness; used elsewhere for signature splits & spiral diameter where raw is correct).
+This affects every place that uses `NumberInput`: bleed, cut marks, paper thickness, lamination, all cover settings (spineExtra, spineMultiplier, edgeInset, wrap, etc.). All benefit equally — no other component needs editing.
 
 ### Acceptance check
-1. Binding = perfect-sawing, spineMultiplier = 1.15, spineExtra = 1, 100 pages × 0.1mm paper → `Rt = 5.0 mm`, displayed spine = `6.75 mm (Rt 5.0 × 1.15 + 1.0)`.
-2. Change spineExtra to 3 → displayed spine updates to `8.75 mm` immediately.
-3. Binding = saddle-stitch → displayed spine = `5.0 mm` with no breakdown suffix.
-4. Cover Wr value stays consistent with the new spine number (Wr − 2·Wpdf − 2·bleed = displayed spine).
+1. Enter `123.45` in a NumberInput → all 6 characters visible, "mm" suffix still readable, no overlap.
+2. Enter `1.15` (spineMultiplier) → fully visible.
+3. Layout doesn't wrap or shift on the cover settings popover (popover is `w-80` = 320px, plenty of room).
+4. The "Spine: X mm (...)" line on the results panel continues to update live as the user changes spineExtra/multiplier (already working — verified in code trace).
 
