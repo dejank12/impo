@@ -13,7 +13,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion } from '@/lib/calculations';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { TranslationKey } from '@/lib/translations';
@@ -278,12 +278,36 @@ const Index = () => {
                   <div>
                     <span className="text-muted-foreground">{t('realCover')} </span>
                     <span className="font-semibold">{realCover.wr.toFixed(1)} × {realCover.hr.toFixed(1)} mm</span>
-                    {selectedPaper && (
-                      <>
-                        <span className="text-muted-foreground ml-4">{t('spine')} </span>
-                        <span className="font-semibold">{calcSpineThickness(pdfInfo.pages, selectedPaper.thickness).toFixed(1)} mm</span>
-                      </>
-                    )}
+                    {selectedPaper && (() => {
+                      const Rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
+                      let effective = Rt;
+                      let breakdown = '';
+                      if (binding === 'perfect') {
+                        const extra = coverSettings.perfect?.spineExtra ?? DEFAULT_COVER_SETTINGS.perfect.spineExtra;
+                        effective = Rt + extra;
+                        if (extra !== 0) breakdown = `Rt ${Rt.toFixed(1)} + ${extra}`;
+                      } else if (binding === 'perfect-sawing') {
+                        const mult = coverSettings.perfectSawing?.spineMultiplier ?? DEFAULT_COVER_SETTINGS.perfectSawing.spineMultiplier;
+                        const extra = coverSettings.perfectSawing?.spineExtra ?? DEFAULT_COVER_SETTINGS.perfectSawing.spineExtra;
+                        effective = mult * Rt + extra;
+                        if (mult !== 1 || extra !== 0) {
+                          breakdown = `Rt ${Rt.toFixed(1)}${mult !== 1 ? ` × ${mult}` : ''}${extra !== 0 ? ` + ${extra}` : ''}`;
+                        }
+                      } else if (binding === 'hardcover') {
+                        const mult = coverSettings.hardcover?.spineMultiplier ?? DEFAULT_COVER_SETTINGS.hardcover.spineMultiplier;
+                        effective = mult * Rt;
+                        if (mult !== 1) breakdown = `Rt ${Rt.toFixed(1)} × ${mult}`;
+                      }
+                      return (
+                        <>
+                          <span className="text-muted-foreground ml-4">{t('spine')} </span>
+                          <span className="font-semibold">{effective.toFixed(1)} mm</span>
+                          {breakdown && (
+                            <span className="text-muted-foreground ml-2">({breakdown})</span>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                   {binding === 'spiral' && selectedPaper && (
                     <div>
