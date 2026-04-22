@@ -1,61 +1,42 @@
 
 
-## Plan: Option 1 — Render free + UptimeRobot keep-alive
+## Plan: Show effective cover spine width (with adjustments)
 
-### What you'll do (once, ~10 min)
+### Problem
+The "Spine: X mm" value next to "Real cover" shows the raw block thickness `Rt = (pages/2) × paperThickness`. It ignores the user's spine adjustments (`spineMultiplier`, `spineExtra`), so the number doesn't match the spine portion that's actually used in the cover Wr formula.
 
-1. Create a GitHub repo from the bundle I generate.
-2. Connect it to Render → free Docker service auto-deploys.
-3. Add an UptimeRobot monitor pointing at `/health` every 5 min → no cold starts.
-4. Send me the Render URL.
-5. I prompt for two secrets (`INK_SERVICE_URL`, `INK_SERVICE_TOKEN`) via Lovable Cloud.
+### What changes
 
-### What I'll build
+In `src/pages/Index.tsx`, the cover info panel (around line 283) will display the **effective spine width on the cover**, computed per binding type, instead of the raw `Rt`.
 
-**A. Microservice bundle** → `/mnt/documents/gs-inkcov-service.zip`
+Effective spine formula by binding (mirrors `calcCoverDimensions`):
 
-Four files:
+| Binding | Effective spine shown |
+|---|---|
+| `perfect` | `Rt + spineExtra` |
+| `perfect-sawing` | `spineMultiplier × Rt + spineExtra` |
+| `hardcover` | `spineMultiplier × Rt` (board margins/wrap don't belong to spine width) |
+| `spiral` / `saddle-stitch` / `free-bind` | `Rt` (no adjustment) |
 
-- `main.py` — FastAPI with two routes:
-  - `GET /health` → `{ ok: true }` (for UptimeRobot pings, no auth)
-  - `POST /ink-coverage` → requires `Authorization: Bearer <INK_SERVICE_TOKEN>`. Accepts a PDF, runs `gs -dBATCH -dNOPAUSE -dQUIET -sDEVICE=inkcov -sOutputFile=- <pdf>`, parses per-page output with regex `Page\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)`, returns `{ pages: [{ page, C, M, Y, K, TAC }] }` as percentages.
-- `requirements.txt` — `fastapi`, `uvicorn[standard]`, `python-multipart`.
-- `Dockerfile` — `python:3.11-slim` + `apt-get install ghostscript` + uvicorn on `$PORT`.
-- `README.md` — step-by-step Render deploy + UptimeRobot setup + how to generate a strong bearer token.
+To keep the math transparent, the displayed line will show both:
+```
+Spine: 12.5 mm  (Rt 10.0 × 1.15 + 1.0)
+```
+- Raw `Rt` first (so users still see the block thickness)
+- Followed by the adjustment breakdown in muted text, only when adjustments apply
 
-**B. Lovable Cloud edge function** → `supabase/functions/ink-coverage-proxy/index.ts`
+### Files touched
+- `src/pages/Index.tsx` — replace the single `Spine` span with a small helper that computes the effective spine + breakdown string from `binding`, `Rt`, and `coverSettings`.
+- `src/lib/translations.ts` — add a key like `spineEffective` / `spineRaw` if needed for localization (en / sr-Latn / sr-Cyrl).
 
-- Reads `INK_SERVICE_URL` + `INK_SERVICE_TOKEN` from secrets.
-- Accepts `multipart/form-data` with `file` field; validates ≤50 MB, content-type pdf.
-- Forwards to microservice with bearer auth, returns JSON straight through.
-- CORS headers + OPTIONS preflight.
+### Out of scope
+- `calcCoverDimensions` (already correct — Wr already uses adjustments).
+- PDF export (already correct — formula lines already show the adjusted spine math).
+- `calcSpineThickness` signature (kept as raw block thickness; used elsewhere for signature splits & spiral diameter where raw is correct).
 
-**C. Frontend** → `src/lib/remoteInkService.ts` (new) + `src/lib/inkAnalysis.ts` (modified)
-
-- New `analyzePdfKCoverageRemote(file)` calls `supabase.functions.invoke('ink-coverage-proxy')`.
-- `inkAnalysis.ts` branches on a feature flag `VITE_USE_REMOTE_INKCOV`:
-  - `true` → remote service, source `mupdf-cmyk+native-press-k`
-  - falsy / failure → existing WASM fallback (no outage if microservice down)
-- Update `ColorDetectionSource` in `src/lib/types.ts`, info banner + tooltip in `InkCoveragePage.tsx`, EN+SR strings in `translations.ts`.
-
-**D. Memory** → update `mem://features/ink-coverage-analysis` with the new architecture (browser → edge function → Render microservice → native gs).
-
-### Cost & uptime
-
-- Render free: 750 hrs/mo. UptimeRobot ping every 5 min keeps the container warm 24/7 = 720 hrs/mo. Safe.
-- UptimeRobot free: up to 50 monitors at 5-min intervals.
-- Total: **$0/month, no cold starts**.
-
-### Risk & rollback
-
-- Microservice down → edge function returns 503 → frontend automatically falls back to WASM `inkcov`. No outage.
-- Wrong secrets → frontend shows toast "Remote Press K unavailable, using WASM fallback".
-
-### Delivery sequence
-
-1. I generate the zip + write deploy instructions in chat.
-2. **You deploy** to Render, set up UptimeRobot, send me the URL.
-3. I prompt for the two secrets.
-4. I deploy the edge function + ship the frontend changes.
-5. Re-run `book.pdf`, compare to APFill, confirm parity.
+### Acceptance check
+1. Binding = perfect-sawing, spineMultiplier = 1.15, spineExtra = 1, 100 pages × 0.1mm paper → `Rt = 5.0 mm`, displayed spine = `6.75 mm (Rt 5.0 × 1.15 + 1.0)`.
+2. Change spineExtra to 3 → displayed spine updates to `8.75 mm` immediately.
+3. Binding = saddle-stitch → displayed spine = `5.0 mm` with no breakdown suffix.
+4. Cover Wr value stays consistent with the new spine number (Wr − 2·Wpdf − 2·bleed = displayed spine).
 
