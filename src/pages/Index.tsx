@@ -279,11 +279,35 @@ const Index = () => {
                     <span className="text-muted-foreground">{t('realCover')} </span>
                     <span className="font-semibold">{realCover.wr.toFixed(1)} × {realCover.hr.toFixed(1)} mm</span>
                     {selectedPaper && (
-                      <>
-                        <span className="text-muted-foreground ml-4">{t('spine')} </span>
-                        <span className="font-semibold">{calcSpineThickness(pdfInfo.pages, selectedPaper.thickness).toFixed(1)} mm</span>
-                      </>
-                    )}
+                      (() => {
+                        const Rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
+                        const mult = coverSettings.spineMultiplier ?? 1;
+                        const extra = coverSettings.spineExtra ?? 0;
+                        let effective = Rt;
+                        let breakdown = '';
+                        if (binding === 'perfect') {
+                          effective = Rt + extra;
+                          if (extra !== 0) breakdown = `Rt ${Rt.toFixed(1)} + ${extra}`;
+                        } else if (binding === 'perfect-sawing') {
+                          effective = mult * Rt + extra;
+                          if (mult !== 1 || extra !== 0) {
+                            breakdown = `Rt ${Rt.toFixed(1)}${mult !== 1 ? ` × ${mult}` : ''}${extra !== 0 ? ` + ${extra}` : ''}`;
+                          }
+                        } else if (binding === 'hardcover') {
+                          effective = mult * Rt;
+                          if (mult !== 1) breakdown = `Rt ${Rt.toFixed(1)} × ${mult}`;
+                        }
+                        return (
+                          <>
+                            <span className="text-muted-foreground ml-4">{t('spine')} </span>
+                            <span className="font-semibold">{effective.toFixed(1)} mm</span>
+                            {breakdown && (
+                              <span className="text-muted-foreground ml-2">({breakdown})</span>
+                            )}
+                          </>
+                        );
+                      })()
+                    }
                   </div>
                   {binding === 'spiral' && selectedPaper && (
                     <div>
