@@ -107,7 +107,10 @@ function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number
  * Returns the free space remaining after fitting cols×rows productions
  * (with cut-mark allowance in the gaps), divided across the inter-production gaps.
  *
- *  free_h = usable_w - cols*pageW - cutMarks*(cols-1)
+ *  Cut-mark allowance is reserved on the two outer edges of the imposition
+ *  block (one allowance per outside edge), not between pages:
+ *
+ *  free_h = usable_w - cols*pageW - 2*cutMarks
  *  gap_h  = cols > 1 ? free_h / (cols - 1) : free_h
  *  (same for vertical)
  */
@@ -127,8 +130,8 @@ export function calcInterGaps(
   const pageW = orientation === 'portrait' ? wr : hr;
   const pageH = orientation === 'portrait' ? hr : wr;
 
-  const freeH = usableW - cols * pageW - cutMarks * Math.max(0, cols - 1);
-  const freeV = usableH - rows * pageH - cutMarks * Math.max(0, rows - 1);
+  const freeH = usableW - cols * pageW - 2 * cutMarks;
+  const freeV = usableH - rows * pageH - 2 * cutMarks;
 
   const gapH = cols > 1 ? freeH / (cols - 1) : freeH;
   const gapV = rows > 1 ? freeV / (rows - 1) : freeV;
