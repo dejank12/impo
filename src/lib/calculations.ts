@@ -162,12 +162,14 @@ export function calcMixedInterGaps(
   const zoneGap = (
     zone: { cols: number; rows: number; orientation: 'portrait' | 'landscape' },
     boundW: number,
-    boundH: number
+    boundH: number,
+    outerCutH: number, // cut-mark allowance along the horizontal axis (0/1/2 × cutMarks)
+    outerCutV: number  // cut-mark allowance along the vertical axis
   ) => {
     const pageW = zone.orientation === 'portrait' ? wr : hr;
     const pageH = zone.orientation === 'portrait' ? hr : wr;
-    const freeH = boundW - zone.cols * pageW - cutMarks * Math.max(0, zone.cols - 1);
-    const freeV = boundH - zone.rows * pageH - cutMarks * Math.max(0, zone.rows - 1);
+    const freeH = boundW - zone.cols * pageW - outerCutH;
+    const freeV = boundH - zone.rows * pageH - outerCutV;
     return {
       gapH: zone.cols > 1 ? freeH / (zone.cols - 1) : freeH,
       gapV: zone.rows > 1 ? freeV / (zone.rows - 1) : freeV,
@@ -175,16 +177,20 @@ export function calcMixedInterGaps(
   };
 
   if (splitDirection === 'horizontal') {
-    // zoneA on top of zoneB; split at vertical pixel `splitPosition` on the long side
+    // zoneA on top of zoneB; split at vertical pixel `splitPosition` on the long side.
+    // Horizontal axis: both zones bounded by sheet edges on both sides → 2·cutMarks.
+    // Vertical axis: each zone has one outside edge (sheet) and one split edge → 1·cutMarks.
     return {
-      zoneA: zoneGap(zoneA, usableW, splitPosition - device.longSideMargin),
-      zoneB: zoneGap(zoneB, usableW, lw - splitPosition - device.longSideMargin),
+      zoneA: zoneGap(zoneA, usableW, splitPosition - device.longSideMargin, 2 * cutMarks, cutMarks),
+      zoneB: zoneGap(zoneB, usableW, lw - splitPosition - device.longSideMargin, 2 * cutMarks, cutMarks),
     };
   } else {
-    // zoneA on left of zoneB; split at horizontal pixel `splitPosition` on the short side
+    // zoneA on left of zoneB; split at horizontal pixel `splitPosition` on the short side.
+    // Vertical axis: bounded by sheet edges on both sides → 2·cutMarks.
+    // Horizontal axis: one outside edge (sheet) and one split edge → 1·cutMarks.
     return {
-      zoneA: zoneGap(zoneA, splitPosition - effectiveShortMargin, usableH),
-      zoneB: zoneGap(zoneB, sw - splitPosition - effectiveShortMargin, usableH),
+      zoneA: zoneGap(zoneA, splitPosition - effectiveShortMargin, usableH, cutMarks, 2 * cutMarks),
+      zoneB: zoneGap(zoneB, sw - splitPosition - effectiveShortMargin, usableH, cutMarks, 2 * cutMarks),
     };
   }
 }
