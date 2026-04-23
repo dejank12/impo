@@ -107,7 +107,10 @@ function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number
  * Returns the free space remaining after fitting cols×rows productions
  * (with cut-mark allowance in the gaps), divided across the inter-production gaps.
  *
- *  free_h = usable_w - cols*pageW - cutMarks*(cols-1)
+ *  Cut-mark allowance is reserved on the two outer edges of the imposition
+ *  block (one allowance per outside edge), not between pages:
+ *
+ *  free_h = usable_w - cols*pageW - 2*cutMarks
  *  gap_h  = cols > 1 ? free_h / (cols - 1) : free_h
  *  (same for vertical)
  */
@@ -127,8 +130,8 @@ export function calcInterGaps(
   const pageW = orientation === 'portrait' ? wr : hr;
   const pageH = orientation === 'portrait' ? hr : wr;
 
-  const freeH = usableW - cols * pageW - cutMarks * Math.max(0, cols - 1);
-  const freeV = usableH - rows * pageH - cutMarks * Math.max(0, rows - 1);
+  const freeH = usableW - cols * pageW - 2 * cutMarks;
+  const freeV = usableH - rows * pageH - 2 * cutMarks;
 
   const gapH = cols > 1 ? freeH / (cols - 1) : freeH;
   const gapV = rows > 1 ? freeV / (rows - 1) : freeV;
@@ -159,12 +162,14 @@ export function calcMixedInterGaps(
   const zoneGap = (
     zone: { cols: number; rows: number; orientation: 'portrait' | 'landscape' },
     boundW: number,
-    boundH: number
+    boundH: number,
+    outerCutH: number, // cut-mark allowance along the horizontal axis (0/1/2 × cutMarks)
+    outerCutV: number  // cut-mark allowance along the vertical axis
   ) => {
     const pageW = zone.orientation === 'portrait' ? wr : hr;
     const pageH = zone.orientation === 'portrait' ? hr : wr;
-    const freeH = boundW - zone.cols * pageW - cutMarks * Math.max(0, zone.cols - 1);
-    const freeV = boundH - zone.rows * pageH - cutMarks * Math.max(0, zone.rows - 1);
+    const freeH = boundW - zone.cols * pageW - outerCutH;
+    const freeV = boundH - zone.rows * pageH - outerCutV;
     return {
       gapH: zone.cols > 1 ? freeH / (zone.cols - 1) : freeH,
       gapV: zone.rows > 1 ? freeV / (zone.rows - 1) : freeV,
@@ -172,16 +177,20 @@ export function calcMixedInterGaps(
   };
 
   if (splitDirection === 'horizontal') {
-    // zoneA on top of zoneB; split at vertical pixel `splitPosition` on the long side
+    // zoneA on top of zoneB; split at vertical pixel `splitPosition` on the long side.
+    // Horizontal axis: both zones bounded by sheet edges on both sides → 2·cutMarks.
+    // Vertical axis: each zone has one outside edge (sheet) and one split edge → 1·cutMarks.
     return {
-      zoneA: zoneGap(zoneA, usableW, splitPosition - device.longSideMargin),
-      zoneB: zoneGap(zoneB, usableW, lw - splitPosition - device.longSideMargin),
+      zoneA: zoneGap(zoneA, usableW, splitPosition - device.longSideMargin, 2 * cutMarks, cutMarks),
+      zoneB: zoneGap(zoneB, usableW, lw - splitPosition - device.longSideMargin, 2 * cutMarks, cutMarks),
     };
   } else {
-    // zoneA on left of zoneB; split at horizontal pixel `splitPosition` on the short side
+    // zoneA on left of zoneB; split at horizontal pixel `splitPosition` on the short side.
+    // Vertical axis: bounded by sheet edges on both sides → 2·cutMarks.
+    // Horizontal axis: one outside edge (sheet) and one split edge → 1·cutMarks.
     return {
-      zoneA: zoneGap(zoneA, splitPosition - effectiveShortMargin, usableH),
-      zoneB: zoneGap(zoneB, sw - splitPosition - effectiveShortMargin, usableH),
+      zoneA: zoneGap(zoneA, splitPosition - effectiveShortMargin, usableH, cutMarks, 2 * cutMarks),
+      zoneB: zoneGap(zoneB, sw - splitPosition - effectiveShortMargin, usableH, cutMarks, 2 * cutMarks),
     };
   }
 }
