@@ -300,6 +300,9 @@ export const translations = {
     scaledTotalCoverage: 'Scaled total coverage',
     doesNotFitWarning: "Productions don't fit on this sheet. Reduce N or pick a larger sheet.",
     importPdfFirst: 'Import a PDF to enable scaling.',
+    sawingProductionNote: 'Sawing/hardcover: 1 production = 2 PDF pages (press sheet is sawn in half). Enter productions, not PDF pages.',
+    productionBlock: 'Production block',
+    pdfPagesShort: 'PDF pages',
   },
   sr: {
     // Header
