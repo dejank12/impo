@@ -265,6 +265,88 @@ export function exportResultsPdf(data: ExportData) {
     y += 3;
   }
 
+  const drawSheetViz = (result: ImpositionResult, wr: number, hr: number) => {
+    checkPage(55);
+    y += 3;
+    const vizW = 80;
+    const vizH = 50;
+    const scale = Math.min(vizW / result.paper.width, vizH / result.paper.height);
+    const sw = result.paper.width * scale;
+    const sh = result.paper.height * scale;
+    const vizX = margin;
+    const vizY = y;
+    doc.setFillColor(240, 240, 240);
+    doc.setDrawColor(180);
+    doc.rect(vizX, vizY, sw, sh, 'FD');
+    const pageWv = (result.orientation === 'portrait' ? wr : hr) * scale;
+    const pageHv = (result.orientation === 'portrait' ? hr : wr) * scale;
+    const gridW = result.cols * pageWv;
+    const gridH = result.rows * pageHv;
+    const offX = vizX + (sw - gridW) / 2;
+    const offY = vizY + (sh - gridH) / 2;
+    doc.setFillColor(200, 220, 255);
+    doc.setDrawColor(60, 100, 180);
+    for (let c = 0; c < result.cols; c++) {
+      for (let r = 0; r < result.rows; r++) {
+        doc.rect(offX + c * pageWv + 0.5, offY + r * pageHv + 0.5, pageWv - 1, pageHv - 1, 'FD');
+      }
+    }
+    y += sh + 8;
+  };
+
+  const drawMixedSheetViz = (mixed: MixedImpositionResult, wr: number, hr: number) => {
+    checkPage(55);
+    y += 3;
+    const vizW = 80;
+    const vizH = 50;
+    const scale = Math.min(vizW / mixed.paper.width, vizH / mixed.paper.height);
+    const sw = mixed.paper.width * scale;
+    const sh = mixed.paper.height * scale;
+    const vizX = margin;
+    const vizY = y;
+    doc.setFillColor(240, 240, 240);
+    doc.setDrawColor(180);
+    doc.rect(vizX, vizY, sw, sh, 'FD');
+
+    const pageWA = (mixed.zoneA.orientation === 'portrait' ? wr : hr) * scale;
+    const pageHA = (mixed.zoneA.orientation === 'portrait' ? hr : wr) * scale;
+    const pageWB = (mixed.zoneB.orientation === 'portrait' ? wr : hr) * scale;
+    const pageHB = (mixed.zoneB.orientation === 'portrait' ? hr : wr) * scale;
+    const splitPx = mixed.splitPosition * scale;
+
+    const drawZone = (cols: number, rows: number, pw: number, ph: number, zx: number, zy: number, zw: number, zh: number, fill: [number, number, number], stroke: [number, number, number]) => {
+      const gW = cols * pw;
+      const gH = rows * ph;
+      const oX = zx + (zw - gW) / 2;
+      const oY = zy + (zh - gH) / 2;
+      doc.setFillColor(fill[0], fill[1], fill[2]);
+      doc.setDrawColor(stroke[0], stroke[1], stroke[2]);
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          doc.rect(oX + c * pw + 0.5, oY + r * ph + 0.5, pw - 1, ph - 1, 'FD');
+        }
+      }
+    };
+
+    if (mixed.splitDirection === 'horizontal') {
+      drawZone(mixed.zoneA.cols, mixed.zoneA.rows, pageWA, pageHA, vizX, vizY, sw, splitPx, [200, 220, 255], [60, 100, 180]);
+      drawZone(mixed.zoneB.cols, mixed.zoneB.rows, pageWB, pageHB, vizX, vizY + splitPx, sw, sh - splitPx, [200, 240, 210], [50, 160, 90]);
+      doc.setDrawColor(220, 50, 50);
+      doc.setLineDashPattern([1.5, 1], 0);
+      doc.line(vizX, vizY + splitPx, vizX + sw, vizY + splitPx);
+      doc.setLineDashPattern([], 0);
+    } else {
+      drawZone(mixed.zoneA.cols, mixed.zoneA.rows, pageWA, pageHA, vizX, vizY, splitPx, sh, [200, 220, 255], [60, 100, 180]);
+      drawZone(mixed.zoneB.cols, mixed.zoneB.rows, pageWB, pageHB, vizX + splitPx, vizY, sw - splitPx, sh, [200, 240, 210], [50, 160, 90]);
+      doc.setDrawColor(220, 50, 50);
+      doc.setLineDashPattern([1.5, 1], 0);
+      doc.line(vizX + splitPx, vizY, vizX + splitPx, vizY + sh);
+      doc.setLineDashPattern([], 0);
+    }
+    doc.setDrawColor(0);
+    y += sh + 8;
+  };
+
   const drawResult = (title: string, result: ImpositionResult, wr: number, hr: number, suggestions: OptimizationSuggestion[]) => {
     sectionTitle(title);
     labelValue(t('pdfDevice'), result.device.name);
@@ -296,32 +378,7 @@ export function exportResultsPdf(data: ExportData) {
     doc.text(`${t('pdfTotal')} = ${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`, margin + 5, y); y += 5;
 
     // visualization
-    checkPage(55);
-    y += 3;
-    const vizW = 80;
-    const vizH = 50;
-    const scale = Math.min(vizW / result.paper.width, vizH / result.paper.height);
-    const sw = result.paper.width * scale;
-    const sh = result.paper.height * scale;
-    const vizX = margin;
-    const vizY = y;
-    doc.setFillColor(240, 240, 240);
-    doc.setDrawColor(180);
-    doc.rect(vizX, vizY, sw, sh, 'FD');
-    const pageWv = (result.orientation === 'portrait' ? wr : hr) * scale;
-    const pageHv = (result.orientation === 'portrait' ? hr : wr) * scale;
-    const gridW = result.cols * pageWv;
-    const gridH = result.rows * pageHv;
-    const offX = vizX + (sw - gridW) / 2;
-    const offY = vizY + (sh - gridH) / 2;
-    doc.setFillColor(200, 220, 255);
-    doc.setDrawColor(60, 100, 180);
-    for (let c = 0; c < result.cols; c++) {
-      for (let r = 0; r < result.rows; r++) {
-        doc.rect(offX + c * pageWv + 0.5, offY + r * pageHv + 0.5, pageWv - 1, pageHv - 1, 'FD');
-      }
-    }
-    y += sh + 8;
+    drawSheetViz(result, wr, hr);
 
     if (suggestions.length > 0) {
       checkPage(10 + suggestions.length * 5);
@@ -361,6 +418,12 @@ export function exportResultsPdf(data: ExportData) {
       labelValue(t('pdfLayout'), `${data.singleCheckBlock.cols} x ${data.singleCheckBlock.rows} = ${data.singleCheckBlock.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
       labelValue(t('pdfOrientation'), data.singleCheckBlock.orientation === 'portrait' ? t('portrait') : t('landscape'));
       labelValue(t('pdfWaste'), `${data.singleCheckBlock.waste}%`);
+      {
+        const { gapH, gapV } = calcInterGaps(data.singleCheckBlock, data.wrBlock, data.hrBlock, data.cutMarks);
+        if (data.singleCheckBlock.cols > 1) labelValue(t('gapBetweenColumns').replace(':', ''), `${gapH.toFixed(1)} mm`);
+        if (data.singleCheckBlock.rows > 1) labelValue(t('gapBetweenRows').replace(':', ''), `${gapV.toFixed(1)} mm`);
+      }
+      drawSheetViz(data.singleCheckBlock, data.wrBlock, data.hrBlock);
     }
     if (data.singleCheckCover) {
       y += 2;
@@ -370,6 +433,14 @@ export function exportResultsPdf(data: ExportData) {
       labelValue(t('pdfLayout'), `${data.singleCheckCover.cols} x ${data.singleCheckCover.rows} = ${data.singleCheckCover.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
       labelValue(t('pdfOrientation'), data.singleCheckCover.orientation === 'portrait' ? t('portrait') : t('landscape'));
       labelValue(t('pdfWaste'), `${data.singleCheckCover.waste}%`);
+      {
+        const wrC = data.wrCover ?? data.wrBlock;
+        const hrC = data.hrCover ?? data.hrBlock;
+        const { gapH, gapV } = calcInterGaps(data.singleCheckCover, wrC, hrC, data.cutMarks);
+        if (data.singleCheckCover.cols > 1) labelValue(t('gapBetweenColumns').replace(':', ''), `${gapH.toFixed(1)} mm`);
+        if (data.singleCheckCover.rows > 1) labelValue(t('gapBetweenRows').replace(':', ''), `${gapV.toFixed(1)} mm`);
+        drawSheetViz(data.singleCheckCover, wrC, hrC);
+      }
     }
   }
 
@@ -390,6 +461,11 @@ export function exportResultsPdf(data: ExportData) {
       if (mixed.zoneA.rows > 1) labelValue(t('pdfZoneARows'), `${gaps.zoneA.gapV.toFixed(1)} mm`);
       if (mixed.zoneB.cols > 1) labelValue(t('pdfZoneBCols'), `${gaps.zoneB.gapH.toFixed(1)} mm`);
       if (mixed.zoneB.rows > 1) labelValue(t('pdfZoneBRows'), `${gaps.zoneB.gapV.toFixed(1)} mm`);
+    }
+    {
+      const wr = mixed === data.mixedBlockResult ? data.wrBlock : (data.wrCover ?? data.wrBlock);
+      const hr = mixed === data.mixedBlockResult ? data.hrBlock : (data.hrCover ?? data.hrBlock);
+      drawMixedSheetViz(mixed, wr, hr);
     }
     y += 4;
   };
