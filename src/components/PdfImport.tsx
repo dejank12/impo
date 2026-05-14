@@ -23,7 +23,8 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
     setLoading(true);
     try {
       const pdfjsLib = await import('pdfjs-dist');
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+      const workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
 
       const arrayBuffer = await file.arrayBuffer();
 
