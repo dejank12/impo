@@ -16,7 +16,8 @@ import PaperSelector from '@/components/PaperSelector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
-import { detectColorSpace, analyzePdfColors, composeSheets, composeSides } from '@/lib/inkAnalysis';
+import { detectColorSpace, analyzePdfColors, composeSheets, composeSides, type CmykOverride } from '@/lib/inkAnalysis';
+import { parseApfillXls } from '@/lib/apfillImport';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
@@ -60,6 +61,10 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [userEditedN, setUserEditedN] = useState(false);
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const apfillRef = useRef<HTMLInputElement>(null);
+  const [apfillOverride, setApfillOverride] = useState<CmykOverride | null>(null);
+  const [apfillFileName, setApfillFileName] = useState<string>('');
+  const [apfillError, setApfillError] = useState<string>('');
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
@@ -111,6 +116,26 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     }
   };
 
+  const handleApfillFile = async (file: File) => {
+    setApfillError('');
+    try {
+      const buf = await file.arrayBuffer();
+      const map = parseApfillXls(buf);
+      setApfillOverride(map);
+      setApfillFileName(file.name);
+      // Force re-analysis so override is applied.
+      setPageResults(null);
+      setSheetResults(null);
+      if (pdfPages > 0 && map.size !== pdfPages) {
+        setApfillError(`APFill has ${map.size} pages, PDF has ${pdfPages}. Pages without an APFill row will fall back to the built-in measurement.`);
+      }
+    } catch (e) {
+      setApfillError(String((e as Error).message ?? e));
+      setApfillOverride(null);
+      setApfillFileName('');
+    }
+  };
+
   // Auto-recompose sheets when binding/signature changes
   useEffect(() => {
     if (pageResults) {
@@ -138,9 +163,11 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     setAnalyzing(true);
     setProgress({ current: 0, total: pdfPages });
     try {
-      const results = await analyzePdfColors(pdfData.slice(0), (current, total) => {
-        setProgress({ current, total });
-      });
+      const results = await analyzePdfColors(
+        pdfData.slice(0),
+        (current, total) => setProgress({ current, total }),
+        apfillOverride ?? undefined,
+      );
       setPageResults(results);
     } catch (err) {
       console.error('Analysis error:', err);
