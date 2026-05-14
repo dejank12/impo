@@ -300,6 +300,9 @@ export const translations = {
     scaledTotalCoverage: 'Scaled total coverage',
     doesNotFitWarning: "Productions don't fit on this sheet. Reduce N or pick a larger sheet.",
     importPdfFirst: 'Import a PDF to enable scaling.',
+    sawingProductionNote: 'Sawing/hardcover: 1 production = 2 PDF pages (press sheet is sawn in half). Enter productions, not PDF pages.',
+    productionBlock: 'Production block',
+    pdfPagesShort: 'PDF pages',
   },
   sr: {
     // Header
@@ -600,6 +603,9 @@ export const translations = {
     scaledTotalCoverage: 'Skalirana ukupna pokrivenost',
     doesNotFitWarning: 'Proizvodi ne staju na ovaj tabak. Smanji N ili izaberi veći tabak.',
     importPdfFirst: 'Učitaj PDF da omogućiš skaliranje.',
+    sawingProductionNote: 'Šivenje/tvrdi povez: 1 proizvod = 2 PDF stranice (tabak se reže na pola). Unesi broj proizvoda, ne PDF stranica.',
+    productionBlock: 'Proizvodni blok',
+    pdfPagesShort: 'PDF stranica',
   },
 } as const;
 
