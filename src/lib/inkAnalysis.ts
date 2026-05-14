@@ -1,5 +1,7 @@
 import { BindingType, PageColorResult, SheetColorResult, DetectedColorSpace, ColorDetectionSource } from './types';
-import { analyzePdfKCoverage } from './gsRender';
+
+/** Optional per-page CMYK override (e.g. imported from APFill .xls). Values 0–100. */
+export type CmykOverride = Map<number, { C: number; M: number; Y: number; K: number }>;
 
 /**
  * Detect dominant color space by scanning raw PDF bytes for colorspace entries.
@@ -58,7 +60,8 @@ function loadMupdf() {
  */
 export async function analyzePdfColors(
   data: ArrayBuffer,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  apfillOverride?: CmykOverride
 ): Promise<PageColorResult[]> {
   const mupdf = await loadMupdf();
   const { Document, ColorSpace, Matrix } = mupdf;
@@ -69,21 +72,6 @@ export async function analyzePdfColors(
 
   const scale = RENDER_DPI / 72;
   const matrix = Matrix.scale(scale, scale);
-
-  // Run Ghostscript's `inkcov` first — its K coverage matches APFill (same
-  // engine family). If Ghostscript fails to load or run, fall back to
-  // MuPDF-derived K so the analysis still completes.
-  let gsK: Map<number, number> | null = null;
-  try {
-    const kResults = await analyzePdfKCoverage(data, (cur, tot) => {
-      // Treat the Ghostscript pass as the first half of progress (0–50%).
-      onProgress?.(Math.ceil((cur / tot) * (numPages / 2)), numPages);
-    });
-    gsK = new Map(kResults.map(r => [r.pageNumber, r.blackPct]));
-  } catch (err) {
-    console.warn('Ghostscript K analysis failed, falling back to MuPDF K:', err);
-    gsK = null;
-  }
 
   for (let i = 0; i < numPages; i++) {
     onProgress?.(i + 1, numPages);
@@ -123,19 +111,22 @@ export async function analyzePdfColors(
       const magentaPct = (mSum / denom) * 100;
       const yellowPct = (ySum / denom) * 100;
       const mupdfBlackPct = (kSum / denom) * 100;
-      // Prefer Ghostscript inkcov K (true Press K — real K-plate coverage
-      // after CMYK separation, matches Fiery/RIP densitometers). Fall back to
-      // MuPDF if Ghostscript failed.
-      const gsVal = gsK?.get(i + 1);
-      const useGs = gsVal !== undefined && gsVal >= 0;
-      const blackPct = useGs ? (gsVal as number) : mupdfBlackPct;
-      const kSource: ColorDetectionSource = useGs ? 'mupdf-cmyk+gs-press-k' : 'mupdf-cmyk';
+      // K is measured from the same DeviceCMYK pixmap as C/M/Y. Matches APFill
+      // within ~1%. The previous Ghostscript inkcov pipeline applied
+      // black-generation/UCR during separation and inflated K ~4× on
+      // RGB-source pages; rejected.
+      const apf = apfillOverride?.get(i + 1);
+      const cyanFinal     = apf ? apf.C : cyanPct;
+      const magentaFinal  = apf ? apf.M : magentaPct;
+      const yellowFinal   = apf ? apf.Y : yellowPct;
+      const blackPct      = apf ? apf.K : mupdfBlackPct;
+      const kSource: ColorDetectionSource = apf ? 'apfill-xls' : 'mupdf-cmyk';
       const colorRatioPct = totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0;
 
       const isColor =
-        cyanPct > PAGE_COLOR_THRESHOLD_PERCENT ||
-        magentaPct > PAGE_COLOR_THRESHOLD_PERCENT ||
-        yellowPct > PAGE_COLOR_THRESHOLD_PERCENT;
+        cyanFinal    > PAGE_COLOR_THRESHOLD_PERCENT ||
+        magentaFinal > PAGE_COLOR_THRESHOLD_PERCENT ||
+        yellowFinal  > PAGE_COLOR_THRESHOLD_PERCENT;
 
       result = {
         pageNumber: i + 1,
@@ -143,20 +134,16 @@ export async function analyzePdfColors(
         colorPixelRatio: Math.round(colorRatioPct * 100) / 100,
         maxCmy: Math.round((maxCmyVal / 255) * 10000) / 10000,
         kInk: Math.round((blackPct / 100) * 10000) / 10000,
-        cyan: Math.round(cyanPct * 1000) / 1000,
-        magenta: Math.round(magentaPct * 1000) / 1000,
-        yellow: Math.round(yellowPct * 1000) / 1000,
+        cyan: Math.round(cyanFinal * 1000) / 1000,
+        magenta: Math.round(magentaFinal * 1000) / 1000,
+        yellow: Math.round(yellowFinal * 1000) / 1000,
         black: Math.round(blackPct * 1000) / 1000,
         source: kSource,
         reason: isColor
-          ? `CMY coverage C=${cyanPct.toFixed(3)}% M=${magentaPct.toFixed(3)}% Y=${yellowPct.toFixed(3)}%` +
-            (useGs
-              ? ' (K via Ghostscript inkcov — Press K, what the K plate actually burns)'
-              : ' (K via MuPDF fallback)')
+          ? `CMY coverage C=${cyanFinal.toFixed(3)}% M=${magentaFinal.toFixed(3)}% Y=${yellowFinal.toFixed(3)}%` +
+            (apf ? ' (imported from APFill XLS)' : ' (MuPDF CMYK pixmap)')
           : `K-only (CMY all < ${PAGE_COLOR_THRESHOLD_PERCENT}%)` +
-            (useGs
-              ? ' (K via Ghostscript inkcov — Press K, what the K plate actually burns)'
-              : ' (K via MuPDF fallback)'),
+            (apf ? ' (imported from APFill XLS)' : ' (MuPDF CMYK pixmap)'),
       };
 
       pixmap.destroy();

@@ -1,0 +1,56 @@
+import * as XLSX from 'xlsx';
+import type { CmykOverride } from './inkAnalysis';
+
+/**
+ * Parse an APFill `*.CMYK_COVERAGE.xls` workbook.
+ *
+ * The "Results" sheet layout (observed in v11.x):
+ *   row 0: title
+ *   row 1: MAX  C  M  Y  K …
+ *   row 2: SUM  C  M  Y  K …
+ *   row 3: AVG  C  M  Y  K …
+ *   row 5: header  Page  C  M  Y  K  S1..S8  Resolution  Width  Height
+ *   row 6+: per-page rows
+ */
+export function parseApfillXls(data: ArrayBuffer): CmykOverride {
+  const wb = XLSX.read(data, { type: 'array' });
+  const sheetName = wb.SheetNames.find(n => /result/i.test(n)) ?? wb.SheetNames[0];
+  const sheet = wb.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false });
+
+  // Find header row containing "Page" then "C", "M", "Y", "K".
+  let headerIdx = -1;
+  for (let i = 0; i < Math.min(rows.length, 30); i++) {
+    const r = rows[i] as unknown[];
+    if (
+      String(r[0] ?? '').trim().toLowerCase() === 'page' &&
+      String(r[1] ?? '').trim().toUpperCase() === 'C' &&
+      String(r[2] ?? '').trim().toUpperCase() === 'M' &&
+      String(r[3] ?? '').trim().toUpperCase() === 'Y' &&
+      String(r[4] ?? '').trim().toUpperCase() === 'K'
+    ) {
+      headerIdx = i;
+      break;
+    }
+  }
+  if (headerIdx === -1) {
+    throw new Error('APFill XLS: could not locate "Page | C | M | Y | K" header row.');
+  }
+
+  const out: CmykOverride = new Map();
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i] as unknown[];
+    const page = Number(r[0]);
+    if (!Number.isFinite(page) || page < 1) continue;
+    const C = Number(r[1]);
+    const M = Number(r[2]);
+    const Y = Number(r[3]);
+    const K = Number(r[4]);
+    if (![C, M, Y, K].every(Number.isFinite)) continue;
+    out.set(page, { C, M, Y, K });
+  }
+  if (out.size === 0) {
+    throw new Error('APFill XLS: no per-page rows found.');
+  }
+  return out;
+}

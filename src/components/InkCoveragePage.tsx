@@ -16,7 +16,8 @@ import PaperSelector from '@/components/PaperSelector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
-import { detectColorSpace, analyzePdfColors, composeSheets, composeSides } from '@/lib/inkAnalysis';
+import { detectColorSpace, analyzePdfColors, composeSheets, composeSides, type CmykOverride } from '@/lib/inkAnalysis';
+import { parseApfillXls } from '@/lib/apfillImport';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
@@ -60,6 +61,10 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [userEditedN, setUserEditedN] = useState(false);
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const apfillRef = useRef<HTMLInputElement>(null);
+  const [apfillOverride, setApfillOverride] = useState<CmykOverride | null>(null);
+  const [apfillFileName, setApfillFileName] = useState<string>('');
+  const [apfillError, setApfillError] = useState<string>('');
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
@@ -111,6 +116,26 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     }
   };
 
+  const handleApfillFile = async (file: File) => {
+    setApfillError('');
+    try {
+      const buf = await file.arrayBuffer();
+      const map = parseApfillXls(buf);
+      setApfillOverride(map);
+      setApfillFileName(file.name);
+      // Force re-analysis so override is applied.
+      setPageResults(null);
+      setSheetResults(null);
+      if (pdfPages > 0 && map.size !== pdfPages) {
+        setApfillError(`APFill has ${map.size} pages, PDF has ${pdfPages}. Pages without an APFill row will fall back to the built-in measurement.`);
+      }
+    } catch (e) {
+      setApfillError(String((e as Error).message ?? e));
+      setApfillOverride(null);
+      setApfillFileName('');
+    }
+  };
+
   // Auto-recompose sheets when binding/signature changes
   useEffect(() => {
     if (pageResults) {
@@ -138,9 +163,11 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     setAnalyzing(true);
     setProgress({ current: 0, total: pdfPages });
     try {
-      const results = await analyzePdfColors(pdfData.slice(0), (current, total) => {
-        setProgress({ current, total });
-      });
+      const results = await analyzePdfColors(
+        pdfData.slice(0),
+        (current, total) => setProgress({ current, total }),
+        apfillOverride ?? undefined,
+      );
       setPageResults(results);
     } catch (err) {
       console.error('Analysis error:', err);
@@ -336,7 +363,49 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             <Upload className="h-4 w-4" />
             {t('importPdf')}
           </Button>
+          <input
+            ref={apfillRef}
+            type="file"
+            accept=".xls,.xlsx"
+            className="hidden"
+            onChange={e => e.target.files?.[0] && handleApfillFile(e.target.files[0])}
+          />
+          <Button
+            variant="outline"
+            onClick={() => apfillRef.current?.click()}
+            className="gap-2"
+            title="Optional: import APFill .xls for authoritative CMYK values"
+          >
+            <FileDown className="h-4 w-4" />
+            Import APFill .xls
+          </Button>
+          {apfillFileName && (
+            <div className="flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/5 px-3 py-1.5 text-xs">
+              <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />
+              <span className="font-medium">{apfillFileName}</span>
+              <span className="text-muted-foreground">({apfillOverride?.size ?? 0} pages)</span>
+              <button
+                type="button"
+                className="ml-1 text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setApfillOverride(null);
+                  setApfillFileName('');
+                  setApfillError('');
+                  setPageResults(null);
+                  setSheetResults(null);
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </div>
+        {apfillError && (
+          <Alert className="border-amber-500/50 bg-amber-500/5">
+            <AlertTriangle className="h-4 w-4 text-amber-500" />
+            <AlertDescription className="text-sm">{apfillError}</AlertDescription>
+          </Alert>
+        )}
 
         {pdfData && (
           <div className="space-y-3">
@@ -766,7 +835,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                             {p.black !== undefined ? p.black.toFixed(2) : (p.kInk !== undefined ? (p.kInk * 100).toFixed(2) : '—')}
                           </td>
                           <td className="py-1.5 px-3 font-mono text-muted-foreground">
-                            {p.source === 'mupdf-cmyk+gs-press-k' || p.source === 'mupdf-cmyk+gs-k'
+                            {p.source === 'apfill-xls' ? (
+                              <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white">APFill</Badge>
+                            ) : p.source === 'mupdf-cmyk+gs-press-k' || p.source === 'mupdf-cmyk+gs-k'
                               ? t('sourcePressK')
                               : p.source === 'mupdf-cmyk'
                               ? t('sourceMupdf')
