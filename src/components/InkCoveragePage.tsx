@@ -737,6 +737,12 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                               </div>
                             </div>
 
+                            {pagesPerProduction === 2 && (
+                              <div className="text-xs text-muted-foreground bg-primary/5 border border-primary/20 rounded-md px-3 py-2">
+                                {t('sawingProductionNote')}
+                              </div>
+                            )}
+
                             {targetPaperId === 'custom' && (
                               <div className="grid grid-cols-2 gap-3">
                                 <NumberInput label={t('width')} value={customW} onChange={setCustomW} min={1} max={2000} step={1} unit="mm" />
@@ -746,6 +752,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
                             <div className="text-xs text-muted-foreground font-mono">
                               PDF: {pdfDimensions.w.toFixed(0)}×{pdfDimensions.h.toFixed(0)} mm
+                              {pagesPerProduction === 2 && (
+                                <> · {t('productionBlock')}: {(pdfDimensions.w * 2).toFixed(0)}×{pdfDimensions.h.toFixed(0)} mm (2 × PDF)</>
+                              )}
                               {targetSheet && <> · {t('targetSheetSize')}: {targetSheet.w.toFixed(0)}×{targetSheet.h.toFixed(0)} mm</>}
                             </div>
 
@@ -758,7 +767,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                                   {scaledTotal.toFixed(2)}%
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-1.5">
-                                  {targetSheet?.w.toFixed(0)}×{targetSheet?.h.toFixed(0)} mm · {productionsN} {t('productionsPerSheet').toLowerCase()} · {t('sheetFill')} {(k * 100).toFixed(1)}%
+                                  {targetSheet?.w.toFixed(0)}×{targetSheet?.h.toFixed(0)} mm · {productionsN} {t('productionsPerSheet').toLowerCase()}{pagesPerProduction === 2 ? ` (${productionsN * 2} ${t('pdfPagesShort')})` : ''} · {t('sheetFill')} {(k * 100).toFixed(1)}%
                                 </div>
                               </div>
                             )}
