@@ -281,7 +281,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
   const sPdf = pdfDimensions ? pdfDimensions.w * pdfDimensions.h : 0;
   const sNew = targetSheet ? targetSheet.w * targetSheet.h : 0;
-  const suggestedN = sPdf > 0 && sNew > 0 ? Math.max(1, Math.floor(sNew / sPdf)) : 1;
+  const pagesPerProduction = (binding === 'perfect-sawing' || binding === 'hardcover') ? 2 : 1;
+  const sProd = sPdf * pagesPerProduction;
+  const suggestedN = sProd > 0 && sNew > 0 ? Math.max(1, Math.floor(sNew / sProd)) : 1;
 
   // Auto-update suggestion when sheet changes (unless user edited)
   useEffect(() => {
@@ -295,9 +297,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     setUserEditedN(false);
   }, [targetPaperId, customW, customH]);
 
-  const k = sPdf > 0 && sNew > 0 ? (productionsN * sPdf) / sNew : 0;
+  const k = sProd > 0 && sNew > 0 ? (productionsN * sProd) / sNew : 0;
   const fitsOk = k > 0 && k <= 1;
-  const neededArea = productionsN * sPdf;
+  const neededArea = productionsN * sProd;
   const scaledTotal = avgCoverage && fitsOk ? avgCoverage.total * k : null;
 
   const insertionGuide = useMemo(() => {
