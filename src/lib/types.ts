@@ -88,7 +88,8 @@ export type ColorDetectionSource =
   | 'raster'
   | 'mupdf-cmyk'
   | 'mupdf-cmyk+gs-k'           // legacy: kept for back-compat parsing
-  | 'mupdf-cmyk+gs-press-k';
+  | 'mupdf-cmyk+gs-press-k'
+  | 'apfill-xls';
 
 export interface PageColorResult {
   pageNumber: number;
