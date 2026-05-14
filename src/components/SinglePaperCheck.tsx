@@ -124,13 +124,14 @@ const SinglePaperCheck = ({
   }, [blockResults, coverResultsList, selectedDevice, selectedPaper, onResultsChange]);
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className="flex items-center gap-2 w-full text-left py-2 group">
-        <Search className="h-4 w-4 text-muted-foreground" />
-        <span className="font-semibold text-sm">{t('checkSpecificPaper')}</span>
-        <ChevronDown className={`h-4 w-4 text-muted-foreground ml-auto transition-transform ${open ? 'rotate-180' : ''}`} />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-4 pt-3">
+    <div className="rounded-lg border-2 border-primary/40 bg-primary/5 p-4 mt-2">
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger className="flex items-center gap-2 w-full text-left py-1 group">
+          <Search className="h-5 w-5 text-primary" />
+          <span className="font-bold text-base text-primary">{t('checkSpecificPaper')}</span>
+          <ChevronDown className={`h-4 w-4 text-muted-foreground ml-auto transition-transform ${open ? 'rotate-180' : ''}`} />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4 pt-3">
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-muted-foreground">{t('device')}</label>
@@ -217,8 +218,9 @@ const SinglePaperCheck = ({
             <SuggestionsList suggestions={coverSuggestions} />
           </div>
         )}
-      </CollapsibleContent>
-    </Collapsible>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   );
 };
 
