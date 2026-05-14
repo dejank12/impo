@@ -103,7 +103,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
     // Get page count + page-1 dimensions via pdfjs (pts → mm)
     const pdfjsLib = await import('pdfjs-dist');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+    const workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
     const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     setPdfPages(doc.numPages);
     try {
