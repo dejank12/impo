@@ -835,7 +835,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                             {p.black !== undefined ? p.black.toFixed(2) : (p.kInk !== undefined ? (p.kInk * 100).toFixed(2) : '—')}
                           </td>
                           <td className="py-1.5 px-3 font-mono text-muted-foreground">
-                            {p.source === 'mupdf-cmyk+gs-press-k' || p.source === 'mupdf-cmyk+gs-k'
+                            {p.source === 'apfill-xls' ? (
+                              <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white">APFill</Badge>
+                            ) : p.source === 'mupdf-cmyk+gs-press-k' || p.source === 'mupdf-cmyk+gs-k'
                               ? t('sourcePressK')
                               : p.source === 'mupdf-cmyk'
                               ? t('sourceMupdf')
