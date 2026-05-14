@@ -603,6 +603,9 @@ export const translations = {
     scaledTotalCoverage: 'Skalirana ukupna pokrivenost',
     doesNotFitWarning: 'Proizvodi ne staju na ovaj tabak. Smanji N ili izaberi veći tabak.',
     importPdfFirst: 'Učitaj PDF da omogućiš skaliranje.',
+    sawingProductionNote: 'Šivenje/tvrdi povez: 1 proizvod = 2 PDF stranice (tabak se reže na pola). Unesi broj proizvoda, ne PDF stranica.',
+    productionBlock: 'Proizvodni blok',
+    pdfPagesShort: 'PDF stranica',
   },
 } as const;
 
