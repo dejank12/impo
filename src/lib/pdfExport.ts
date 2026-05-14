@@ -319,8 +319,8 @@ export function exportResultsPdf(data: ExportData) {
       const gH = rows * ph;
       const oX = zx + (zw - gW) / 2;
       const oY = zy + (zh - gH) / 2;
-      doc.setFillColor(...fill);
-      doc.setDrawColor(...stroke);
+      doc.setFillColor(fill[0], fill[1], fill[2]);
+      doc.setDrawColor(stroke[0], stroke[1], stroke[2]);
       for (let c = 0; c < cols; c++) {
         for (let r = 0; r < rows; r++) {
           doc.rect(oX + c * pw + 0.5, oY + r * ph + 0.5, pw - 1, ph - 1, 'FD');
