@@ -363,7 +363,49 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             <Upload className="h-4 w-4" />
             {t('importPdf')}
           </Button>
+          <input
+            ref={apfillRef}
+            type="file"
+            accept=".xls,.xlsx"
+            className="hidden"
+            onChange={e => e.target.files?.[0] && handleApfillFile(e.target.files[0])}
+          />
+          <Button
+            variant="outline"
+            onClick={() => apfillRef.current?.click()}
+            className="gap-2"
+            title="Optional: import APFill .xls for authoritative CMYK values"
+          >
+            <FileDown className="h-4 w-4" />
+            Import APFill .xls
+          </Button>
+          {apfillFileName && (
+            <div className="flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/5 px-3 py-1.5 text-xs">
+              <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />
+              <span className="font-medium">{apfillFileName}</span>
+              <span className="text-muted-foreground">({apfillOverride?.size ?? 0} pages)</span>
+              <button
+                type="button"
+                className="ml-1 text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setApfillOverride(null);
+                  setApfillFileName('');
+                  setApfillError('');
+                  setPageResults(null);
+                  setSheetResults(null);
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </div>
+        {apfillError && (
+          <Alert className="border-amber-500/50 bg-amber-500/5">
+            <AlertTriangle className="h-4 w-4 text-amber-500" />
+            <AlertDescription className="text-sm">{apfillError}</AlertDescription>
+          </Alert>
+        )}
 
         {pdfData && (
           <div className="space-y-3">
