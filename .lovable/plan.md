@@ -1,68 +1,48 @@
-## Problem
+## Goal
 
-For `savcic.pdf`:
-- APFill: avg K = **11.11%**, max 82, sum 1911 (per-page mostly 2–9%, two outliers at 39 and 82)
-- Our app: avg K ≈ **45%**
+In the Color Whisperer "Scale to sheet" panel, account for the fact that **perfect-sawing** and **hardcover** bindings produce **2 PDF pages per production** (the press sheet is sawn in half). For all other bindings, 1 production = 1 PDF page (unchanged).
 
-C / M / Y channels match APFill within ~1% — those come from MuPDF's DeviceCMYK pixmap. Only K is wrong.
+## Behavior changes (sawing/hardcover only)
 
-## Root cause
+Define `pagesPerProduction = (binding === 'perfect-sawing' || binding === 'hardcover') ? 2 : 1`.
 
-`src/lib/inkAnalysis.ts` computes K twice:
-1. **MuPDF K** from the same DeviceCMYK pixmap as C/M/Y (`kSum / (totalPixels * 255)`).
-2. **Ghostscript K** via `inkcov` device with `-dColorConversionStrategy=/CMYK -dProcessColorModel=/DeviceCMYK`.
+In `src/components/InkCoveragePage.tsx`, around the scale-to-sheet logic (lines ~282–301):
 
-When GS succeeds, we override MuPDF K with GS K (the "Press K" path).
+- **Suggested productions:** `suggestedN = floor(sNew / (pagesPerProduction * sPdf))`
+- **Sheet fill k:** `k = (productionsN * pagesPerProduction * sPdf) / sNew`
+- **Needed area:** `neededArea = productionsN * pagesPerProduction * sPdf`
+- Scaled total coverage formula stays `avgCoverage.total * k` (unchanged — k already reflects the correct fill).
 
-The Ghostscript pipeline forces a fresh CMYK separation of all RGB content. Even with `-dKPreserve=0`, GS applies its default black-generation/UCR curves, which on RGB-source pages (most of this PDF) generates a much larger K plate than what a printer's RIP would actually do for this file, and far more than what APFill reports. Result: 4× inflated K.
+So for sawing/hardcover, picking "1 production" already covers 2 PDF pages of area on the sheet — the user enters half of what they would for other bindings, matching how the press actually runs.
 
-The original intent ("True Press K = what the K plate burns") was sound in theory, but in practice the GS defaults don't match real Fiery/RIP behavior either, and they don't match APFill — which is the reference the user actually compares against. Net effect: confusing, inflated K with no clear physical meaning.
+## UI additions
 
-## Fix
+In the scale-to-sheet panel (only when `pagesPerProduction === 2`):
 
-### 1. Drop Ghostscript K — use MuPDF K (default)
+1. **Info note next to the "Productions per sheet" input:** small muted line like  
+   *"Sawing/hardcover: 1 production = 2 PDF pages (press sheet is sawn in half). Enter productions, not PDF pages."*
 
-In `src/lib/inkAnalysis.ts`:
-- Remove the `analyzePdfKCoverage` call and the `gsK` override.
-- Use `mupdfBlackPct` (already computed) as the final K value.
-- Update `source` to `'mupdf-cmyk'` and `reason` text accordingly.
-- Keep `src/lib/gsRender.ts` and the worker files in place but unused (don't delete — easy to re-enable behind a flag later).
+2. **PDF dimensions line** (currently `PDF: 176×250 mm`) — append the real production block:  
+   `· Production block: 352×250 mm (2 × PDF page)` (use `pagesPerProduction * pdfDimensions.w × pdfDimensions.h`, joined along the saw axis — keep it simple as `2 × PDF page`, no need to imply orientation since the area math is what matters for coverage).
 
-Expected: K for `savcic.pdf` drops from ~45% avg into the same range as APFill (single-digit avg with a couple of high-K outlier pages). C/M/Y unchanged.
+3. **Result line** at line 759 — add `(${productionsN * 2} PDF pages)` after the productions count when `pagesPerProduction === 2`.
 
-### 2. Add optional APFill XLS upload as authoritative override
+## Translations
 
-The user already has APFill installed for some jobs. Let them drop the `.xls` next to the PDF and trust it 100%.
+Add to `src/lib/translations.ts` (EN + SR):
 
-In `src/components/InkCoveragePage.tsx`:
-- Add a small "Import APFill .xls (optional)" file input next to the existing PDF picker.
-- Parse with `xlsx` (already in `node_modules` via shadcn? — check; if not, add `xlsx` package).
-- Read sheet `Results`, find the header row (`Page | C | M | Y | K | …`), build a `Map<pageNumber, {C,M,Y,K}>`.
-- When present, replace the per-page `cyan/magenta/yellow/black` from MuPDF with APFill values before `composeSheets` / `composeSides` run. Set `source = 'apfill-xls'` and a clear `reason` ("Imported from APFill XLS").
-- Show a small badge "APFill" on each page in the results table when override is active.
-- Validation: warn if APFill page count ≠ PDF page count; let the user proceed (apply for matching pages, fall back to MuPDF for the rest).
-
-### 3. UI surface
-
-- Settings/info tooltip on the Color Whisperer header: "K coverage is measured from a 150-DPI CMYK render (matches APFill within ~1%). For exact press numbers, import the APFill .xls."
-- No changes to sheet aggregation logic, binding rules, or PDF export.
-
-## Files
-
-- `src/lib/inkAnalysis.ts` — drop GS K override; accept optional `apfillOverride: Map<number, {C,M,Y,K}>` param.
-- `src/components/InkCoveragePage.tsx` — add APFill upload input, parse XLS, pass override to analyzer, badge in table.
-- `src/lib/types.ts` — add `'apfill-xls'` to `ColorDetectionSource`.
-- `package.json` — add `xlsx` if not present.
-- `src/lib/gsRender.ts`, `public/wasm/*` — leave in place (unused).
+- `sawingProductionNote` — the info note text above
+- `productionBlock` — label "Production block"
+- `pdfPagesShort` — "PDF pages"
 
 ## Out of scope
 
-- No changes to imposition, signature splitting, PDF export, or sheet composition.
-- No removal of the Ghostscript WASM assets (keeps option open to revisit with a tuned GCR profile later).
+- No changes to imposition, signature splitting, or PDF export.
+- No change to per-page coverage analysis.
+- Other bindings behave identically to today.
 
 ## Acceptance
 
-1. Re-analyze `savcic.pdf` → avg K ≈ 11%, max ≈ 82, matches APFill within ~1% per page.
-2. Upload the provided `savcic.pdf.CMYK_COVERAGE.xls` → per-page values exactly match the XLS; source badge shows "APFill" on each page.
-3. C/M/Y values unchanged from today.
-4. Sheet color/K-only verdicts recompute correctly with the lower K values.
+- Switch binding to **Perfect (sawing)**: with PDF 176×250 and target 320×450, suggestedN drops from 2 to 1; entering 1 shows "1 production · sheet fill ~61%" and scaled total ≈ avg×0.61.
+- Switch back to **Perfect**: behavior identical to before this change.
+- Info note is visible only for sawing/hardcover.
