@@ -1,48 +1,60 @@
 ## Goal
 
-In the Color Whisperer "Scale to sheet" panel, account for the fact that **perfect-sawing** and **hardcover** bindings produce **2 PDF pages per production** (the press sheet is sawn in half). For all other bindings, 1 production = 1 PDF page (unchanged).
+Update `src/lib/defaultData.ts` from the uploaded `paper_summary_tables.xlsx`:
+- Replace `defaultPapers` with the 21 rows from sheet **Paper Avg Thickness** (microns → mm).
+- Replace HP Indigo (duplex, `d2`) and HP Indigo (simplex, `d3`) entries in `defaultPaperSizes` with the 24 rows from sheet **Unique Dimensions** (applied to both devices).
+- Keep RICOH (`d1`) and CANON (`d4`) paper sizes untouched.
+- Keep all four devices in `defaultDevices` unchanged.
 
-## Behavior changes (sawing/hardcover only)
+## New `defaultPapers` (21 entries)
 
-Define `pagesPerProduction = (binding === 'perfect-sawing' || binding === 'hardcover') ? 2 : 1`.
+All compatible with all 4 devices (`deviceIds: [...ALL_DEVICE_IDS]`). Thickness = `avg_thickness_microns / 1000`, rounded to 4 decimals.
 
-In `src/components/InkCoveragePage.tsx`, around the scale-to-sheet logic (lines ~282–301):
+| name | weight | thickness (mm) |
+|---|---|---|
+| 70g offset | 70 | 0.0767 |
+| 80g offset | 80 | 0.0890 |
+| 90g kunsilk | 90 | 0.0822 |
+| 100g offset | 100 | 0.1000 |
+| 115g kunmat | 115 | 0.0940 |
+| 120g samoa | 120 | 0.1450 |
+| 130g kunsilk | 130 | 0.1092 |
+| 135g Condat perigord mat | 135 | 0.1300 |
+| 140g offset | 140 | 0.1400 |
+| 150g kunmat | 150 | 0.1235 |
+| 170g kunsilk | 170 | 0.1455 |
+| 190g offset | 190 | 0.2000 |
+| 200g kunsjaj | 200 | 0.1930 |
+| 230g Silver Mirror | 230 | 0.3500 |
+| 250g kunmat | 250 | 0.2886 |
+| 270g Koehler Eho Clay | 270 | 0.3825 |
+| 295g GC1 | 295 | 0.4350 |
+| 300g kunsjaj | 300 | 0.2838 |
+| 325g GC1 | 325 | 0.4500 |
+| 335g GC1 | 335 | 0.4500 |
+| 350g kunsjaj | 350 | 0.3343 |
 
-- **Suggested productions:** `suggestedN = floor(sNew / (pagesPerProduction * sPdf))`
-- **Sheet fill k:** `k = (productionsN * pagesPerProduction * sPdf) / sNew`
-- **Needed area:** `neededArea = productionsN * pagesPerProduction * sPdf`
-- Scaled total coverage formula stays `avgCoverage.total * k` (unchanged — k already reflects the correct fill).
+Manufacturer field will be inferred from the name (e.g. `offset`, `kunsilk`, `kunmat`, `kunsjaj`, `samoa`, `Condat`, `Silver Mirror`, `Koehler`, `GC1`).
 
-So for sawing/hardcover, picking "1 production" already covers 2 PDF pages of area on the sheet — the user enters half of what they would for other bindings, matching how the press actually runs.
+## New HP paper sizes (24 entries × 2 devices = 48 rows)
 
-## UI additions
+For each device (`d2` = HP duplex, `d3` = HP simplex), one row per dimension with `name` set to the `dimension` string (e.g. `"640 x 460"`):
 
-In the scale-to-sheet panel (only when `pagesPerProduction === 2`):
+560×400, 580×430, 590×430, 600×430, 610×429, 640×440, 640×460, 640×480, 640×530, 680×480, 680×490, 699×499, 700×330, 700×499, 700×500, 701×500, 703×500, 705×519, 705×520, 710×500, 710×505, 720×510, 750×520, 750×530.
 
-1. **Info note next to the "Productions per sheet" input:** small muted line like  
-   *"Sawing/hardcover: 1 production = 2 PDF pages (press sheet is sawn in half). Enter productions, not PDF pages."*
+Width/height stored exactly as in the sheet (no orientation flip).
 
-2. **PDF dimensions line** (currently `PDF: 176×250 mm`) — append the real production block:  
-   `· Production block: 352×250 mm (2 × PDF page)` (use `pagesPerProduction * pdfDimensions.w × pdfDimensions.h`, joined along the saw axis — keep it simple as `2 × PDF page`, no need to imply orientation since the area math is what matters for coverage).
+RICOH (`ps1`–`ps6`) and CANON (`ps19`–`ps24`) entries remain unchanged.
 
-3. **Result line** at line 759 — add `(${productionsN * 2} PDF pages)` after the productions count when `pagesPerProduction === 2`.
+## Implementation
 
-## Translations
+Single edit to `src/lib/defaultData.ts`:
+1. Rewrite the `defaultPapers` array with the 21 entries above.
+2. In `defaultPaperSizes`, drop entries with `deviceId === 'd2'` or `'d3'` (the existing `ps7`–`ps18`) and replace with the new 48-row block. IDs regenerated as `ps-hpd-1…24` and `ps-hps-1…24` to avoid collisions.
 
-Add to `src/lib/translations.ts` (EN + SR):
-
-- `sawingProductionNote` — the info note text above
-- `productionBlock` — label "Production block"
-- `pdfPagesShort` — "PDF pages"
+No other files affected. No type changes.
 
 ## Out of scope
 
-- No changes to imposition, signature splitting, or PDF export.
-- No change to per-page coverage analysis.
-- Other bindings behave identically to today.
-
-## Acceptance
-
-- Switch binding to **Perfect (sawing)**: with PDF 176×250 and target 320×450, suggestedN drops from 2 to 1; entering 1 shows "1 production · sheet fill ~61%" and scaled total ≈ avg×0.61.
-- Switch back to **Perfect**: behavior identical to before this change.
-- Info note is visible only for sawing/hardcover.
+- No UI/dropdown component changes (they read from these arrays).
+- No migration for users with already-persisted localStorage state — fresh state will pick up the new defaults; existing state is preserved as-is.
