@@ -27,6 +27,8 @@ export const defaultPapers: PaperType[] = [
   { id: id(), name: '325g GC1', manufacturer: 'GC1', weight: 325, thickness: 0.4500, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '335g GC1', manufacturer: 'GC1', weight: 335, thickness: 0.4500, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '350g kunsjaj', manufacturer: 'Kunsjaj', weight: 350, thickness: 0.3343, deviceIds: [...ALL_DEVICE_IDS] },
+  { id: id(), name: '120g samoa 700x500', manufacturer: 'Samoa', weight: 120, thickness: 0.1150, deviceIds: [...ALL_DEVICE_IDS] },
+  { id: id(), name: '80g samoa 700x500', manufacturer: 'Samoa', weight: 80, thickness: 0.0900, deviceIds: [...ALL_DEVICE_IDS] },
 ];
 
 export const defaultDevices: PrintDevice[] = [
