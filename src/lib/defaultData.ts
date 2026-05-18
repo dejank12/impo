@@ -6,6 +6,9 @@ const id = () => String(++_id);
 const ALL_DEVICE_IDS = ['d1', 'd2', 'd3', 'd4'];
 
 export const defaultPapers: PaperType[] = [
+  { id: id(), name: '70g offset', manufacturer: 'Offset', weight: 70, thickness: 0.0767, deviceIds: [...ALL_DEVICE_IDS] },
+  { id: id(), name: '80g offset', manufacturer: 'Offset', weight: 80, thickness: 0.0800, deviceIds: [...ALL_DEVICE_IDS] },
+  { id: id(), name: '90g offset', manufacturer: 'Offset', weight: 90, thickness: 0.0900, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '100g offset', manufacturer: 'Offset', weight: 100, thickness: 0.1000, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '115g MegaArt volume Sappi', manufacturer: 'Sappi', weight: 115, thickness: 0.1100, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '115g kunmat', manufacturer: 'Kunmat', weight: 115, thickness: 0.0875, deviceIds: [...ALL_DEVICE_IDS] },
@@ -55,9 +58,6 @@ export const defaultPapers: PaperType[] = [
   { id: id(), name: '400g kunsilk', manufacturer: 'Kunsilk', weight: 400, thickness: 0.4000, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '400g kunsjaj', manufacturer: 'Kunsjaj', weight: 400, thickness: 0.4000, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '450g triplex', manufacturer: 'Triplex', weight: 450, thickness: 0.5000, deviceIds: [...ALL_DEVICE_IDS] },
-  { id: id(), name: '70g offset', manufacturer: 'Offset', weight: 70, thickness: 0.0767, deviceIds: [...ALL_DEVICE_IDS] },
-  { id: id(), name: '80g offset', manufacturer: 'Offset', weight: 80, thickness: 0.0800, deviceIds: [...ALL_DEVICE_IDS] },
-  { id: id(), name: '90g offset', manufacturer: 'Offset', weight: 90, thickness: 0.0900, deviceIds: [...ALL_DEVICE_IDS] },
 ];
 
 export const defaultDevices: PrintDevice[] = [
