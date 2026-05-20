@@ -1,43 +1,81 @@
-## U pravu si
+## Plan — svih 5 KBA poboljšanja
 
-Trenutno `calcImposition` za KBA samo upakuje koliko god ćelija stane (cols × rows), bez folding ograničenja — pa može da prijavi 2×5 = 10-up. Za savijene tabake mora biti **stepen dvojke i u kolonama i u redovima**.
+Radimo redom, sve na `kind === 'offset'` granu — digital uređaji ostaju netaknuti.
 
-## Validne kombinacije za savijene tabake
+### 1. Hard limits + warnings
 
+**`src/lib/types.ts`** — proširiti `PrintDevice`:
+```ts
+maxSheetWidth?: number;        // 720
+maxSheetHeight?: number;       // 1020
+minSheetWidth?: number;        // 350
+minSheetHeight?: number;       // 500
+maxPaperThickness?: number;    // 0.7
 ```
-1×2  =  2  (1 fold)
-2×2  =  4  (2 folds — 8pp signature sa obe strane)
-2×4  = 16  (3 folds — 16pp signature)
-4×4  = 32  (4 folds — 32pp signature)
-4×8  = 64  (5 folds — retko, samo na lakšem papiru)
+
+**`src/lib/defaultData.ts`** — dodati ove vrednosti na `d5`.
+
+**`src/lib/calculations.ts`** — nova funkcija `validateOffsetJob(device, paper, paperType)` koja vraća `string[]` upozorenja (papir van limita, predebeo, premali list, itd.). Ako postoji bilo koji **hard fail** (sheet > max), `calcImposition` vraća prazno.
+
+**UI** — prikazati upozorenja kao žute/crvene chip-ove iznad Best-Fit kartice u `Index.tsx`.
+
+### 2. Make-ready + min-run warnings
+
+**Type:**
+```ts
+makeReadyWaste?: number;       // 200
+minEconomicalRun?: number;     // 500
 ```
 
-Pravilo: `cols ∈ {1,2,4,8}` i `rows ∈ {1,2,4,8}` i `cols ≥ rows` ne mora — bilo koja kombinacija dva stepena dvojke daje folding-validan raspored. (1×1 = 1-up je ganged režim, ne signature, pa može da se filtrira ili dozvoli posebno.)
+**Defaults na d5:** 200, 500.
 
-## Predlog implementacije
+**UI** — u Results panel-u (kad je offset):
+- Stavka "Make-ready: +200 listova po promeni ploča".
+- Ako je tiraž (treba novo input polje **Tiraž**) < 500: warning "Za ovaj tiraž digital je verovatno ekonomičniji".
 
-U `calcImposition`, kada je `device.kind === 'offset'`:
+**Pitanje za tiraž:** trenutno aplikacija ne pita za tiraž; dodaću novi input "Tiraž (kopija)" koji utiče samo na ovu napomenu (ne na imposing).
 
-1. Posle računanja maksimalnog `colsP`/`rowsP` (i `colsL`/`rowsL`), **spustiti** svaki na najbliži stepen dvojke nadole:
-   ```ts
-   const floorPow2 = (n: number) => n < 1 ? 0 : 1 << Math.floor(Math.log2(n));
-   ```
-2. Odbaciti rezultate gde je `cols × rows < 2` (1-up signature nema smisla).
-3. (Opciono) Odbaciti i one gde je `cols × rows > 32` osim ako korisnik eksplicitno traži — 64-up je redak slučaj.
+### 3. Power-of-2 sugestija
 
-Sve postojeće digital uređaje ovo ne dira (filter se aktivira samo na `kind === 'offset'`).
+U `calculations.ts` nova funkcija `suggestNextPow2(wr, hr, device, paper, cutMarks, bleed)`:
 
-## Posledica
+- Trenutni rezultat: npr. portrait 2×4 = 8-up.
+- Probaj `wr-1, hr-1, bleed-1, cutMarks-1` kombinacije i vidi da li je `floorPow2(cols)` ili `floorPow2(rows)` prešao na sledeći stepen.
+- Ako jeste, vrati objekat `{ from: 8, to: 16, deltaBleed: -1, deltaCutMarks: 0 }`.
 
-Za KBA na B1 (oko 700×1000 mm) sa B5 stranicama trebalo bi da:
+UI: pod Best-Fit karticom — "Do 16-up nedostaje 2 mm bleed-a" sa one-click dugmetom "Primeni".
 
-- Trenutno (bez filtera): npr. 2×5 = 10-up
-- Sa filterom: 2×4 = 8-up (najbliži folding-validan layout)
+### 4. Signature plan prikaz
 
-Otpad raste, ali to je realnost ofset proizvodnje — bolje 8-up koje stvarno možeš da saviješ nego 10-up koji ne možeš.
+Nova komponentica `SignaturePlan.tsx` (ili sekcija u Results):
 
-## Pitanje
+Za offset rezultat sa `N = cols×rows` (pages-per-side), `pagesPerSig = 2N` (obostrano):
+```
+8-up portrait = 16pp signature
+Knjiga: 128pp
+Sigova: 128 / 16 = 8
+Listova: 8 × tiraž
+```
 
-Da ograničim na **{1,2,4,8} × {1,2,4,8}** (klasično, do 64-up max), ili strožije na **{1,2,4} × {2,4,8}** (do 32-up, što je praktični max za B1 + obične težine papira)?
+Koristi se postojeći `pdfInfo.pages` ili manual `pageCount`. Renderuje se uvek za offset, ispod best-fit-a.
 
-Predlažem prvo — širi filter, korisnik vidi opciju i sam bira ako mu treba 64-up.
+### 5. `maxSignatureThickness` integracija
+
+**Type + d5:**
+```ts
+maxSignatureThickness?: number;  // 3 (mm)
+```
+
+**`signature-splitting`** (postoji u `src/lib/signatureSplit.ts` ili sl., proveriću) — povući limit iz uređaja umesto hardkodovanih 3 mm; ako se na offset uređaju računaju veliki sigovi, automatski ih razdvojiti tako da `pages × paperThickness ≤ device.maxSignatureThickness`.
+
+Ako je hardkod trenutno korišćen i za digital — ostaviće se 3 mm kao fallback kada `device.maxSignatureThickness` nije postavljen.
+
+### Redosled rada
+
+1 → 5 (najprostije prvo, najinvazivnije poslednje). Kreće odmah po odobrenju.
+
+### Pitanja pre starta
+
+1. **Tiraž input** — može da bude novo polje "Tiraž" pored ostalih, default 500. OK?
+2. **Make-ready prikaz** — kao posebna linija u Results, ili u zasebnoj sekciji "Offset ekonomija"? Predlažem prvo.
+3. **Sigurno hoćemo i tačku 4** (Signature plan)? Trenutno postoji "signature splitting" feature — `SignaturePlan` bi bio sažeti prikaz iznad njega. Ako duplira, mogu samo da proširim postojeći.

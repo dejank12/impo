@@ -102,6 +102,14 @@ export const defaultDevices: PrintDevice[] = [
     gripperMargin: 10,
     colorBarMargin: 8,
     productionGutter: 8,
+    maxSheetWidth: 720,
+    maxSheetHeight: 1020,
+    minSheetWidth: 350,
+    minSheetHeight: 500,
+    maxPaperThickness: 0.7,
+    makeReadyWaste: 200,
+    minEconomicalRun: 500,
+    maxSignatureThickness: 3,
   },
 ];
 

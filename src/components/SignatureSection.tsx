@@ -13,6 +13,8 @@ interface SignatureSectionProps {
   overridePagesB: number | null;
   onOverrideA: (v: number | null) => void;
   onOverrideB: (v: number | null) => void;
+  /** Max single-signature thickness in mm (device-driven; defaults to 2). */
+  maxThickness?: number;
 }
 
 function solveIntegerSplit(total: number, a: number, b: number): { setsA: number; setsB: number } | null {
@@ -26,7 +28,7 @@ function solveIntegerSplit(total: number, a: number, b: number): { setsA: number
   return null;
 }
 
-function findAlternatives(total: number, currentA: number, currentB: number, paperThickness: number): Array<{ a: number; b: number; setsA: number; setsB: number }> {
+function findAlternatives(total: number, currentA: number, currentB: number, paperThickness: number, maxThickness: number): Array<{ a: number; b: number; setsA: number; setsB: number }> {
   const sizes = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48];
   const alts: Array<{ a: number; b: number; setsA: number; setsB: number }> = [];
   for (const a of sizes) {
@@ -35,7 +37,7 @@ function findAlternatives(total: number, currentA: number, currentB: number, pap
       if (b < a) continue; // avoid duplicates
       const thicknessA = (a / 4) * 2 * paperThickness;
       const thicknessB = (b / 4) * 2 * paperThickness;
-      if (thicknessA > 2 || thicknessB > 2) continue;
+      if (thicknessA > maxThickness || thicknessB > maxThickness) continue;
       const sol = solveIntegerSplit(total, a, b);
       if (sol && sol.setsA + sol.setsB > 0) alts.push({ a, b, ...sol });
     }
@@ -50,11 +52,12 @@ const SignatureSection = ({
   overridePagesB,
   onOverrideA,
   onOverrideB,
+  maxThickness = 2,
 }: SignatureSectionProps) => {
   const { t } = useLanguage();
   const recommended = useMemo(
-    () => calcSignatureSplit(pages, paperThickness),
-    [pages, paperThickness]
+    () => calcSignatureSplit(pages, paperThickness, maxThickness),
+    [pages, paperThickness, maxThickness]
   );
 
   const pagesA = overridePagesA ?? recommended.pagesA;
@@ -69,7 +72,7 @@ const SignatureSection = ({
     const solution = solveIntegerSplit(totalPages, pagesA, pagesB);
 
     if (!solution) {
-      const alts = findAlternatives(totalPages, pagesA, pagesB, paperThickness);
+      const alts = findAlternatives(totalPages, pagesA, pagesB, paperThickness, maxThickness);
       return { current: recommended, impossible: true, alternatives: alts };
     }
 
@@ -77,8 +80,8 @@ const SignatureSection = ({
     const thicknessA = (pagesA / 4) * 2 * paperThickness;
     const thicknessB = (pagesB / 4) * 2 * paperThickness;
     const warnings: string[] = [];
-    if (thicknessA > 2) warnings.push(`${t('setOf')} ${pagesA} ${t('pages')} ${t('pagesExceeds')} (${thicknessA.toFixed(2)}mm)`);
-    if (setsB > 0 && thicknessB > 2) warnings.push(`${t('setOf')} ${pagesB} ${t('pages')} ${t('pagesExceeds')} (${thicknessB.toFixed(2)}mm)`);
+    if (thicknessA > maxThickness) warnings.push(`${t('setOf')} ${pagesA} ${t('pages')} ${t('pagesExceeds')} (${thicknessA.toFixed(2)}mm)`);
+    if (setsB > 0 && thicknessB > maxThickness) warnings.push(`${t('setOf')} ${pagesB} ${t('pages')} ${t('pagesExceeds')} (${thicknessB.toFixed(2)}mm)`);
 
     const split: SignatureSplit = {
       setsA,

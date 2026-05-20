@@ -1,8 +1,9 @@
-import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from '@/lib/types';
-import { OptimizationSuggestion } from '@/lib/calculations';
+import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
+import { OptimizationSuggestion, NextPow2Tip } from '@/lib/calculations';
 import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, AlertTriangle, Layers, Lightbulb } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import SuggestionsList from './SuggestionsList';
@@ -35,6 +36,13 @@ interface ResultsSectionProps {
   mixedBlockResult?: MixedImpositionResult | null;
   mixedCoverResult?: MixedImpositionResult | null;
   coverSettings?: CoverSettings;
+  // Offset (KBA) extras — null/empty when no offset device is active.
+  offsetDevice?: PrintDevice | null;
+  offsetHardErrors?: string[];
+  offsetWarnings?: string[];
+  runSize?: number;
+  nextPow2Tip?: NextPow2Tip | null;
+  onApplyNextPow2?: (tip: NextPow2Tip) => void;
 }
 
 const ResultsSection = ({
@@ -42,7 +50,8 @@ const ResultsSection = ({
   blockSuggestions = [], coverSuggestions = [],
   pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName,
   singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName,
-  mixedBlockResult, mixedCoverResult, coverSettings
+  mixedBlockResult, mixedCoverResult, coverSettings,
+  offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
   const bestBlock = blockResults[0] || null;
@@ -109,6 +118,74 @@ const ResultsSection = ({
 
   return (
     <div className="space-y-6">
+      {/* Offset (KBA) info block */}
+      {offsetDevice && (
+        <div className="space-y-2">
+          {offsetHardErrors.length > 0 && (
+            <Alert variant="destructive" className="py-2">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                <div className="font-semibold">{t('offsetHardError')}</div>
+                <ul className="list-disc pl-5 text-sm">
+                  {offsetHardErrors.map((m, i) => <li key={i}>{m}</li>)}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+          {offsetWarnings.length > 0 && (
+            <Alert className="py-2">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                <div className="font-semibold">{t('offsetWarnings')}</div>
+                <ul className="list-disc pl-5 text-sm">
+                  {offsetWarnings.map((m, i) => <li key={i}>{m}</li>)}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+          {(offsetDevice.makeReadyWaste != null || (runSize != null && offsetDevice.minEconomicalRun != null && runSize < offsetDevice.minEconomicalRun)) && (
+            <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1">
+              {offsetDevice.makeReadyWaste != null && (
+                <div><span className="text-muted-foreground">{t('makeReadyLine')}:</span> <span className="font-mono">+{offsetDevice.makeReadyWaste} {t('sheetsNeeded')}</span></div>
+              )}
+              {runSize != null && offsetDevice.minEconomicalRun != null && runSize < offsetDevice.minEconomicalRun && (
+                <div className="text-destructive">⚠ {t('minRunWarning')} ({runSize} &lt; {offsetDevice.minEconomicalRun})</div>
+              )}
+            </div>
+          )}
+          {nextPow2Tip && (
+            <div className="rounded-md border border-primary/40 bg-primary/5 p-3 text-sm flex items-center gap-3">
+              <Lightbulb className="h-4 w-4 text-primary shrink-0" />
+              <div className="flex-1">
+                {t('nextPow2Tip')}: <span className="font-mono font-semibold">{nextPow2Tip.from}→{nextPow2Tip.to}</span>
+                {nextPow2Tip.deltaBleed !== 0 && <> — {t('reduceBleedBy')} {Math.abs(nextPow2Tip.deltaBleed)} mm</>}
+                {nextPow2Tip.deltaCutMarks !== 0 && <> — {t('reduceCutMarksBy')} {Math.abs(nextPow2Tip.deltaCutMarks)} mm</>}
+              </div>
+              {onApplyNextPow2 && (
+                <Button size="sm" variant="secondary" onClick={() => onApplyNextPow2(nextPow2Tip)}>{t('nextPow2Apply')}</Button>
+              )}
+            </div>
+          )}
+          {bestBlock && bestBlock.device.kind === 'offset' && (() => {
+            const ppSig = bestBlock.totalPagesPerSheet * 2;
+            const sigs = Math.ceil(pdfPages / ppSig);
+            const sheets = sigs * (runSize ?? 1);
+            return (
+              <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1">
+                <div className="flex items-center gap-1.5 font-medium"><Layers className="h-3.5 w-3.5 text-primary" />{t('signaturePlan')}</div>
+                <div className="font-mono">
+                  {bestBlock.cols}×{bestBlock.rows} = {bestBlock.totalPagesPerSheet}-up → {ppSig} {t('pagesPerSignature')}
+                </div>
+                <div className="font-mono text-muted-foreground">
+                  {pdfPages}pp ÷ {ppSig} = {sigs} {t('signaturesNeeded')}
+                  {runSize != null && <> · {sigs} × {runSize} = {sheets} {t('sheetsNeeded')}</>}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <h3 className="font-semibold text-lg">{t('bestResult')}</h3>
         <div className="flex gap-2">

@@ -13,7 +13,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS } from '@/lib/calculations';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2 } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { TranslationKey } from '@/lib/translations';
@@ -86,6 +86,7 @@ const Index = () => {
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
   const [cutMarks, setCutMarks] = useState(3);
   const [mixedOrientations, setMixedOrientations] = useState(false);
+  const [runSize, setRunSize] = useState(500);
   const [mixedBlockResult, setMixedBlockResult] = useState<MixedImpositionResult | null>(null);
   const [mixedCoverResult, setMixedCoverResult] = useState<MixedImpositionResult | null>(null);
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
@@ -113,6 +114,35 @@ const Index = () => {
   const canCalculate = pdfInfo && realBlock && selectedDeviceIds.length > 0;
 
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
+
+  // Offset device + validation for the currently selected paper.
+  const offsetDevice = useMemo(
+    () => devices.find(d => selectedDeviceIds.includes(d.id) && d.kind === 'offset') ?? null,
+    [devices, selectedDeviceIds],
+  );
+  const offsetValidation = useMemo(() => {
+    if (!offsetDevice) return { hardErrors: [], warnings: [] };
+    // Validate every paper-size attached to the offset device that is also
+    // compatible with the chosen paper type's deviceIds.
+    const sizes = paperSizes.filter(ps => ps.deviceId === offsetDevice.id);
+    const seen = new Set<string>();
+    const hardErrors: string[] = [];
+    const warnings: string[] = [];
+    for (const ps of sizes) {
+      const v = validateOffsetJob(offsetDevice, ps, selectedPaper);
+      for (const m of v.hardErrors) if (!seen.has(m)) { seen.add(m); hardErrors.push(m); }
+      for (const m of v.warnings) if (!seen.has(m)) { seen.add(m); warnings.push(m); }
+    }
+    return { hardErrors, warnings };
+  }, [offsetDevice, paperSizes, selectedPaper]);
+
+  // Power-of-two suggestion for the current best offset block result.
+  const nextPow2Tip = useMemo(() => {
+    const best = blockResults[0];
+    if (!best || best.device.kind !== 'offset' || !pdfInfo) return null;
+    const dimsAt = (b: number) => calcRealDimensions(pdfInfo, b, binding);
+    return suggestNextPow2(best.device, best.paper, dimsAt, bleed, cutMarks, best.totalPagesPerSheet);
+  }, [blockResults, pdfInfo, binding, bleed, cutMarks]);
 
   const calculate = () => {
     if (!pdfInfo || !realBlock) return;
@@ -289,6 +319,7 @@ const Index = () => {
                   overridePagesB={sigOverrideB}
                   onOverrideA={setSigOverrideA}
                   onOverrideB={setSigOverrideB}
+                  maxThickness={offsetDevice?.maxSignatureThickness ?? 2}
                 />
               </section>
             )}
@@ -391,6 +422,14 @@ const Index = () => {
               </div>
             </section>
 
+            {/* Step — Run size (offset only) */}
+            {offsetDevice && (
+              <section className="space-y-3">
+                <StepHeader number={step++} title={t('runSize')} />
+                <NumberInput value={runSize} onChange={setRunSize} min={1} max={100000} step={50} label={t('runSize')} />
+              </section>
+            )}
+
             {/* Calculate button */}
             <div className="pt-2 space-y-2">
               <Button size="lg" className="w-full gap-2 text-base" disabled={!canCalculate} onClick={calculate}>
@@ -439,6 +478,15 @@ const Index = () => {
               mixedBlockResult={mixedBlockResult}
               mixedCoverResult={mixedCoverResult}
               coverSettings={coverSettings}
+              offsetDevice={offsetDevice}
+              offsetHardErrors={offsetValidation.hardErrors}
+              offsetWarnings={offsetValidation.warnings}
+              runSize={runSize}
+              nextPow2Tip={nextPow2Tip}
+              onApplyNextPow2={(tip) => {
+                setBleed(b => Math.max(0, b + tip.deltaBleed));
+                setCutMarks(c => Math.max(0, c + tip.deltaCutMarks));
+              }}
             />
 
             {/* Single paper check */}
