@@ -1,32 +1,33 @@
-## Šta se dešava
+## Nisi pogrešno razumeo — samo još nije implementirano
 
-Papiri se učitavaju iz `localStorage` (ključ `PAPERS_STORAGE_KEY`). Tvoj browser je snimio listu **pre nego što je KBA `d5` dodat**, pa svi sačuvani papiri imaju `deviceIds: ['d1','d2','d3','d4']` — `d5` nedostaje, pa `PaperSelector` prikazuje "Not compatible with current device".
+U onom prvom planu sam pominjao "minimum 10 mm između susednih džobova ako ide multi-up" pod tačkom **#1 Format i margine**. Ali implementacijski koraci koje smo do sada radili su bili samo:
 
-Novi `defaultData.ts` je u redu — problem je samo stara cache verzija u browseru.
+1. ✅ Dodati `kind/gripperMargin/colorBarMargin` polja na `PrintDevice`
+2. ✅ Dodati `d5` KBA uređaj i B1 papire
+3. ⬜ **Offset-specifična kalkulacija** (power-of-two, gripper kao printable margin, inter-job gutter)
+4. ⬜ UI ograničenja
+5. ⬜ Make-ready/min-tiraž upozorenja
 
-## Popravka — jedna mala migracija u `loadPapers`
+Trenutno za KBA radi **ista** kalkulacija kao za digital — koristi se samo `shortSideMargin: 8 / longSideMargin: 10` kao klasične "neprintabilne" margine oko ivica lista. **Gripper, color bar i 10 mm gutter između produkcija — nigde nisu uračunati.**
 
-U `src/pages/Index.tsx`, funkcija `loadPapers()` nakon `JSON.parse` proširuje svaki papir koji je imao "sve digital uređaje" i dodaje `d5`:
+## Mala napomena oko "10 mm između stranica"
 
-```ts
-const LEGACY_ALL = ['d1','d2','d3','d4'];
-const migrated = parsed.map(p => {
-  if (!p.deviceIds) return p;
-  const set = new Set(p.deviceIds);
-  // Ako papir ima tačno staru "all" listu i nema d5 → dodaj d5
-  const hasAllLegacy = LEGACY_ALL.every(id => set.has(id));
-  if (hasAllLegacy && !set.has('d5')) {
-    return { ...p, deviceIds: [...p.deviceIds, 'd5'] };
-  }
-  return p;
-});
+Treba razlikovati dva scenarija:
+
+- **Jedan tabak savijene knjige (signature)** — stranice su lice-u-lice/glava-u-glavu, **bez gutera** između njih. Imaš samo 3+3 mm bleed gde se spajaju. Nakon savijanja i sečenja, bleed nestaje. Ovde **nema** dodatnih 10 mm.
+- **Ganged work (više različitih džobova ili kopija na jednom listu, sa sečenjem ali bez savijanja)** — tada treba **6–10 mm između produkcija** za noževe giljotine + registar. Ovo je tipično za korice, vizit-karte, flajere — ne za knjižni blok.
+
+Tako da moja preporuka "10 mm između produkcija" važi samo za ganged režim. Za knjižni blok (saddle-stitch / perfect / hardcover na ofsetu) — pages-edge-to-edge sa 3 mm bleed, plus gripper + color bar oko ivica lista. To sam u prvom planu nedovoljno jasno razdvojio.
+
+## Šta predlažem da dodam (kad odobriš)
+
+Kalkulacija za offset device (`kind === 'offset'`) bi koristila:
+
+```
+printableW = sheetW - 2 * shortSideMargin
+printableH = sheetH - gripperMargin - colorBarMargin   // long-side edges
 ```
 
-Bonus: ako želiš da se odmah primeni i kuriranje iz prethodnog koraka (Samoa, Wibalin, 350/400 GC1, 350 offset, 450 triplex isključeni iz KBA), migracija može da po imenu papira **ne doda** d5 toj grupi. Mogu da ubacim i to ako ti je važno; inače će se nova lista isključenja primeniti samo na korisnike koji nemaju ništa u cache-u, a postojeći korisnici će dobiti d5 na svim papirima koje su već imali na svim digital uređajima (mogu i ručno da ga skinu kroz UI).
+Plus opcioni parametar **"inter-job gutter"** (default 0 mm za signature, 8 mm za ganged) koji se primenjuje između susednih ćelija u `cols × rows` rasporedu. To bi bio toggle/setting u UI-u jer zavisi od posla.
 
-## Pitanje
-
-1. **Samo proširi sve "legacy all" papire sa d5** (jednostavno, ali ne primenjuje crnu listu na stare cache-eve), ili
-2. **Proširi + primeni crnu listu po imenu** (Samoa/Wibalin/350g GC1/400g GC1/350g offset/450g triplex ostaju samo na digital iako su bili u "all")?
-
-Predlažem opciju 2 — konzistentno sa pravilima koje smo dogovorili. Reci pa ću napraviti.
+Da krenem sa tim — gripper + color bar + opcioni gutter parametar za KBA?
