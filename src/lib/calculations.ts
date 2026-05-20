@@ -130,6 +130,86 @@ function floorPow2(n: number): number {
   return 1 << Math.floor(Math.log2(n));
 }
 
+/** Offset-only validation: returns hard errors (job impossible) and soft warnings. */
+export interface OffsetValidation {
+  hardErrors: string[];
+  warnings: string[];
+}
+
+export function validateOffsetJob(
+  device: PrintDevice,
+  paper: PaperSize,
+  paperType?: PaperType,
+): OffsetValidation {
+  const hardErrors: string[] = [];
+  const warnings: string[] = [];
+  if (device.kind !== 'offset') return { hardErrors, warnings };
+
+  // Normalize: compare with short/long sides so orientation doesn't matter.
+  const sw = Math.min(paper.width, paper.height);
+  const lw = Math.max(paper.width, paper.height);
+  const maxS = device.maxSheetWidth != null && device.maxSheetHeight != null
+    ? Math.min(device.maxSheetWidth, device.maxSheetHeight) : Infinity;
+  const maxL = device.maxSheetWidth != null && device.maxSheetHeight != null
+    ? Math.max(device.maxSheetWidth, device.maxSheetHeight) : Infinity;
+  const minS = device.minSheetWidth != null && device.minSheetHeight != null
+    ? Math.min(device.minSheetWidth, device.minSheetHeight) : 0;
+  const minL = device.minSheetWidth != null && device.minSheetHeight != null
+    ? Math.max(device.minSheetWidth, device.minSheetHeight) : 0;
+
+  if (sw > maxS || lw > maxL) {
+    hardErrors.push(`Sheet ${paper.width}×${paper.height} mm exceeds press max ${maxS}×${maxL} mm`);
+  }
+  if (sw < minS || lw < minL) {
+    warnings.push(`Sheet ${paper.width}×${paper.height} mm is below press min ${minS}×${minL} mm — gripper/transport risk`);
+  }
+  if (paperType && device.maxPaperThickness != null && paperType.thickness > device.maxPaperThickness) {
+    warnings.push(`Paper ${paperType.name} is ${paperType.thickness.toFixed(2)} mm — over press limit ${device.maxPaperThickness} mm`);
+  }
+  return { hardErrors, warnings };
+}
+
+/** "To reach the next power-of-two layout, change bleed by Δb or cut-marks by Δc." */
+export interface NextPow2Tip {
+  from: number;            // current pages-per-sheet
+  to: number;              // next power-of-two pages-per-sheet
+  deltaBleed: number;      // mm to subtract from bleed (≤ 0)
+  deltaCutMarks: number;   // mm to subtract from cut marks (≤ 0)
+}
+
+/**
+ * Search small reductions of bleed/cut-marks that would unlock a higher
+ * power-of-two layout on an offset device. `dimsAt(bleed)` recomputes the real
+ * block dimensions for a given bleed (since binding may add per-bleed material).
+ */
+export function suggestNextPow2(
+  device: PrintDevice,
+  paper: PaperSize,
+  dimsAt: (bleed: number) => { wr: number; hr: number },
+  bleed: number,
+  cutMarks: number,
+  currentPages: number,
+): NextPow2Tip | null {
+  if (device.kind !== 'offset' || currentPages < 1) return null;
+  const target = (1 << Math.floor(Math.log2(currentPages))) * 2; // next pow2 strictly above
+  // Try reductions: bleed 0..bleed mm, cut marks 0..cutMarks mm
+  let best: NextPow2Tip | null = null;
+  for (let db = 0; db <= bleed; db += 0.5) {
+    for (let dc = 0; dc <= cutMarks; dc += 0.5) {
+      if (db === 0 && dc === 0) continue;
+      const { wr, hr } = dimsAt(Math.max(0, bleed - db));
+      const res = calcImposition(wr, hr, device, paper, Math.max(0, cutMarks - dc));
+      const top = res[0]?.totalPagesPerSheet ?? 0;
+      if (top >= target) {
+        if (!best || (db + dc) < (Math.abs(best.deltaBleed) + Math.abs(best.deltaCutMarks))) {
+          best = { from: currentPages, to: top, deltaBleed: -db, deltaCutMarks: -dc };
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Compute inter-production gaps for a single-orientation imposition.
  * Returns the free space remaining after fitting cols×rows productions
