@@ -13,7 +13,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS } from '@/lib/calculations';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2 } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { TranslationKey } from '@/lib/translations';
@@ -86,6 +86,7 @@ const Index = () => {
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
   const [cutMarks, setCutMarks] = useState(3);
   const [mixedOrientations, setMixedOrientations] = useState(false);
+  const [runSize, setRunSize] = useState(500);
   const [mixedBlockResult, setMixedBlockResult] = useState<MixedImpositionResult | null>(null);
   const [mixedCoverResult, setMixedCoverResult] = useState<MixedImpositionResult | null>(null);
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
