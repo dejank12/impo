@@ -15,7 +15,7 @@ import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCh
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings } from '@/lib/types';
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
-import { useLanguage } from '@/contexts/LanguageContext';
+import { useLanguage } from '@/contexts/useLanguage';
 import { TranslationKey } from '@/lib/translations';
 
 const InkCoveragePage = lazy(() => import('@/components/InkCoveragePage'));
