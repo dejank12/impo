@@ -340,13 +340,13 @@ export const translations = {
 
     // Binding
     perfect: 'Meki povez',
-    perfectDesc: 'Standardni lepljen rikna',
+    perfectDesc: 'Elegantan meki povez',
     perfectSawing: 'Meki povez + šivenje',
-    perfectSawingDesc: 'Lepljen rikna sa šivenjem',
+    perfectSawingDesc: 'Ojačan premium povez',
     hardcover: 'Tvrdi povez',
-    hardcoverDesc: 'Tvrde korice',
+    hardcoverDesc: 'Ekskluzivne tvrde korice',
     saddleStitch: 'Klamovanje',
-    saddleStitchDesc: 'Heftano na pregibu',
+    saddleStitchDesc: 'Praktično heftanje',
     freeBind: 'Slobodan povez',
     freeBindDesc: 'Slobodni listovi sa koricom',
 
@@ -363,7 +363,7 @@ export const translations = {
     withLamination: 'Sa plastifikacijom:',
 
     // Cover section
-    calculateCoverDimensions: 'Izračunaj dimenzije korice',
+    calculateCoverDimensions: 'Izračunaj mere za koricu',
     laminationMargin: 'Margina plastifikacije',
 
     // Paper selector
