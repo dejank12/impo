@@ -422,6 +422,14 @@ const Index = () => {
               </div>
             </section>
 
+            {/* Step — Run size (offset only) */}
+            {offsetDevice && (
+              <section className="space-y-3">
+                <StepHeader number={step++} title={t('runSize')} />
+                <NumberInput value={runSize} onChange={setRunSize} min={1} max={100000} step={50} label={t('runSize')} />
+              </section>
+            )}
+
             {/* Calculate button */}
             <div className="pt-2 space-y-2">
               <Button size="lg" className="w-full gap-2 text-base" disabled={!canCalculate} onClick={calculate}>
