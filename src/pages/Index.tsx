@@ -38,7 +38,23 @@ const loadPapers = (): PaperType[] => {
     const saved = window.localStorage.getItem(PAPERS_STORAGE_KEY);
     if (!saved) return defaultPapers;
     const parsed = JSON.parse(saved);
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed as PaperType[];
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      // Migration: cached papers from before KBA (d5) was added. If a paper had
+      // all legacy digital devices, attach d5 too — except for the offset
+      // blacklist (self-adhesive, bookbinding cloth, oversize boards).
+      const LEGACY_ALL = ['d1', 'd2', 'd3', 'd4'];
+      const NO_OFFSET = /(samoa|wibalin|350g GC1|400g GC1|350g offset|450g triplex)/i;
+      const migrated = (parsed as PaperType[]).map(p => {
+        if (!p.deviceIds) return p;
+        const set = new Set(p.deviceIds);
+        const hasAllLegacy = LEGACY_ALL.every(id => set.has(id));
+        if (hasAllLegacy && !set.has('d5') && !NO_OFFSET.test(p.name)) {
+          return { ...p, deviceIds: [...p.deviceIds, 'd5'] };
+        }
+        return p;
+      });
+      return migrated;
+    }
   } catch { /* ignore */ }
   return defaultPapers;
 };
