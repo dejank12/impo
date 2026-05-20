@@ -182,7 +182,7 @@ export function calcMixedInterGaps(
   const lw = Math.max(paper.width, paper.height);
   const effectiveShortMargin = getEffectiveShortMargin(device, sw);
   const usableW = sw - 2 * effectiveShortMargin;
-  const usableH = lw - 2 * device.longSideMargin;
+  const usableH = lw - getLongAxisMargin(device);
 
   const zoneGap = (
     zone: { cols: number; rows: number; orientation: 'portrait' | 'landscape' },
@@ -281,7 +281,7 @@ export function calcMixedImposition(
   const lw = Math.max(paper.width, paper.height);
   const effectiveShortMargin = getEffectiveShortMargin(device, sw);
   const printableW = sw - 2 * effectiveShortMargin - 2 * cutMarks;
-  const printableH = lw - 2 * device.longSideMargin - 2 * cutMarks;
+  const printableH = lw - getLongAxisMargin(device) - 2 * cutMarks;
 
   if (printableW <= 0 || printableH <= 0) return null;
 
