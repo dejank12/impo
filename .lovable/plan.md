@@ -1,33 +1,43 @@
-## Nisi pogrešno razumeo — samo još nije implementirano
+## U pravu si
 
-U onom prvom planu sam pominjao "minimum 10 mm između susednih džobova ako ide multi-up" pod tačkom **#1 Format i margine**. Ali implementacijski koraci koje smo do sada radili su bili samo:
+Trenutno `calcImposition` za KBA samo upakuje koliko god ćelija stane (cols × rows), bez folding ograničenja — pa može da prijavi 2×5 = 10-up. Za savijene tabake mora biti **stepen dvojke i u kolonama i u redovima**.
 
-1. ✅ Dodati `kind/gripperMargin/colorBarMargin` polja na `PrintDevice`
-2. ✅ Dodati `d5` KBA uređaj i B1 papire
-3. ⬜ **Offset-specifična kalkulacija** (power-of-two, gripper kao printable margin, inter-job gutter)
-4. ⬜ UI ograničenja
-5. ⬜ Make-ready/min-tiraž upozorenja
-
-Trenutno za KBA radi **ista** kalkulacija kao za digital — koristi se samo `shortSideMargin: 8 / longSideMargin: 10` kao klasične "neprintabilne" margine oko ivica lista. **Gripper, color bar i 10 mm gutter između produkcija — nigde nisu uračunati.**
-
-## Mala napomena oko "10 mm između stranica"
-
-Treba razlikovati dva scenarija:
-
-- **Jedan tabak savijene knjige (signature)** — stranice su lice-u-lice/glava-u-glavu, **bez gutera** između njih. Imaš samo 3+3 mm bleed gde se spajaju. Nakon savijanja i sečenja, bleed nestaje. Ovde **nema** dodatnih 10 mm.
-- **Ganged work (više različitih džobova ili kopija na jednom listu, sa sečenjem ali bez savijanja)** — tada treba **6–10 mm između produkcija** za noževe giljotine + registar. Ovo je tipično za korice, vizit-karte, flajere — ne za knjižni blok.
-
-Tako da moja preporuka "10 mm između produkcija" važi samo za ganged režim. Za knjižni blok (saddle-stitch / perfect / hardcover na ofsetu) — pages-edge-to-edge sa 3 mm bleed, plus gripper + color bar oko ivica lista. To sam u prvom planu nedovoljno jasno razdvojio.
-
-## Šta predlažem da dodam (kad odobriš)
-
-Kalkulacija za offset device (`kind === 'offset'`) bi koristila:
+## Validne kombinacije za savijene tabake
 
 ```
-printableW = sheetW - 2 * shortSideMargin
-printableH = sheetH - gripperMargin - colorBarMargin   // long-side edges
+1×2  =  2  (1 fold)
+2×2  =  4  (2 folds — 8pp signature sa obe strane)
+2×4  = 16  (3 folds — 16pp signature)
+4×4  = 32  (4 folds — 32pp signature)
+4×8  = 64  (5 folds — retko, samo na lakšem papiru)
 ```
 
-Plus opcioni parametar **"inter-job gutter"** (default 0 mm za signature, 8 mm za ganged) koji se primenjuje između susednih ćelija u `cols × rows` rasporedu. To bi bio toggle/setting u UI-u jer zavisi od posla.
+Pravilo: `cols ∈ {1,2,4,8}` i `rows ∈ {1,2,4,8}` i `cols ≥ rows` ne mora — bilo koja kombinacija dva stepena dvojke daje folding-validan raspored. (1×1 = 1-up je ganged režim, ne signature, pa može da se filtrira ili dozvoli posebno.)
 
-Da krenem sa tim — gripper + color bar + opcioni gutter parametar za KBA?
+## Predlog implementacije
+
+U `calcImposition`, kada je `device.kind === 'offset'`:
+
+1. Posle računanja maksimalnog `colsP`/`rowsP` (i `colsL`/`rowsL`), **spustiti** svaki na najbliži stepen dvojke nadole:
+   ```ts
+   const floorPow2 = (n: number) => n < 1 ? 0 : 1 << Math.floor(Math.log2(n));
+   ```
+2. Odbaciti rezultate gde je `cols × rows < 2` (1-up signature nema smisla).
+3. (Opciono) Odbaciti i one gde je `cols × rows > 32` osim ako korisnik eksplicitno traži — 64-up je redak slučaj.
+
+Sve postojeće digital uređaje ovo ne dira (filter se aktivira samo na `kind === 'offset'`).
+
+## Posledica
+
+Za KBA na B1 (oko 700×1000 mm) sa B5 stranicama trebalo bi da:
+
+- Trenutno (bez filtera): npr. 2×5 = 10-up
+- Sa filterom: 2×4 = 8-up (najbliži folding-validan layout)
+
+Otpad raste, ali to je realnost ofset proizvodnje — bolje 8-up koje stvarno možeš da saviješ nego 10-up koji ne možeš.
+
+## Pitanje
+
+Da ograničim na **{1,2,4,8} × {1,2,4,8}** (klasično, do 64-up max), ili strožije na **{1,2,4} × {2,4,8}** (do 32-up, što je praktični max za B1 + obične težine papira)?
+
+Predlažem prvo — širi filter, korisnik vidi opciju i sam bira ako mu treba 64-up.

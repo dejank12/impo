@@ -124,6 +124,12 @@ function fitCount(usable: number, page: number, gutter: number): number {
   return Math.max(0, Math.floor((usable + gutter) / (page + gutter)));
 }
 
+/** Largest power of two ≤ n (0 if n < 1). Used for folding-valid offset layouts. */
+function floorPow2(n: number): number {
+  if (n < 1) return 0;
+  return 1 << Math.floor(Math.log2(n));
+}
+
 /**
  * Compute inter-production gaps for a single-orientation imposition.
  * Returns the free space remaining after fitting cols×rows productions
@@ -238,11 +244,13 @@ export function calcImposition(
   if (printableW <= 0 || printableH <= 0) return [];
 
   const results: ImpositionResult[] = [];
+  const isOffset = device.kind === 'offset';
 
   // Portrait: pages placed with wr along short side, hr along long side
-  const colsP = fitCount(printableW, wr, gutter);
-  const rowsP = fitCount(printableH, hr, gutter);
-  if (colsP > 0 && rowsP > 0) {
+  let colsP = fitCount(printableW, wr, gutter);
+  let rowsP = fitCount(printableH, hr, gutter);
+  if (isOffset) { colsP = floorPow2(colsP); rowsP = floorPow2(rowsP); }
+  if (colsP > 0 && rowsP > 0 && (!isOffset || colsP * rowsP >= 2)) {
     const usedW = colsP * wr;
     const usedH = rowsP * hr;
     const waste = ((paper.width * paper.height - usedW * usedH) / (paper.width * paper.height)) * 100;
@@ -254,9 +262,10 @@ export function calcImposition(
   }
 
   // Landscape: pages rotated 90° — hr along short side, wr along long side
-  const colsL = fitCount(printableW, hr, gutter);
-  const rowsL = fitCount(printableH, wr, gutter);
-  if (colsL > 0 && rowsL > 0) {
+  let colsL = fitCount(printableW, hr, gutter);
+  let rowsL = fitCount(printableH, wr, gutter);
+  if (isOffset) { colsL = floorPow2(colsL); rowsL = floorPow2(rowsL); }
+  if (colsL > 0 && rowsL > 0 && (!isOffset || colsL * rowsL >= 2)) {
     const usedW = colsL * hr;
     const usedH = rowsL * wr;
     const waste = ((paper.width * paper.height - usedW * usedH) / (paper.width * paper.height)) * 100;
