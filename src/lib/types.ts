@@ -50,6 +50,20 @@ export interface PrintDevice {
   colorBarMargin?: number;
   /** Offset only: required gap between adjacent productions on the same sheet (mm). 0 for digital. */
   productionGutter?: number;
+  /** Offset only: hard upper bounds for sheet dimensions (mm). Job is rejected above these. */
+  maxSheetWidth?: number;
+  maxSheetHeight?: number;
+  /** Offset only: warn if sheet is below these (mm) — gripper / transport reliability. */
+  minSheetWidth?: number;
+  minSheetHeight?: number;
+  /** Offset only: max paper thickness the press tolerates (mm). */
+  maxPaperThickness?: number;
+  /** Offset only: fixed make-ready waste per plate change (sheets). */
+  makeReadyWaste?: number;
+  /** Offset only: minimum economical run (copies). Below this, warn that digital is cheaper. */
+  minEconomicalRun?: number;
+  /** Offset only: max thickness of a folded signature (mm). Used by signature splitter. */
+  maxSignatureThickness?: number;
 }
 
 export interface PaperSize {
