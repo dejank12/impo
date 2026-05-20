@@ -147,16 +147,19 @@ export function calcInterGaps(
   const lw = Math.max(paper.width, paper.height);
   const effectiveShortMargin = getEffectiveShortMargin(device, sw);
   const usableW = sw - 2 * effectiveShortMargin;
-  const usableH = lw - 2 * device.longSideMargin;
+  const usableH = lw - getLongAxisMargin(device);
+  const gutter = getGutter(device);
 
   const pageW = orientation === 'portrait' ? wr : hr;
   const pageH = orientation === 'portrait' ? hr : wr;
 
-  const freeH = usableW - cols * pageW - 2 * cutMarks;
-  const freeV = usableH - rows * pageH - 2 * cutMarks;
+  // Subtract gutter space that is "spoken for" between productions.
+  const freeH = usableW - cols * pageW - 2 * cutMarks - Math.max(0, cols - 1) * gutter;
+  const freeV = usableH - rows * pageH - 2 * cutMarks - Math.max(0, rows - 1) * gutter;
 
-  const gapH = cols > 1 ? freeH / (cols - 1) : freeH;
-  const gapV = rows > 1 ? freeV / (rows - 1) : freeV;
+  // Reported gap = mandatory gutter + evenly-distributed leftover.
+  const gapH = cols > 1 ? gutter + freeH / (cols - 1) : freeH;
+  const gapV = rows > 1 ? gutter + freeV / (rows - 1) : freeV;
 
   return { gapH, gapV, freeH, freeV };
 }
@@ -229,15 +232,16 @@ export function calcImposition(
 
   const effectiveShortMargin = getEffectiveShortMargin(device, sw);
   const printableW = sw - 2 * effectiveShortMargin - 2 * cutMarks;
-  const printableH = lw - 2 * device.longSideMargin - 2 * cutMarks;
+  const printableH = lw - getLongAxisMargin(device) - 2 * cutMarks;
+  const gutter = getGutter(device);
 
   if (printableW <= 0 || printableH <= 0) return [];
 
   const results: ImpositionResult[] = [];
 
   // Portrait: pages placed with wr along short side, hr along long side
-  const colsP = Math.floor(printableW / wr);
-  const rowsP = Math.floor(printableH / hr);
+  const colsP = fitCount(printableW, wr, gutter);
+  const rowsP = fitCount(printableH, hr, gutter);
   if (colsP > 0 && rowsP > 0) {
     const usedW = colsP * wr;
     const usedH = rowsP * hr;
@@ -250,8 +254,8 @@ export function calcImposition(
   }
 
   // Landscape: pages rotated 90° — hr along short side, wr along long side
-  const colsL = Math.floor(printableW / hr);
-  const rowsL = Math.floor(printableH / wr);
+  const colsL = fitCount(printableW, hr, gutter);
+  const rowsL = fitCount(printableH, wr, gutter);
   if (colsL > 0 && rowsL > 0) {
     const usedW = colsL * hr;
     const usedH = rowsL * wr;
