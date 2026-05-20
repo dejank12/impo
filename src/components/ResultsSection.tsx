@@ -1,8 +1,9 @@
-import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from '@/lib/types';
-import { OptimizationSuggestion } from '@/lib/calculations';
+import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
+import { OptimizationSuggestion, NextPow2Tip } from '@/lib/calculations';
 import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, AlertTriangle, Layers, Lightbulb } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import SuggestionsList from './SuggestionsList';
@@ -35,6 +36,13 @@ interface ResultsSectionProps {
   mixedBlockResult?: MixedImpositionResult | null;
   mixedCoverResult?: MixedImpositionResult | null;
   coverSettings?: CoverSettings;
+  // Offset (KBA) extras — null/empty when no offset device is active.
+  offsetDevice?: PrintDevice | null;
+  offsetHardErrors?: string[];
+  offsetWarnings?: string[];
+  runSize?: number;
+  nextPow2Tip?: NextPow2Tip | null;
+  onApplyNextPow2?: (tip: NextPow2Tip) => void;
 }
 
 const ResultsSection = ({
@@ -42,7 +50,8 @@ const ResultsSection = ({
   blockSuggestions = [], coverSuggestions = [],
   pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName,
   singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName,
-  mixedBlockResult, mixedCoverResult, coverSettings
+  mixedBlockResult, mixedCoverResult, coverSettings,
+  offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
   const bestBlock = blockResults[0] || null;
