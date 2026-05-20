@@ -478,6 +478,15 @@ const Index = () => {
               mixedBlockResult={mixedBlockResult}
               mixedCoverResult={mixedCoverResult}
               coverSettings={coverSettings}
+              offsetDevice={offsetDevice}
+              offsetHardErrors={offsetValidation.hardErrors}
+              offsetWarnings={offsetValidation.warnings}
+              runSize={runSize}
+              nextPow2Tip={nextPow2Tip}
+              onApplyNextPow2={(tip) => {
+                setBleed(b => Math.max(0, b + tip.deltaBleed));
+                setCutMarks(c => Math.max(0, c + tip.deltaCutMarks));
+              }}
             />
 
             {/* Single paper check */}
