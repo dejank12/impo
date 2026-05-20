@@ -8,6 +8,21 @@ export const translations = {
     colorWhisperer: 'Color Whisperer',
     language: 'Language',
 
+    // Offset / KBA
+    runSize: 'Print run (copies)',
+    offsetWarnings: 'Offset press notes',
+    offsetHardError: 'Job rejected by press',
+    makeReadyLine: 'Make-ready waste',
+    minRunWarning: 'Run below economical minimum — digital may be cheaper',
+    nextPow2Tip: 'To reach the next folding-valid layout',
+    nextPow2Apply: 'Apply',
+    signaturePlan: 'Signature plan',
+    pagesPerSignature: 'pages per signature',
+    signaturesNeeded: 'signatures needed',
+    sheetsNeeded: 'sheets to print',
+    reduceBleedBy: 'reduce bleed by',
+    reduceCutMarksBy: 'reduce cut marks by',
+
     // Steps
     bookPdf: 'Book PDF',
     bleed: 'Bleed',
