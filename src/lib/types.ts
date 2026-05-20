@@ -48,6 +48,8 @@ export interface PrintDevice {
   gripperMargin?: number;
   /** Offset only: side reserved for color bar / control strip in mm (typically 8–10). */
   colorBarMargin?: number;
+  /** Offset only: required gap between adjacent productions on the same sheet (mm). 0 for digital. */
+  productionGutter?: number;
 }
 
 export interface PaperSize {

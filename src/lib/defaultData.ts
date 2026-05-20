@@ -101,6 +101,7 @@ export const defaultDevices: PrintDevice[] = [
     kind: 'offset',
     gripperMargin: 10,
     colorBarMargin: 8,
+    productionGutter: 8,
   },
 ];
 
