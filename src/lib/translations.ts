@@ -337,6 +337,21 @@ export const translations = {
     colorWhisperer: 'Detektiv za boje',
     language: 'Jezik',
 
+    // Offset / KBA
+    runSize: 'Tiraž (kopija)',
+    offsetWarnings: 'Napomene za ofset',
+    offsetHardError: 'Posao odbijen od strane mašine',
+    makeReadyLine: 'Make-ready otpad',
+    minRunWarning: 'Tiraž ispod ekonomskog minimuma — digital je verovatno jeftiniji',
+    nextPow2Tip: 'Do sledećeg folding-validnog rasporeda',
+    nextPow2Apply: 'Primeni',
+    signaturePlan: 'Plan tabaka',
+    pagesPerSignature: 'stranica po tabaku',
+    signaturesNeeded: 'tabaka potrebno',
+    sheetsNeeded: 'listova za štampu',
+    reduceBleedBy: 'smanji prepust za',
+    reduceCutMarksBy: 'smanji cajtne za',
+
     // Steps
     bookPdf: 'Knjižni blok (PDF)',
     bleed: 'Prepust',
