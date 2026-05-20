@@ -258,6 +258,7 @@ const Index = () => {
                 onSelectedPaperChange={setSelectedPaperId}
                 devices={devices}
                 selectedDeviceIds={selectedDeviceIds}
+                onResetPapers={() => setPapers(defaultPapers)}
               />
             </section>
 
