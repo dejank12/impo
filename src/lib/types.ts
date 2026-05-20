@@ -42,6 +42,12 @@ export interface PrintDevice {
   longSideMargin: number;  // mm
   maxPrintableWidth?: number;  // mm — dynamic margin: caps printable width
   minShortSideMargin?: number; // mm — floor for dynamic margin
+  /** 'digital' (cut-sheet n-up, default) or 'offset' (sheet-fed press, folded signatures). */
+  kind?: 'digital' | 'offset';
+  /** Offset only: non-printable gripper edge in mm (typically 8–12). */
+  gripperMargin?: number;
+  /** Offset only: side reserved for color bar / control strip in mm (typically 8–10). */
+  colorBarMargin?: number;
 }
 
 export interface PaperSize {
