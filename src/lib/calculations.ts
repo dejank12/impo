@@ -313,6 +313,11 @@ export function calcImposition(
   paper: PaperSize,
   cutMarks: number
 ): ImpositionResult[] {
+  // Offset hard limits — reject sheets that exceed press max.
+  if (device.kind === 'offset') {
+    const { hardErrors } = validateOffsetJob(device, paper);
+    if (hardErrors.length > 0) return [];
+  }
   const sw = Math.min(paper.width, paper.height);
   const lw = Math.max(paper.width, paper.height);
 
@@ -594,8 +599,12 @@ export function getBestResults(results: ImpositionResult[]): ImpositionResult[] 
   });
 }
 
-export function calcSignatureSplit(pages: number, paperThickness: number): SignatureSplit {
-  const MAX_THICKNESS = 2; // mm
+export function calcSignatureSplit(
+  pages: number,
+  paperThickness: number,
+  maxThickness: number = 2,
+): SignatureSplit {
+  const MAX_THICKNESS = maxThickness;
   const totalPages = Math.ceil(pages / 4) * 4;
 
   function getDefaultSetSize(p: number): number {
