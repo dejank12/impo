@@ -285,7 +285,7 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
                       <AlertDialogDescription>{t('resetPapersConfirm')}</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>{t('cancel') as string}</AlertDialogCancel>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
                       <AlertDialogAction onClick={() => onResetPapers()}>{t('resetToDefaults')}</AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
