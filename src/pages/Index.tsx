@@ -319,6 +319,8 @@ const Index = () => {
                   overridePagesB={sigOverrideB}
                   onOverrideA={setSigOverrideA}
                   onOverrideB={setSigOverrideB}
+                  maxThickness={offsetDevice?.maxSignatureThickness ?? 2}
+                  onOverrideB={setSigOverrideB}
                 />
               </section>
             )}
