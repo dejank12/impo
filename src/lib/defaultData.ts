@@ -4,6 +4,7 @@ let _id = 0;
 const id = () => String(++_id);
 
 const ALL_DEVICE_IDS = ['d1', 'd2', 'd3', 'd4', 'd5'];
+const DIGITAL_ONLY = ['d1', 'd2', 'd3', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
 
 export const defaultPapers: PaperType[] = [
   { id: id(), name: '70g offset', manufacturer: 'Offset', weight: 70, thickness: 0.0767, deviceIds: [...ALL_DEVICE_IDS] },
