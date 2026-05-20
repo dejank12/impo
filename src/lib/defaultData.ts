@@ -3,7 +3,7 @@ import { PaperType, PrintDevice, PaperSize } from './types';
 let _id = 0;
 const id = () => String(++_id);
 
-const ALL_DEVICE_IDS = ['d1', 'd2', 'd3', 'd4'];
+const ALL_DEVICE_IDS = ['d1', 'd2', 'd3', 'd4', 'd5'];
 
 export const defaultPapers: PaperType[] = [
   { id: id(), name: '70g offset', manufacturer: 'Offset', weight: 70, thickness: 0.0767, deviceIds: [...ALL_DEVICE_IDS] },
@@ -91,6 +91,16 @@ export const defaultDevices: PrintDevice[] = [
   { id: 'd2', name: 'HP Indigo (duplex)', shortSideMargin: 12, longSideMargin: 3 },
   { id: 'd3', name: 'HP Indigo (simplex)', shortSideMargin: 7, longSideMargin: 3 },
   { id: 'd4', name: 'CANON', shortSideMargin: 18, longSideMargin: 6, maxPrintableWidth: 314, minShortSideMargin: 6 },
+  {
+    id: 'd5',
+    name: 'KBA Rapida 105 (B1 offset)',
+    // gripper (long-side feed edge) + color bar (opposite long side) treated as printable-area margins
+    shortSideMargin: 8,
+    longSideMargin: 10,
+    kind: 'offset',
+    gripperMargin: 10,
+    colorBarMargin: 8,
+  },
 ];
 
 export const defaultPaperSizes: PaperSize[] = [
@@ -158,4 +168,11 @@ export const defaultPaperSizes: PaperSize[] = [
   { id: 'ps22', deviceId: 'd4', name: '318x428', width: 318, height: 428 },
   { id: 'ps23', deviceId: 'd4', name: '248x348', width: 248, height: 348 },
   { id: 'ps24', deviceId: 'd4', name: '350x500', width: 350, height: 500 },
+  // KBA Rapida 105 (B1 offset) — common sheet stocks
+  { id: 'ps-kba-1', deviceId: 'd5', name: 'B1 (707 x 1000)', width: 707, height: 1000 },
+  { id: 'ps-kba-2', deviceId: 'd5', name: '720 x 1020 (max)', width: 720, height: 1020 },
+  { id: 'ps-kba-3', deviceId: 'd5', name: '700 x 1000', width: 700, height: 1000 },
+  { id: 'ps-kba-4', deviceId: 'd5', name: '640 x 900', width: 640, height: 900 },
+  { id: 'ps-kba-5', deviceId: 'd5', name: '610 x 860', width: 610, height: 860 },
+  { id: 'ps-kba-6', deviceId: 'd5', name: 'SRA1 (640 x 900)', width: 640, height: 900 },
 ];
