@@ -102,6 +102,28 @@ function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number
   return device.shortSideMargin;
 }
 
+/** Total margin reserved on the long-side axis (mm). For offset devices this is
+ *  gripper + color bar (asymmetric); for digital it's 2 × longSideMargin. */
+function getLongAxisMargin(device: PrintDevice): number {
+  if (device.kind === 'offset' && device.gripperMargin != null && device.colorBarMargin != null) {
+    return device.gripperMargin + device.colorBarMargin;
+  }
+  return 2 * device.longSideMargin;
+}
+
+/** Inter-production gutter for offset; 0 for digital. */
+function getGutter(device: PrintDevice): number {
+  return device.productionGutter ?? 0;
+}
+
+/** Gutter-aware n-up count: how many pages of size `page` fit in `usable` with
+ *  `(n-1) × gutter` of internal spacing. Reduces to Math.floor(usable/page) when gutter = 0. */
+function fitCount(usable: number, page: number, gutter: number): number {
+  if (page <= 0) return 0;
+  if (gutter === 0) return Math.floor(usable / page);
+  return Math.max(0, Math.floor((usable + gutter) / (page + gutter)));
+}
+
 /**
  * Compute inter-production gaps for a single-orientation imposition.
  * Returns the free space remaining after fitting cols×rows productions
