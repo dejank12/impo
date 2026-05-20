@@ -115,6 +115,35 @@ const Index = () => {
 
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
 
+  // Offset device + validation for the currently selected paper.
+  const offsetDevice = useMemo(
+    () => devices.find(d => selectedDeviceIds.includes(d.id) && d.kind === 'offset') ?? null,
+    [devices, selectedDeviceIds],
+  );
+  const offsetValidation = useMemo(() => {
+    if (!offsetDevice) return { hardErrors: [], warnings: [] };
+    // Validate every paper-size attached to the offset device that is also
+    // compatible with the chosen paper type's deviceIds.
+    const sizes = paperSizes.filter(ps => ps.deviceId === offsetDevice.id);
+    const seen = new Set<string>();
+    const hardErrors: string[] = [];
+    const warnings: string[] = [];
+    for (const ps of sizes) {
+      const v = validateOffsetJob(offsetDevice, ps, selectedPaper);
+      for (const m of v.hardErrors) if (!seen.has(m)) { seen.add(m); hardErrors.push(m); }
+      for (const m of v.warnings) if (!seen.has(m)) { seen.add(m); warnings.push(m); }
+    }
+    return { hardErrors, warnings };
+  }, [offsetDevice, paperSizes, selectedPaper]);
+
+  // Power-of-two suggestion for the current best offset block result.
+  const nextPow2Tip = useMemo(() => {
+    const best = blockResults[0];
+    if (!best || best.device.kind !== 'offset' || !pdfInfo) return null;
+    const dimsAt = (b: number) => calcRealDimensions(pdfInfo, b, binding);
+    return suggestNextPow2(best.device, best.paper, dimsAt, bleed, cutMarks, best.totalPagesPerSheet);
+  }, [blockResults, pdfInfo, binding, bleed, cutMarks]);
+
   const calculate = () => {
     if (!pdfInfo || !realBlock) return;
     const selectedDev = devices.filter(d => selectedDeviceIds.includes(d.id));
