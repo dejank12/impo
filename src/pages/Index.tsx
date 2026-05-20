@@ -30,14 +30,29 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
 };
 
 const COVER_SETTINGS_STORAGE_KEY = 'app_cover_settings';
+const PAPERS_STORAGE_KEY = 'papers-v1';
+
+const loadPapers = (): PaperType[] => {
+  if (typeof window === 'undefined') return defaultPapers;
+  try {
+    const saved = window.localStorage.getItem(PAPERS_STORAGE_KEY);
+    if (!saved) return defaultPapers;
+    const parsed = JSON.parse(saved);
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed as PaperType[];
+  } catch { /* ignore */ }
+  return defaultPapers;
+};
 
 const Index = () => {
   const { t, lang, setLang } = useLanguage();
   const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
   const [bleed, setBleed] = useState(3);
   const [binding, setBinding] = useState<BindingType>('perfect');
-  const [papers, setPapers] = useState<PaperType[]>(defaultPapers);
-  const [selectedPaperId, setSelectedPaperId] = useState(defaultPapers[0].id);
+  const [papers, setPapers] = useState<PaperType[]>(() => loadPapers());
+  const [selectedPaperId, setSelectedPaperId] = useState(() => loadPapers()[0]?.id ?? defaultPapers[0].id);
+  useMemo(() => {
+    try { window.localStorage.setItem(PAPERS_STORAGE_KEY, JSON.stringify(papers)); } catch { /* ignore */ }
+  }, [papers]);
   const [coverEnabled, setCoverEnabled] = useState(false);
   const [lamination, setLamination] = useState(5);
   const [coverSettings, setCoverSettings] = useState<CoverSettings>(() => {
@@ -243,6 +258,7 @@ const Index = () => {
                 onSelectedPaperChange={setSelectedPaperId}
                 devices={devices}
                 selectedDeviceIds={selectedDeviceIds}
+                onResetPapers={() => setPapers(defaultPapers)}
               />
             </section>
 

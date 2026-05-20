@@ -1,60 +1,95 @@
-## Goal
 
-Update `src/lib/defaultData.ts` from the uploaded `paper_summary_tables.xlsx`:
-- Replace `defaultPapers` with the 21 rows from sheet **Paper Avg Thickness** (microns → mm).
-- Replace HP Indigo (duplex, `d2`) and HP Indigo (simplex, `d3`) entries in `defaultPaperSizes` with the 24 rows from sheet **Unique Dimensions** (applied to both devices).
-- Keep RICOH (`d1`) and CANON (`d4`) paper sizes untouched.
-- Keep all four devices in `defaultDevices` unchanged.
+## 1. Persistence of paper list (answer to your question)
 
-## New `defaultPapers` (21 entries)
+**Today:** papers live in `useState(defaultPapers)` only. Any paper a user adds/edits/deletes disappears on page refresh. Cache clear has no extra effect — refresh already wipes it.
 
-All compatible with all 4 devices (`deviceIds: [...ALL_DEVICE_IDS]`). Thickness = `avg_thickness_microns / 1000`, rounded to 4 decimals.
+**Plan:** mirror the existing `coverSettings` pattern.
+- Persist `papers` to `localStorage` under key `papers-v1`.
+- On mount: load from localStorage if present, else fall back to `defaultPapers`.
+- Each browser keeps its own list. Clearing site data / cache → resets to defaults.
+- Add a "Reset to defaults" button in the manager popup so users can recover after experimenting.
+- When we ship new default papers in a future release, existing users keep their custom list (we won't auto-merge — too risky). The reset button is the escape hatch.
 
-| name | weight | thickness (mm) |
-|---|---|---|
-| 70g offset | 70 | 0.0767 |
-| 80g offset | 80 | 0.0890 |
-| 90g kunsilk | 90 | 0.0822 |
-| 100g offset | 100 | 0.1000 |
-| 115g kunmat | 115 | 0.0940 |
-| 120g samoa | 120 | 0.1450 |
-| 130g kunsilk | 130 | 0.1092 |
-| 135g Condat perigord mat | 135 | 0.1300 |
-| 140g offset | 140 | 0.1400 |
-| 150g kunmat | 150 | 0.1235 |
-| 170g kunsilk | 170 | 0.1455 |
-| 190g offset | 190 | 0.2000 |
-| 200g kunsjaj | 200 | 0.1930 |
-| 230g Silver Mirror | 230 | 0.3500 |
-| 250g kunmat | 250 | 0.2886 |
-| 270g Koehler Eho Clay | 270 | 0.3825 |
-| 295g GC1 | 295 | 0.4350 |
-| 300g kunsjaj | 300 | 0.2838 |
-| 325g GC1 | 325 | 0.4500 |
-| 335g GC1 | 335 | 0.4500 |
-| 350g kunsjaj | 350 | 0.3343 |
+This is purely client-side, per-browser. No account, no sync across devices.
 
-Manufacturer field will be inferred from the name (e.g. `offset`, `kunsilk`, `kunmat`, `kunsjaj`, `samoa`, `Condat`, `Silver Mirror`, `Koehler`, `GC1`).
+## 2. Papers to add
 
-## New HP paper sizes (24 entries × 2 devices = 48 rows)
+Dropping 60g offset and all exotics except GC1/GC2. Thicknesses below are typical mill/stock averages (mm) — happy to swap any for your measured values.
 
-For each device (`d2` = HP duplex, `d3` = HP simplex), one row per dimension with `name` set to the `dimension` string (e.g. `"640 x 460"`):
+**Offset** (uncoated, bulk ≈ 1.25)
+- 150g offset — 0.188
+- 160g offset — 0.200
+- 350g offset — 0.438
 
-560×400, 580×430, 590×430, 600×430, 610×429, 640×440, 640×460, 640×480, 640×530, 680×480, 680×490, 699×499, 700×330, 700×499, 700×500, 701×500, 703×500, 705×519, 705×520, 710×500, 710×505, 720×510, 750×520, 750×530.
+**Kunmat** (matt coated, bulk ≈ 0.85)
+- 90g kunmat — 0.077
+- 100g kunmat — 0.085
+- 135g kunmat — 0.115
+- 190g kunmat — 0.162
 
-Width/height stored exactly as in the sheet (no orientation flip).
+**Kunsilk** (silk coated, bulk ≈ 0.85)
+- 100g kunsilk — 0.085
+- 135g kunsilk — 0.115
+- 190g kunsilk — 0.162
 
-RICOH (`ps1`–`ps6`) and CANON (`ps19`–`ps24`) entries remain unchanged.
+**Kunsjaj** (gloss coated, bulk ≈ 0.80)
+- 90g kunsjaj — 0.072
+- 100g kunsjaj — 0.080
+- 130g kunsjaj — 0.104
+- 135g kunsjaj — 0.108
+- 190g kunsjaj — 0.152
 
-## Implementation
+**Samoa** (bulky, bulk ≈ 1.30 — matches your existing 120g/0.145)
+- 80g samoa — 0.104
+- 90g samoa — 0.117
+- 100g samoa — 0.130
+- 115g samoa — 0.150
+- 130g samoa — 0.170
+- 150g samoa — 0.195
 
-Single edit to `src/lib/defaultData.ts`:
-1. Rewrite the `defaultPapers` array with the 21 entries above.
-2. In `defaultPaperSizes`, drop entries with `deviceId === 'd2'` or `'d3'` (the existing `ps7`–`ps18`) and replace with the new 48-row block. IDs regenerated as `ps-hpd-1…24` and `ps-hps-1…24` to avoid collisions.
+**GC1 / GC2** (folding boxboard, bulk ≈ 1.45)
+- 230g GC2 — 0.330
+- 250g GC1 — 0.365
+- 280g GC1 — 0.410
+- 350g GC1 — 0.510
+- 400g GC1 — 0.580
 
-No other files affected. No type changes.
+All entries get `deviceIds: [...ALL_DEVICE_IDS]` and the list is re-sorted by weight.
+
+## 3. Picker UX — filtered popup
+
+Replace the long `Select` dropdown in `PaperSelector` with a popover picker.
+
+```text
+┌────────────────────── Paper ──────────────────────┐
+│ [Search ………………………………………………]                       │
+│ [ All ][ Offset ][ Kunmat ][ Kunsilk ]            │
+│ [ Kunsjaj ][ Samoa ][ GC1/GC2 ][ Other ]          │
+├───────────────────────────────────────────────────┤
+│  70g  offset                          0.077 mm    │
+│  80g  offset                          0.089 mm    │
+│  90g  kunsilk                         0.082 mm    │
+│  …                                                │
+└───────────────────────────────────────────────────┘
+```
+
+- Category derived from the paper name (`offset` / `kunmat` / `kunsilk` / `kunsjaj` / `samoa` / `gc1|gc2` → "GC1/GC2" / everything else → "Other").
+- Default tab: All. Sticky search at top. Within a tab, list is sorted by weight.
+- Clicking a row selects it and closes the popover.
+- The "Manage" gear (existing dialog) stays — that's where add/edit/delete/reset live.
+
+## 4. Manage dialog tweaks
+
+- Add category filter chips at the top (same set).
+- Add a "Reset to defaults" button (with confirm) that restores `defaultPapers` and writes to localStorage.
+
+## Technical notes (files)
+
+- `src/lib/defaultData.ts` — append the new papers, keep weight-sorted.
+- `src/pages/Index.tsx` — hydrate `papers` from `localStorage['papers-v1']`; write on change (same pattern as `coverSettings`).
+- `src/components/PaperSelector.tsx` — swap the `Select` for a `Popover` + tabs + search; add `Reset to defaults` in the manage dialog. No type changes; categorization is a local helper based on `name.toLowerCase()`.
 
 ## Out of scope
 
-- No UI/dropdown component changes (they read from these arrays).
-- No migration for users with already-persisted localStorage state — fresh state will pick up the new defaults; existing state is preserved as-is.
+- No cross-device sync, no backend.
+- No automatic merge of new defaults into existing users' lists (reset button only).
