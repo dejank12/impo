@@ -447,6 +447,18 @@ export const translations = {
     searchByNameOrDimensions: 'Pretraga po nazivu ili dimenzijama…',
     width: 'Širina',
     height: 'Visina',
+    digital: 'Digital',
+    offset: 'Ofset',
+    gripper: 'Hvataljka',
+    colorBar: 'Kontrolna traka',
+    gutter: 'Razmak',
+    maxSheet: 'Maks. tabak',
+    minSheet: 'Min. tabak',
+    maxPaperThickness: 'Maks. debljina papira',
+    maxSignatureThickness: 'Maks. debljina tabaka',
+    makeReadyWaste: 'Otpad pripreme',
+    minEconomicalRun: 'Min. ekonomičan tiraž',
+    advanced: 'Napredno',
 
     // Signature
     recommendedSignatureSplit: 'Preporučena podela tabaka',
