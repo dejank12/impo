@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Settings, Plus, Trash2, CheckSquare, Pencil, Check, X, Search } from 'lucide-react';
+import { Settings, Plus, Trash2, CheckSquare, Pencil, Check, X, Search, Sliders } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PrintDevice, PaperSize } from '@/lib/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -25,7 +27,13 @@ const DeviceSelector = ({
   const [editOpen, setEditOpen] = useState(false);
   const [paperOpen, setPaperOpen] = useState(false);
   const [paperDeviceId, setPaperDeviceId] = useState<string | null>(null);
-  const [newDevice, setNewDevice] = useState({ name: '', shortSideMargin: 4, longSideMargin: 4 });
+  const [newDigital, setNewDigital] = useState({ name: '', shortSideMargin: 4, longSideMargin: 4 });
+  const [newOffset, setNewOffset] = useState({
+    name: '', gripperMargin: 10, colorBarMargin: 8, productionGutter: 5,
+    maxSheetWidth: 720, maxSheetHeight: 1020,
+  });
+  const [editingDeviceId, setEditingDeviceId] = useState<string | null>(null);
+  const [editDeviceDraft, setEditDeviceDraft] = useState<PrintDevice | null>(null);
   const [newPaper, setNewPaper] = useState({ name: '', width: 320, height: 450 });
   const [paperSearch, setPaperSearch] = useState('');
   const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
@@ -41,11 +49,52 @@ const DeviceSelector = ({
 
   const selectAll = () => onSelectedChange(devices.map(d => d.id));
 
-  const addDevice = () => {
-    if (!newDevice.name) return;
-    const d: PrintDevice = { ...newDevice, id: crypto.randomUUID() };
+  const addDigitalDevice = () => {
+    if (!newDigital.name) return;
+    const d: PrintDevice = { ...newDigital, id: crypto.randomUUID(), kind: 'digital' };
     onDevicesChange([...devices, d]);
-    setNewDevice({ name: '', shortSideMargin: 4, longSideMargin: 4 });
+    setNewDigital({ name: '', shortSideMargin: 4, longSideMargin: 4 });
+  };
+
+  const addOffsetDevice = () => {
+    if (!newOffset.name) return;
+    const d: PrintDevice = {
+      id: crypto.randomUUID(),
+      kind: 'offset',
+      name: newOffset.name,
+      shortSideMargin: 0,
+      longSideMargin: 0,
+      gripperMargin: newOffset.gripperMargin,
+      colorBarMargin: newOffset.colorBarMargin,
+      productionGutter: newOffset.productionGutter,
+      maxSheetWidth: newOffset.maxSheetWidth,
+      maxSheetHeight: newOffset.maxSheetHeight,
+    };
+    onDevicesChange([...devices, d]);
+    setNewOffset({
+      name: '', gripperMargin: 10, colorBarMargin: 8, productionGutter: 5,
+      maxSheetWidth: 720, maxSheetHeight: 1020,
+    });
+  };
+
+  const startDeviceEdit = (d: PrintDevice) => {
+    setEditingDeviceId(d.id);
+    setEditDeviceDraft({ ...d });
+  };
+  const cancelDeviceEdit = () => {
+    setEditingDeviceId(null);
+    setEditDeviceDraft(null);
+  };
+  const saveDeviceEdit = () => {
+    if (!editDeviceDraft || !editDeviceDraft.name) return;
+    onDevicesChange(devices.map(d => d.id === editDeviceDraft.id ? editDeviceDraft : d));
+    cancelDeviceEdit();
+  };
+  const patchDraft = (patch: Partial<PrintDevice>) => {
+    setEditDeviceDraft(d => d ? { ...d, ...patch } : d);
+  };
+  const updateDeviceField = (id: string, patch: Partial<PrintDevice>) => {
+    onDevicesChange(devices.map(d => d.id === id ? { ...d, ...patch } : d));
   };
 
   const removeDevice = (id: string) => {
@@ -102,6 +151,9 @@ const DeviceSelector = ({
   );
   const paperDeviceName = paperDeviceId ? devices.find(d => d.id === paperDeviceId)?.name : '';
 
+  const digitalDevices = devices.filter(d => d.kind !== 'offset');
+  const offsetDevices = devices.filter(d => d.kind === 'offset');
+
   return (
     <div className="space-y-4">
       <div className="flex gap-2 mb-3">
@@ -116,44 +168,183 @@ const DeviceSelector = ({
               {t('manageDevices')}
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
             <DialogHeader><DialogTitle>{t('managePrintingDevices')}</DialogTitle></DialogHeader>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('name')}</TableHead>
-                  <TableHead>{t('shortMargin')}</TableHead>
-                  <TableHead>{t('longMargin')}</TableHead>
-                  <TableHead>{t('papers')}</TableHead>
-                  <TableHead className="w-10"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {devices.map(d => (
-                  <TableRow key={d.id}>
-                    <TableCell className="font-mono text-sm">{d.name}</TableCell>
-                    <TableCell className="font-mono text-sm">{d.shortSideMargin} mm</TableCell>
-                    <TableCell className="font-mono text-sm">{d.longSideMargin} mm</TableCell>
-                    <TableCell>
-                      <Button variant="link" size="sm" onClick={() => { setEditOpen(false); openPaperSizes(d.id); }}>
-                        {paperSizes.filter(p => p.deviceId === d.id).length} {t('sizes')}
-                      </Button>
-                    </TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="icon" onClick={() => removeDevice(d.id)}>
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <div className="flex gap-2 mt-4">
-              <Input placeholder={t('deviceName')} className="flex-1" value={newDevice.name} onChange={e => setNewDevice(p => ({ ...p, name: e.target.value }))} />
-              <Input type="number" placeholder={t('short')} className="w-20" value={newDevice.shortSideMargin} onChange={e => setNewDevice(p => ({ ...p, shortSideMargin: +e.target.value }))} />
-              <Input type="number" placeholder={t('long')} className="w-20" value={newDevice.longSideMargin} onChange={e => setNewDevice(p => ({ ...p, longSideMargin: +e.target.value }))} />
-              <Button onClick={addDevice} size="icon"><Plus className="h-4 w-4" /></Button>
-            </div>
+            <Tabs defaultValue="digital" className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="digital">{t('digital')} ({digitalDevices.length})</TabsTrigger>
+                <TabsTrigger value="offset">{t('offset')} ({offsetDevices.length})</TabsTrigger>
+              </TabsList>
+
+              {/* ===== Digital tab ===== */}
+              <TabsContent value="digital" className="space-y-3">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('name')}</TableHead>
+                      <TableHead>{t('shortMargin')}</TableHead>
+                      <TableHead>{t('longMargin')}</TableHead>
+                      <TableHead>{t('papers')}</TableHead>
+                      <TableHead className="w-20"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {digitalDevices.map(d => {
+                      const isEditing = editingDeviceId === d.id && editDeviceDraft;
+                      return (
+                        <TableRow key={d.id}>
+                          {isEditing ? (
+                            <>
+                              <TableCell>
+                                <Input value={editDeviceDraft!.name} onChange={e => patchDraft({ name: e.target.value })} className="h-8 text-sm" autoFocus />
+                              </TableCell>
+                              <TableCell>
+                                <Input type="number" value={editDeviceDraft!.shortSideMargin} onChange={e => patchDraft({ shortSideMargin: +e.target.value })} className="h-8 w-20 text-sm" />
+                              </TableCell>
+                              <TableCell>
+                                <Input type="number" value={editDeviceDraft!.longSideMargin} onChange={e => patchDraft({ longSideMargin: +e.target.value })} className="h-8 w-20 text-sm" />
+                              </TableCell>
+                              <TableCell />
+                              <TableCell>
+                                <div className="flex gap-1">
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={saveDeviceEdit}><Check className="h-3.5 w-3.5 text-green-600" /></Button>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={cancelDeviceEdit}><X className="h-3.5 w-3.5 text-muted-foreground" /></Button>
+                                </div>
+                              </TableCell>
+                            </>
+                          ) : (
+                            <>
+                              <TableCell className="font-mono text-sm">{d.name}</TableCell>
+                              <TableCell className="font-mono text-sm">{d.shortSideMargin} mm</TableCell>
+                              <TableCell className="font-mono text-sm">{d.longSideMargin} mm</TableCell>
+                              <TableCell>
+                                <Button variant="link" size="sm" onClick={() => { setEditOpen(false); openPaperSizes(d.id); }}>
+                                  {paperSizes.filter(p => p.deviceId === d.id).length} {t('sizes')}
+                                </Button>
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex gap-1">
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startDeviceEdit(d)}><Pencil className="h-3.5 w-3.5" /></Button>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeDevice(d.id)}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
+                                </div>
+                              </TableCell>
+                            </>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                <div className="flex gap-2">
+                  <Input placeholder={t('deviceName')} className="flex-1" value={newDigital.name} onChange={e => setNewDigital(p => ({ ...p, name: e.target.value }))} />
+                  <Input type="number" placeholder={t('short')} className="w-20" value={newDigital.shortSideMargin} onChange={e => setNewDigital(p => ({ ...p, shortSideMargin: +e.target.value }))} />
+                  <Input type="number" placeholder={t('long')} className="w-20" value={newDigital.longSideMargin} onChange={e => setNewDigital(p => ({ ...p, longSideMargin: +e.target.value }))} />
+                  <Button onClick={addDigitalDevice} size="icon"><Plus className="h-4 w-4" /></Button>
+                </div>
+              </TabsContent>
+
+              {/* ===== Offset tab ===== */}
+              <TabsContent value="offset" className="space-y-3">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('name')}</TableHead>
+                      <TableHead>{t('gripper')}</TableHead>
+                      <TableHead>{t('colorBar')}</TableHead>
+                      <TableHead>{t('gutter')}</TableHead>
+                      <TableHead>{t('maxSheet')} (W×H)</TableHead>
+                      <TableHead>{t('papers')}</TableHead>
+                      <TableHead className="w-28"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {offsetDevices.map(d => {
+                      const isEditing = editingDeviceId === d.id && editDeviceDraft;
+                      return (
+                        <TableRow key={d.id}>
+                          {isEditing ? (
+                            <>
+                              <TableCell><Input value={editDeviceDraft!.name} onChange={e => patchDraft({ name: e.target.value })} className="h-8 text-sm" autoFocus /></TableCell>
+                              <TableCell><Input type="number" value={editDeviceDraft!.gripperMargin ?? 0} onChange={e => patchDraft({ gripperMargin: +e.target.value })} className="h-8 w-16 text-sm" /></TableCell>
+                              <TableCell><Input type="number" value={editDeviceDraft!.colorBarMargin ?? 0} onChange={e => patchDraft({ colorBarMargin: +e.target.value })} className="h-8 w-16 text-sm" /></TableCell>
+                              <TableCell><Input type="number" value={editDeviceDraft!.productionGutter ?? 0} onChange={e => patchDraft({ productionGutter: +e.target.value })} className="h-8 w-16 text-sm" /></TableCell>
+                              <TableCell>
+                                <div className="flex gap-1 items-center">
+                                  <Input type="number" value={editDeviceDraft!.maxSheetWidth ?? 0} onChange={e => patchDraft({ maxSheetWidth: +e.target.value })} className="h-8 w-16 text-sm" />
+                                  <span className="text-muted-foreground">×</span>
+                                  <Input type="number" value={editDeviceDraft!.maxSheetHeight ?? 0} onChange={e => patchDraft({ maxSheetHeight: +e.target.value })} className="h-8 w-16 text-sm" />
+                                </div>
+                              </TableCell>
+                              <TableCell />
+                              <TableCell>
+                                <div className="flex gap-1">
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={saveDeviceEdit}><Check className="h-3.5 w-3.5 text-green-600" /></Button>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={cancelDeviceEdit}><X className="h-3.5 w-3.5 text-muted-foreground" /></Button>
+                                </div>
+                              </TableCell>
+                            </>
+                          ) : (
+                            <>
+                              <TableCell className="font-mono text-sm">{d.name}</TableCell>
+                              <TableCell className="font-mono text-sm">{d.gripperMargin ?? '—'} mm</TableCell>
+                              <TableCell className="font-mono text-sm">{d.colorBarMargin ?? '—'} mm</TableCell>
+                              <TableCell className="font-mono text-sm">{d.productionGutter ?? 0} mm</TableCell>
+                              <TableCell className="font-mono text-sm">{d.maxSheetWidth ?? '—'}×{d.maxSheetHeight ?? '—'}</TableCell>
+                              <TableCell>
+                                <Button variant="link" size="sm" onClick={() => { setEditOpen(false); openPaperSizes(d.id); }}>
+                                  {paperSizes.filter(p => p.deviceId === d.id).length} {t('sizes')}
+                                </Button>
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex gap-1">
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button variant="ghost" size="icon" className="h-8 w-8" title={t('advanced')}><Sliders className="h-3.5 w-3.5" /></Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-72 space-y-2">
+                                      <div className="text-xs font-medium text-muted-foreground uppercase">{t('advanced')}</div>
+                                      {([
+                                        ['minSheetWidth', t('minSheet') + ' W'],
+                                        ['minSheetHeight', t('minSheet') + ' H'],
+                                        ['maxPaperThickness', t('maxPaperThickness')],
+                                        ['maxSignatureThickness', t('maxSignatureThickness')],
+                                        ['makeReadyWaste', t('makeReadyWaste')],
+                                        ['minEconomicalRun', t('minEconomicalRun')],
+                                      ] as const).map(([key, label]) => (
+                                        <div key={key} className="flex items-center gap-2">
+                                          <label className="text-xs flex-1">{label}</label>
+                                          <Input
+                                            type="number"
+                                            value={(d as any)[key] ?? ''}
+                                            onChange={e => updateDeviceField(d.id, { [key]: e.target.value === '' ? undefined : +e.target.value } as Partial<PrintDevice>)}
+                                            className="h-8 w-24 text-sm"
+                                          />
+                                        </div>
+                                      ))}
+                                    </PopoverContent>
+                                  </Popover>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startDeviceEdit(d)}><Pencil className="h-3.5 w-3.5" /></Button>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeDevice(d.id)}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
+                                </div>
+                              </TableCell>
+                            </>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                <div className="grid grid-cols-[1fr_auto_auto_auto_auto_auto_auto] gap-2 items-center">
+                  <Input placeholder={t('deviceName')} value={newOffset.name} onChange={e => setNewOffset(p => ({ ...p, name: e.target.value }))} />
+                  <Input type="number" placeholder={t('gripper')} className="w-20" value={newOffset.gripperMargin} onChange={e => setNewOffset(p => ({ ...p, gripperMargin: +e.target.value }))} />
+                  <Input type="number" placeholder={t('colorBar')} className="w-20" value={newOffset.colorBarMargin} onChange={e => setNewOffset(p => ({ ...p, colorBarMargin: +e.target.value }))} />
+                  <Input type="number" placeholder={t('gutter')} className="w-20" value={newOffset.productionGutter} onChange={e => setNewOffset(p => ({ ...p, productionGutter: +e.target.value }))} />
+                  <Input type="number" placeholder="W" className="w-20" value={newOffset.maxSheetWidth} onChange={e => setNewOffset(p => ({ ...p, maxSheetWidth: +e.target.value }))} />
+                  <Input type="number" placeholder="H" className="w-20" value={newOffset.maxSheetHeight} onChange={e => setNewOffset(p => ({ ...p, maxSheetHeight: +e.target.value }))} />
+                  <Button onClick={addOffsetDevice} size="icon"><Plus className="h-4 w-4" /></Button>
+                </div>
+              </TabsContent>
+            </Tabs>
           </DialogContent>
         </Dialog>
       </div>
@@ -271,7 +462,9 @@ const DeviceSelector = ({
             <div>
               <div className="text-sm font-medium">{d.name}</div>
               <div className="text-xs text-muted-foreground font-mono">
-                {t('margins')}: {d.shortSideMargin}/{d.longSideMargin} mm
+                {d.kind === 'offset'
+                  ? `${t('gripper').toLowerCase()} ${d.gripperMargin ?? 0}mm · ${t('gutter').toLowerCase()} ${d.productionGutter ?? 0}mm`
+                  : `${t('margins')}: ${d.shortSideMargin}/${d.longSideMargin} mm`}
               </div>
             </div>
           </label>
