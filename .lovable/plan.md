@@ -1,81 +1,37 @@
-## Plan — svih 5 KBA poboljšanja
+## Split optimization recommendations: digital vs offset
 
-Radimo redom, sve na `kind === 'offset'` granu — digital uređaji ostaju netaknuti.
+Right now `calcOptimizationSuggestions` is one-size-fits-all and happily proposes:
+- 2×5 (10-up) results
+- mixed-orientation layouts
 
-### 1. Hard limits + warnings
+Both are invalid for offset (folded signatures need `cols×rows` that fold cleanly — effectively power-of-2 per axis — and mixed orientation can't be folded at all). They are fine for digital.
 
-**`src/lib/types.ts`** — proširiti `PrintDevice`:
-```ts
-maxSheetWidth?: number;        // 720
-maxSheetHeight?: number;       // 1020
-minSheetWidth?: number;        // 350
-minSheetHeight?: number;       // 500
-maxPaperThickness?: number;    // 0.7
-```
+### Change
 
-**`src/lib/defaultData.ts`** — dodati ove vrednosti na `d5`.
+In `src/lib/calculations.ts`, branch `calcOptimizationSuggestions` by `device.kind`:
 
-**`src/lib/calculations.ts`** — nova funkcija `validateOffsetJob(device, paper, paperType)` koja vraća `string[]` upozorenja (papir van limita, predebeo, premali list, itd.). Ako postoji bilo koji **hard fail** (sheet > max), `calcImposition` vraća prazno.
+1. **Determine job type** from `currentBest.device.kind` (default `'digital'`).
+2. **Digital path** — unchanged: single + mixed candidates, any `cols×rows`.
+3. **Offset path**:
+   - **Skip mixed-orientation entirely** — never push a `'mixed'` candidate.
+   - **Filter `calcImposition` results** to only those where both `cols` and `rows` are powers of 2 (`isPow2(n) = n>0 && (n & (n-1)) === 0`). This is the same constraint already used by `suggestNextPow2` and matches the folding rule.
+   - Only suggest if the filtered best beats `currentBest` on pages-per-sheet, or ties with less waste.
+   - Same probe loop over `bAdj`/`cAdj` reductions, same dedupe, same top-3 cap.
 
-**UI** — prikazati upozorenja kao žute/crvene chip-ove iznad Best-Fit kartice u `Index.tsx`.
+### Wiring
 
-### 2. Make-ready + min-run warnings
+No call-site changes needed in `src/pages/Index.tsx` — the function picks the branch from `currentBest.device.kind`. Suggestions for offset devices will simply stop proposing 2×5 or mixed layouts.
 
-**Type:**
-```ts
-makeReadyWaste?: number;       // 200
-minEconomicalRun?: number;     // 500
-```
+`SuggestionsList.tsx` / translations unchanged: offset suggestions just won't carry the `mixed` suffix.
 
-**Defaults na d5:** 200, 500.
+### Edge cases
 
-**UI** — u Results panel-u (kad je offset):
-- Stavka "Make-ready: +200 listova po promeni ploča".
-- Ako je tiraž (treba novo input polje **Tiraž**) < 500: warning "Za ovaj tiraž digital je verovatno ekonomičniji".
+- If user has mixed digital + offset devices and the global best is digital, digital branch runs (current behavior is fine — user picked digital).
+- Cover suggestions follow the same rule (cover is also offset-folded when binding requires it).
+- Power-of-2 helper already exists locally inside `suggestNextPow2`; extract to a small `isPow2` util at top of file and reuse.
 
-**Pitanje za tiraž:** trenutno aplikacija ne pita za tiraž; dodaću novi input "Tiraž (kopija)" koji utiče samo na ovu napomenu (ne na imposing).
+### Files touched
 
-### 3. Power-of-2 sugestija
+- `src/lib/calculations.ts` — branch logic + `isPow2` helper extraction.
 
-U `calculations.ts` nova funkcija `suggestNextPow2(wr, hr, device, paper, cutMarks, bleed)`:
-
-- Trenutni rezultat: npr. portrait 2×4 = 8-up.
-- Probaj `wr-1, hr-1, bleed-1, cutMarks-1` kombinacije i vidi da li je `floorPow2(cols)` ili `floorPow2(rows)` prešao na sledeći stepen.
-- Ako jeste, vrati objekat `{ from: 8, to: 16, deltaBleed: -1, deltaCutMarks: 0 }`.
-
-UI: pod Best-Fit karticom — "Do 16-up nedostaje 2 mm bleed-a" sa one-click dugmetom "Primeni".
-
-### 4. Signature plan prikaz
-
-Nova komponentica `SignaturePlan.tsx` (ili sekcija u Results):
-
-Za offset rezultat sa `N = cols×rows` (pages-per-side), `pagesPerSig = 2N` (obostrano):
-```
-8-up portrait = 16pp signature
-Knjiga: 128pp
-Sigova: 128 / 16 = 8
-Listova: 8 × tiraž
-```
-
-Koristi se postojeći `pdfInfo.pages` ili manual `pageCount`. Renderuje se uvek za offset, ispod best-fit-a.
-
-### 5. `maxSignatureThickness` integracija
-
-**Type + d5:**
-```ts
-maxSignatureThickness?: number;  // 3 (mm)
-```
-
-**`signature-splitting`** (postoji u `src/lib/signatureSplit.ts` ili sl., proveriću) — povući limit iz uređaja umesto hardkodovanih 3 mm; ako se na offset uređaju računaju veliki sigovi, automatski ih razdvojiti tako da `pages × paperThickness ≤ device.maxSignatureThickness`.
-
-Ako je hardkod trenutno korišćen i za digital — ostaviće se 3 mm kao fallback kada `device.maxSignatureThickness` nije postavljen.
-
-### Redosled rada
-
-1 → 5 (najprostije prvo, najinvazivnije poslednje). Kreće odmah po odobrenju.
-
-### Pitanja pre starta
-
-1. **Tiraž input** — može da bude novo polje "Tiraž" pored ostalih, default 500. OK?
-2. **Make-ready prikaz** — kao posebna linija u Results, ili u zasebnoj sekciji "Offset ekonomija"? Predlažem prvo.
-3. **Sigurno hoćemo i tačku 4** (Signature plan)? Trenutno postoji "signature splitting" feature — `SignaturePlan` bi bio sažeti prikaz iznad njega. Ako duplira, mogu samo da proširim postojeći.
+No UI, no translation, no type changes.

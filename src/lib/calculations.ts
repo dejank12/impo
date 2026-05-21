@@ -487,6 +487,8 @@ export function calcOptimizationSuggestions(
   calcDims: (bleed: number) => { wr: number; hr: number }
 ): OptimizationSuggestion[] {
   if (!currentBest) return [];
+  const isOffset = currentBest.device.kind === 'offset';
+  const isPow2 = (n: number) => n > 0 && (n & (n - 1)) === 0;
   const suggestions: OptimizationSuggestion[] = [];
   const seen = new Set<string>();
 
@@ -503,25 +505,29 @@ export function calcOptimizationSuggestions(
       for (const dev of devices) {
         const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
         for (const paper of devPapers) {
-          allResults.push(...calcImposition(dims.wr, dims.hr, dev, paper, newCut));
+          let r = calcImposition(dims.wr, dims.hr, dev, paper, newCut);
+          if (isOffset) r = r.filter(x => isPow2(x.cols) && isPow2(x.rows));
+          allResults.push(...r);
         }
       }
       const sortedSingle = getBestResults(allResults);
       const bestSingle = sortedSingle[0] || null;
 
-      // Probe mixed-orientation across all device/paper combos; pick best
+      // Mixed orientation is not valid for offset (can't fold), so only probe for digital.
       let bestMixed: MixedImpositionResult | null = null;
-      for (const dev of devices) {
-        const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
-        for (const paper of devPapers) {
-          const mixed = calcMixedImposition(dims.wr, dims.hr, dev, paper, newCut);
-          if (!mixed) continue;
-          if (
-            !bestMixed ||
-            mixed.totalPagesPerSheet > bestMixed.totalPagesPerSheet ||
-            (mixed.totalPagesPerSheet === bestMixed.totalPagesPerSheet && mixed.waste < bestMixed.waste)
-          ) {
-            bestMixed = mixed;
+      if (!isOffset) {
+        for (const dev of devices) {
+          const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
+          for (const paper of devPapers) {
+            const mixed = calcMixedImposition(dims.wr, dims.hr, dev, paper, newCut);
+            if (!mixed) continue;
+            if (
+              !bestMixed ||
+              mixed.totalPagesPerSheet > bestMixed.totalPagesPerSheet ||
+              (mixed.totalPagesPerSheet === bestMixed.totalPagesPerSheet && mixed.waste < bestMixed.waste)
+            ) {
+              bestMixed = mixed;
+            }
           }
         }
       }
