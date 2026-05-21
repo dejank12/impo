@@ -106,6 +106,18 @@ export const translations = {
     searchByNameOrDimensions: 'Search by name or dimensions…',
     width: 'Width',
     height: 'Height',
+    digital: 'Digital',
+    offset: 'Offset',
+    gripper: 'Gripper',
+    colorBar: 'Color bar',
+    gutter: 'Gutter',
+    maxSheet: 'Max sheet',
+    minSheet: 'Min sheet',
+    maxPaperThickness: 'Max paper thickness',
+    maxSignatureThickness: 'Max signature thickness',
+    makeReadyWaste: 'Make-ready waste',
+    minEconomicalRun: 'Min economical run',
+    advanced: 'Advanced',
 
     // Signature
     recommendedSignatureSplit: 'Recommended signature split',
