@@ -495,7 +495,10 @@ const DeviceSelector = ({
 
       {/* Device checklist */}
       <div className="grid grid-cols-2 gap-2">
-        {devices.map(d => (
+        {devices.map(d => {
+          const effMode = resolveDeviceMode(d, deviceMode);
+          const effMargins = d.modes?.[effMode] ?? { shortSideMargin: d.shortSideMargin, longSideMargin: d.longSideMargin };
+          return (
           <label
             key={d.id}
             className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-all ${
@@ -506,16 +509,24 @@ const DeviceSelector = ({
               checked={selectedIds.includes(d.id)}
               onCheckedChange={() => toggleDevice(d.id)}
             />
-            <div>
-              <div className="text-sm font-medium">{d.name}</div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium flex items-center gap-2">
+                {d.name}
+                {d.modes && (
+                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                    {t(effMode as 'simplex' | 'duplex')}
+                  </span>
+                )}
+              </div>
               <div className="text-xs text-muted-foreground font-mono">
                 {d.kind === 'offset'
                   ? `${t('gripper').toLowerCase()} ${d.gripperMargin ?? 0}mm · ${t('gutter').toLowerCase()} ${d.productionGutter ?? 0}mm`
-                  : `${t('margins')}: ${d.shortSideMargin}/${d.longSideMargin} mm`}
+                  : `${t('margins')}: ${effMargins.shortSideMargin}/${effMargins.longSideMargin} mm`}
               </div>
             </div>
           </label>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
