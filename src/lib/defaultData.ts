@@ -3,8 +3,8 @@ import { PaperType, PrintDevice, PaperSize } from './types';
 let _id = 0;
 const id = () => String(++_id);
 
-const ALL_DEVICE_IDS = ['d1', 'd2', 'd3', 'd4', 'd5'];
-const DIGITAL_ONLY = ['d1', 'd2', 'd3', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
+const ALL_DEVICE_IDS = ['d1', 'd2', 'd4', 'd5'];
+const DIGITAL_ONLY = ['d1', 'd2', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
 
 export const defaultPapers: PaperType[] = [
   { id: id(), name: '70g offset', manufacturer: 'Offset', weight: 70, thickness: 0.0767, deviceIds: [...ALL_DEVICE_IDS] },
@@ -89,8 +89,18 @@ export const defaultPapers: PaperType[] = [
 
 export const defaultDevices: PrintDevice[] = [
   { id: 'd1', name: 'RICOH', shortSideMargin: 5, longSideMargin: 5 },
-  { id: 'd2', name: 'HP Indigo (duplex)', shortSideMargin: 12, longSideMargin: 3 },
-  { id: 'd3', name: 'HP Indigo (simplex)', shortSideMargin: 7, longSideMargin: 3 },
+  {
+    id: 'd2',
+    name: 'HP Indigo 120K',
+    // fallback margins = duplex (more restrictive)
+    shortSideMargin: 12,
+    longSideMargin: 3,
+    modes: {
+      duplex:  { shortSideMargin: 12, longSideMargin: 3 },
+      simplex: { shortSideMargin: 7,  longSideMargin: 3 },
+    },
+    defaultMode: 'duplex',
+  },
   { id: 'd4', name: 'CANON', shortSideMargin: 18, longSideMargin: 6, maxPrintableWidth: 314, minShortSideMargin: 6 },
   {
     id: 'd5',
