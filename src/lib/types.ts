@@ -1,5 +1,7 @@
 export type BindingType = 'perfect' | 'perfect-sawing' | 'hardcover' | 'saddle-stitch' | 'free-bind' | 'spiral';
 
+export type DeviceMode = 'simplex' | 'duplex';
+
 /**
  * User-tunable cover/binding constants. All values optional; missing values
  * fall back to the historical hardcoded defaults inside calcCoverDimensions.
@@ -44,6 +46,14 @@ export interface PrintDevice {
   minShortSideMargin?: number; // mm — floor for dynamic margin
   /** 'digital' (cut-sheet n-up, default) or 'offset' (sheet-fed press, folded signatures). */
   kind?: 'digital' | 'offset';
+  /** Optional per-mode margin overrides (digital only). When the active mode entry
+   *  exists it replaces top-level shortSideMargin/longSideMargin at calc time. */
+  modes?: {
+    simplex?: { shortSideMargin: number; longSideMargin: number };
+    duplex?:  { shortSideMargin: number; longSideMargin: number };
+  };
+  /** Default print mode for this device. Falls back to 'duplex'. */
+  defaultMode?: DeviceMode;
   /** Offset only: non-printable gripper edge in mm (typically 8–12). */
   gripperMargin?: number;
   /** Offset only: side reserved for color bar / control strip in mm (typically 8–10). */
