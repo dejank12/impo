@@ -3,8 +3,8 @@ import { PaperType, PrintDevice, PaperSize } from './types';
 let _id = 0;
 const id = () => String(++_id);
 
-const ALL_DEVICE_IDS = ['d1', 'd2', 'd4', 'd5'];
-const DIGITAL_ONLY = ['d1', 'd2', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
+const ALL_DEVICE_IDS = ['d1', 'd1b', 'd1c', 'd2', 'd4', 'd5'];
+const DIGITAL_ONLY = ['d1', 'd1b', 'd1c', 'd2', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
 
 export const defaultPapers: PaperType[] = [
   { id: id(), name: '70g offset', manufacturer: 'Offset', weight: 70, thickness: 0.0767, deviceIds: [...ALL_DEVICE_IDS] },
@@ -88,10 +88,53 @@ export const defaultPapers: PaperType[] = [
 ];
 
 export const defaultDevices: PrintDevice[] = [
-  { id: 'd1', name: 'RICOH', shortSideMargin: 5, longSideMargin: 5 },
+  {
+    id: 'd1',
+    name: 'Ricoh Pro C9500',
+    shortSideMargin: 5,
+    longSideMargin: 5,
+    kind: 'digital',
+    colorMode: 'color',
+    minSheetWidth: 100,
+    minSheetHeight: 148,
+    maxSheetWidth: 330,
+    maxSheetHeight: 700,
+    maxPaperThickness: 0.45,
+    maxPaperWeight: 470,
+  },
+  {
+    id: 'd1b',
+    name: 'Ricoh Pro 8200S',
+    shortSideMargin: 5,
+    longSideMargin: 5,
+    kind: 'digital',
+    colorMode: 'mono',
+    minSheetWidth: 100,
+    minSheetHeight: 148,
+    maxSheetWidth: 330,
+    maxSheetHeight: 487,
+    maxPaperThickness: 0.4,
+    maxPaperWeight: 300,
+  },
+  {
+    id: 'd1c',
+    name: 'Ricoh Pro 8300S',
+    shortSideMargin: 5,
+    longSideMargin: 5,
+    kind: 'digital',
+    colorMode: 'mono',
+    minSheetWidth: 100,
+    minSheetHeight: 148,
+    maxSheetWidth: 330,
+    maxSheetHeight: 487,
+    maxPaperThickness: 0.4,
+    maxPaperWeight: 350,
+  },
   {
     id: 'd2',
-    name: 'HP Indigo 120K',
+    name: 'HP Indigo 150K',
+    kind: 'digital',
+    colorMode: 'color',
     // fallback margins = duplex (more restrictive)
     shortSideMargin: 12,
     longSideMargin: 3,
@@ -100,8 +143,29 @@ export const defaultDevices: PrintDevice[] = [
       simplex: { shortSideMargin: 7,  longSideMargin: 3 },
     },
     defaultMode: 'duplex',
+    minSheetWidth: 200,
+    minSheetHeight: 200,
+    maxSheetWidth: 750,
+    maxSheetHeight: 530,
+    maxPaperThickness: 0.45,
+    maxPaperWeight: 450,
   },
-  { id: 'd4', name: 'CANON', shortSideMargin: 18, longSideMargin: 6, maxPrintableWidth: 314, minShortSideMargin: 6 },
+  {
+    id: 'd4',
+    name: 'Canon varioPRINT 140',
+    shortSideMargin: 18,
+    longSideMargin: 6,
+    maxPrintableWidth: 314,
+    minShortSideMargin: 6,
+    kind: 'digital',
+    colorMode: 'mono',
+    minSheetWidth: 140,
+    minSheetHeight: 182,
+    maxSheetWidth: 320,
+    maxSheetHeight: 488,
+    maxPaperThickness: 0.32,
+    maxPaperWeight: 300,
+  },
   {
     id: 'd5',
     name: 'KBA Rapida 105 (B1 offset)',
