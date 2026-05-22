@@ -188,13 +188,25 @@ export const defaultDevices: PrintDevice[] = [
 ];
 
 export const defaultPaperSizes: PaperSize[] = [
-  // RICOH
+  // Ricoh Pro C9500 (B2+, up to 330×700)
   { id: 'ps1', deviceId: 'd1', name: 'A4', width: 210, height: 297 },
   { id: 'ps2', deviceId: 'd1', name: 'A3', width: 297, height: 420 },
   { id: 'ps3', deviceId: 'd1', name: 'SRA3', width: 330, height: 488 },
   { id: 'ps4', deviceId: 'd1', name: '318x438', width: 318, height: 438 },
   { id: 'ps5', deviceId: 'd1', name: '248x348', width: 248, height: 348 },
   { id: 'ps6', deviceId: 'd1', name: '330x700', width: 330, height: 700 },
+  // Ricoh Pro 8200S (B&W, SRA3-class)
+  { id: 'ps-r8200-1', deviceId: 'd1b', name: 'A4', width: 210, height: 297 },
+  { id: 'ps-r8200-2', deviceId: 'd1b', name: 'A3', width: 297, height: 420 },
+  { id: 'ps-r8200-3', deviceId: 'd1b', name: 'SRA3', width: 330, height: 487 },
+  { id: 'ps-r8200-4', deviceId: 'd1b', name: '318x438', width: 318, height: 438 },
+  { id: 'ps-r8200-5', deviceId: 'd1b', name: '248x348', width: 248, height: 348 },
+  // Ricoh Pro 8300S (B&W, SRA3-class)
+  { id: 'ps-r8300-1', deviceId: 'd1c', name: 'A4', width: 210, height: 297 },
+  { id: 'ps-r8300-2', deviceId: 'd1c', name: 'A3', width: 297, height: 420 },
+  { id: 'ps-r8300-3', deviceId: 'd1c', name: 'SRA3', width: 330, height: 487 },
+  { id: 'ps-r8300-4', deviceId: 'd1c', name: '318x438', width: 318, height: 438 },
+  { id: 'ps-r8300-5', deviceId: 'd1c', name: '248x348', width: 248, height: 348 },
   // HP Indigo (duplex)
   { id: 'ps-hpd-1', deviceId: 'd2', name: '560 x 400', width: 560, height: 400 },
   { id: 'ps-hpd-2', deviceId: 'd2', name: '580 x 430', width: 580, height: 430 },
@@ -224,10 +236,9 @@ export const defaultPaperSizes: PaperSize[] = [
   // CANON
   { id: 'ps19', deviceId: 'd4', name: 'A4', width: 210, height: 297 },
   { id: 'ps20', deviceId: 'd4', name: 'A3', width: 297, height: 420 },
-  { id: 'ps21', deviceId: 'd4', name: 'SRA3', width: 330, height: 480 },
+  { id: 'ps21', deviceId: 'd4', name: 'SRA3', width: 320, height: 480 },
   { id: 'ps22', deviceId: 'd4', name: '318x428', width: 318, height: 428 },
   { id: 'ps23', deviceId: 'd4', name: '248x348', width: 248, height: 348 },
-  { id: 'ps24', deviceId: 'd4', name: '350x500', width: 350, height: 500 },
   // KBA Rapida 105 (B1 offset) — common sheet stocks
   { id: 'ps-kba-1', deviceId: 'd5', name: 'B1 (707 x 1000)', width: 707, height: 1000 },
   { id: 'ps-kba-2', deviceId: 'd5', name: '720 x 1020 (max)', width: 720, height: 1020 },
