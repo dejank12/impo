@@ -3,8 +3,8 @@ import { PaperType, PrintDevice, PaperSize } from './types';
 let _id = 0;
 const id = () => String(++_id);
 
-const ALL_DEVICE_IDS = ['d1', 'd2', 'd4', 'd5'];
-const DIGITAL_ONLY = ['d1', 'd2', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
+const ALL_DEVICE_IDS = ['d1', 'd1b', 'd1c', 'd2', 'd4', 'd5'];
+const DIGITAL_ONLY = ['d1', 'd1b', 'd1c', 'd2', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
 
 export const defaultPapers: PaperType[] = [
   { id: id(), name: '70g offset', manufacturer: 'Offset', weight: 70, thickness: 0.0767, deviceIds: [...ALL_DEVICE_IDS] },
@@ -88,10 +88,53 @@ export const defaultPapers: PaperType[] = [
 ];
 
 export const defaultDevices: PrintDevice[] = [
-  { id: 'd1', name: 'RICOH', shortSideMargin: 5, longSideMargin: 5 },
+  {
+    id: 'd1',
+    name: 'Ricoh Pro C9500',
+    shortSideMargin: 5,
+    longSideMargin: 5,
+    kind: 'digital',
+    colorMode: 'color',
+    minSheetWidth: 100,
+    minSheetHeight: 148,
+    maxSheetWidth: 330,
+    maxSheetHeight: 700,
+    maxPaperThickness: 0.45,
+    maxPaperWeight: 470,
+  },
+  {
+    id: 'd1b',
+    name: 'Ricoh Pro 8200S',
+    shortSideMargin: 5,
+    longSideMargin: 5,
+    kind: 'digital',
+    colorMode: 'mono',
+    minSheetWidth: 100,
+    minSheetHeight: 148,
+    maxSheetWidth: 330,
+    maxSheetHeight: 487,
+    maxPaperThickness: 0.4,
+    maxPaperWeight: 300,
+  },
+  {
+    id: 'd1c',
+    name: 'Ricoh Pro 8300S',
+    shortSideMargin: 5,
+    longSideMargin: 5,
+    kind: 'digital',
+    colorMode: 'mono',
+    minSheetWidth: 100,
+    minSheetHeight: 148,
+    maxSheetWidth: 330,
+    maxSheetHeight: 487,
+    maxPaperThickness: 0.4,
+    maxPaperWeight: 350,
+  },
   {
     id: 'd2',
-    name: 'HP Indigo 120K',
+    name: 'HP Indigo 150K',
+    kind: 'digital',
+    colorMode: 'color',
     // fallback margins = duplex (more restrictive)
     shortSideMargin: 12,
     longSideMargin: 3,
@@ -100,8 +143,29 @@ export const defaultDevices: PrintDevice[] = [
       simplex: { shortSideMargin: 7,  longSideMargin: 3 },
     },
     defaultMode: 'duplex',
+    minSheetWidth: 200,
+    minSheetHeight: 200,
+    maxSheetWidth: 750,
+    maxSheetHeight: 530,
+    maxPaperThickness: 0.45,
+    maxPaperWeight: 450,
   },
-  { id: 'd4', name: 'CANON', shortSideMargin: 18, longSideMargin: 6, maxPrintableWidth: 314, minShortSideMargin: 6 },
+  {
+    id: 'd4',
+    name: 'Canon varioPRINT 140',
+    shortSideMargin: 18,
+    longSideMargin: 6,
+    maxPrintableWidth: 314,
+    minShortSideMargin: 6,
+    kind: 'digital',
+    colorMode: 'mono',
+    minSheetWidth: 140,
+    minSheetHeight: 182,
+    maxSheetWidth: 320,
+    maxSheetHeight: 488,
+    maxPaperThickness: 0.32,
+    maxPaperWeight: 300,
+  },
   {
     id: 'd5',
     name: 'KBA Rapida 105 (B1 offset)',
@@ -124,13 +188,25 @@ export const defaultDevices: PrintDevice[] = [
 ];
 
 export const defaultPaperSizes: PaperSize[] = [
-  // RICOH
+  // Ricoh Pro C9500 (B2+, up to 330×700)
   { id: 'ps1', deviceId: 'd1', name: 'A4', width: 210, height: 297 },
   { id: 'ps2', deviceId: 'd1', name: 'A3', width: 297, height: 420 },
   { id: 'ps3', deviceId: 'd1', name: 'SRA3', width: 330, height: 488 },
   { id: 'ps4', deviceId: 'd1', name: '318x438', width: 318, height: 438 },
   { id: 'ps5', deviceId: 'd1', name: '248x348', width: 248, height: 348 },
   { id: 'ps6', deviceId: 'd1', name: '330x700', width: 330, height: 700 },
+  // Ricoh Pro 8200S (B&W, SRA3-class)
+  { id: 'ps-r8200-1', deviceId: 'd1b', name: 'A4', width: 210, height: 297 },
+  { id: 'ps-r8200-2', deviceId: 'd1b', name: 'A3', width: 297, height: 420 },
+  { id: 'ps-r8200-3', deviceId: 'd1b', name: 'SRA3', width: 330, height: 487 },
+  { id: 'ps-r8200-4', deviceId: 'd1b', name: '318x438', width: 318, height: 438 },
+  { id: 'ps-r8200-5', deviceId: 'd1b', name: '248x348', width: 248, height: 348 },
+  // Ricoh Pro 8300S (B&W, SRA3-class)
+  { id: 'ps-r8300-1', deviceId: 'd1c', name: 'A4', width: 210, height: 297 },
+  { id: 'ps-r8300-2', deviceId: 'd1c', name: 'A3', width: 297, height: 420 },
+  { id: 'ps-r8300-3', deviceId: 'd1c', name: 'SRA3', width: 330, height: 487 },
+  { id: 'ps-r8300-4', deviceId: 'd1c', name: '318x438', width: 318, height: 438 },
+  { id: 'ps-r8300-5', deviceId: 'd1c', name: '248x348', width: 248, height: 348 },
   // HP Indigo (duplex)
   { id: 'ps-hpd-1', deviceId: 'd2', name: '560 x 400', width: 560, height: 400 },
   { id: 'ps-hpd-2', deviceId: 'd2', name: '580 x 430', width: 580, height: 430 },
@@ -160,10 +236,9 @@ export const defaultPaperSizes: PaperSize[] = [
   // CANON
   { id: 'ps19', deviceId: 'd4', name: 'A4', width: 210, height: 297 },
   { id: 'ps20', deviceId: 'd4', name: 'A3', width: 297, height: 420 },
-  { id: 'ps21', deviceId: 'd4', name: 'SRA3', width: 330, height: 480 },
+  { id: 'ps21', deviceId: 'd4', name: 'SRA3', width: 320, height: 480 },
   { id: 'ps22', deviceId: 'd4', name: '318x428', width: 318, height: 428 },
   { id: 'ps23', deviceId: 'd4', name: '248x348', width: 248, height: 348 },
-  { id: 'ps24', deviceId: 'd4', name: '350x500', width: 350, height: 500 },
   // KBA Rapida 105 (B1 offset) — common sheet stocks
   { id: 'ps-kba-1', deviceId: 'd5', name: 'B1 (707 x 1000)', width: 707, height: 1000 },
   { id: 'ps-kba-2', deviceId: 'd5', name: '720 x 1020 (max)', width: 720, height: 1020 },

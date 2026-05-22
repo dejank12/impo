@@ -123,6 +123,10 @@ export const translations = {
     printMode: 'Print mode',
     modes: 'Modes',
     differentMarginsBySide: 'Different margins for simplex/duplex',
+    maxPaperWeight: 'Max paper weight',
+    colorMode: 'Color mode',
+    mono: 'B&W',
+    color: 'Color',
 
     // Signature
     recommendedSignatureSplit: 'Recommended signature split',
@@ -469,6 +473,10 @@ export const translations = {
     printMode: 'Režim štampe',
     modes: 'Režimi',
     differentMarginsBySide: 'Različite margine za simpleks/dupleks',
+    maxPaperWeight: 'Maks. gramatura',
+    colorMode: 'Režim boje',
+    mono: 'Crno-belo',
+    color: 'Boja',
 
     // Signature
     recommendedSignatureSplit: 'Preporučena podela tabaka',

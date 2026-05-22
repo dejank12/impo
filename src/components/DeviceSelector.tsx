@@ -549,6 +549,11 @@ const DeviceSelector = ({
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium flex items-center gap-2">
                 {d.name}
+                {d.colorMode === 'mono' && (
+                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                    {t('mono')}
+                  </span>
+                )}
                 {d.modes && (
                   <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                     {t(effMode as 'simplex' | 'duplex')}

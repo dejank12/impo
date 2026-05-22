@@ -46,6 +46,10 @@ export interface PrintDevice {
   minShortSideMargin?: number; // mm — floor for dynamic margin
   /** 'digital' (cut-sheet n-up, default) or 'offset' (sheet-fed press, folded signatures). */
   kind?: 'digital' | 'offset';
+  /** Color capability. Defaults to 'color' when omitted. Informational. */
+  colorMode?: 'color' | 'mono';
+  /** Max paper weight the device accepts (gsm). Informational. */
+  maxPaperWeight?: number;
   /** Optional per-mode margin overrides (digital only). When the active mode entry
    *  exists it replaces top-level shortSideMargin/longSideMargin at calc time. */
   modes?: {

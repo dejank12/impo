@@ -1,83 +1,84 @@
-## Generalized simplex/duplex margin modes for all digital devices
+## Device catalog refresh: Ricoh × 3, HP Indigo 150K, Canon varioPRINT 140
 
-Every digital device gets an optional per-mode margin set. Users can opt-in per device; if a device has no mode-specific margins, it behaves exactly as today (single margin pair used for both).
+Update the seeded devices in `src/lib/defaultData.ts` with real model specs and a mono/color classification, render a "B&W" badge on mono devices in `DeviceSelector`.
 
 ### Type changes (`src/lib/types.ts`)
 
-Extend `PrintDevice`:
+Add to `PrintDevice`:
 
 ```ts
-modes?: {
-  simplex?: { shortSideMargin: number; longSideMargin: number };
-  duplex?:  { shortSideMargin: number; longSideMargin: number };
-};
-defaultMode?: 'simplex' | 'duplex'; // optional; falls back to 'duplex'
+/** Color capability. Defaults to 'color' when omitted. */
+colorMode?: 'color' | 'mono';
 ```
 
-Top-level `shortSideMargin`/`longSideMargin` remain the source of truth when `modes` is absent or when the active mode entry is missing.
+No runtime impact — purely informational, used for the badge.
 
-Job state gains:
+### Seeded devices (`src/lib/defaultData.ts`)
+
+Replace current `d1`/`d4` and rename `d2`. KBA `d5` stays as-is.
+
+| id  | model | kind | color | sheet min→max (mm) | gsm | max thickness | margins (short/long) |
+|-----|-------|------|-------|--------------------|-----|---------------|----------------------|
+| d1  | Ricoh Pro C9500 | digital | color | 100×148 → 330×700 | 40–470 | 0.45 mm | 5 / 5 |
+| d1b | Ricoh Pro 8200S | digital | mono  | 100×148 → 330×487 | 40–300 | 0.40 mm | 5 / 5 |
+| d1c | Ricoh Pro 8300S | digital | mono  | 100×148 → 330×487 | 40–350 | 0.40 mm | 5 / 5 |
+| d2  | HP Indigo 150K  | digital | color | 200×200 → 750×530 | 70–450 | 0.45 mm | duplex 12/3 · simplex 7/3 (existing modes) |
+| d4  | Canon varioPRINT 140 | digital | mono | 140×182 → 320×488 | 50–300 | 0.32 mm | short 18 / long 6, `maxPrintableWidth: 314`, `minShortSideMargin: 6` (carry over Canon dynamic margin) |
+| d5  | KBA Rapida 105 | offset | color | (unchanged) | — | — | — |
+
+New numeric fields used (already exist on `PrintDevice`): `minSheetWidth/Height`, `maxSheetWidth/Height`, `maxPaperThickness`, `maxPaperWeight` (needs adding — see below).
+
+### Add `maxPaperWeight` to `PrintDevice`
 
 ```ts
-deviceMode: 'simplex' | 'duplex';
+/** Max paper weight the device accepts (gsm). Informational; surfaces in the Advanced popover. */
+maxPaperWeight?: number;
 ```
 
-### Margin resolution helper (`src/lib/calculations.ts`)
+No calc changes. Surfaced in the **digital** Advanced popover alongside the existing fields (currently only offset has one — add a digital version with `minSheet W/H`, `maxSheet W/H`, `maxPaperThickness`, `maxPaperWeight`, and an editable `colorMode` select).
 
-```ts
-export function getEffectiveMargins(device, mode) {
-  const m = device.modes?.[mode];
-  return {
-    shortSideMargin: m?.shortSideMargin ?? device.shortSideMargin,
-    longSideMargin:  m?.longSideMargin  ?? device.longSideMargin,
-  };
-}
+### Paper sizes (`defaultPaperSizes`)
+
+- Move existing RICOH SRA3-class entries (`ps1`–`ps6`) to all three Ricoh devices: keep on `d1` (C9500, which supports up to 330×700) and clone the SRA3-bounded ones (A4/A3/SRA3/318×438/248×348) to `d1b` and `d1c`. The 330×700 entry stays on `d1` only.
+- HP Indigo paper sizes (`ps-hpd-*`) stay on `d2` — already collapsed.
+- Canon paper sizes (`ps19`–`ps24`) stay on `d4`, but drop `350×500` (exceeds new 320×488 max).
+
+### Paper compatibility (`PaperType.deviceIds` in defaults + migration)
+
+- Replace the `ALL_DEVICE_IDS` and `DIGITAL_ONLY` constants:
+  - `ALL_DEVICE_IDS = ['d1', 'd1b', 'd1c', 'd2', 'd4', 'd5']`
+  - `DIGITAL_ONLY = ['d1', 'd1b', 'd1c', 'd2', 'd4']`
+- Migration in `loadPapers` (Index.tsx): any persisted `deviceIds` containing `'d1'` is broadened to also include `'d1b'` and `'d1c'` (so users keep their Ricoh paper compatibility on the two new mono presses). Skip color-only stocks if needed — none of the seeded papers are color-only.
+- The existing `'d3' → 'd2'` migration stays.
+
+### UI: B&W badge (`DeviceSelector.tsx`)
+
+In the device checklist tile, next to the mode chip:
+
+```tsx
+{d.colorMode === 'mono' && (
+  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+    B&W
+  </span>
+)}
 ```
 
-Every imposition / printable-area / single-paper-check call that currently reads `device.shortSideMargin` / `device.longSideMargin` is routed through this helper with the active `deviceMode`. Offset devices ignore mode (always use top-level + offset-specific fields).
+Also show the color-mode select in the digital-tab Advanced popover (new): `Color` / `B&W`.
 
-Canon dynamic short-side margin logic stays as-is — it operates on the effective short margin returned by the helper.
+### Translations (`translations.ts`)
 
-### Seed data (`src/lib/defaultData.ts`)
-
-- Collapse `d2` (HP Indigo duplex) + `d3` (HP Indigo simplex) into a single `d2` HP Indigo 120K with:
-  ```ts
-  modes: {
-    duplex:  { shortSideMargin: 12, longSideMargin: 3 },
-    simplex: { shortSideMargin: 7,  longSideMargin: 3 },
-  },
-  defaultMode: 'duplex',
-  ```
-- Migrate all `ps-hps-*` paper sizes onto `d2`; drop the `d3` set.
-- Rewrite `PaperType.deviceIds` entries `'d3' → 'd2'`.
-- Hydration migration in the state loader: any persisted device/paper referencing `'d3'` is rewritten to `'d2'`; any job state without `deviceMode` defaults to the chosen device's `defaultMode ?? 'duplex'`.
-- RICOH / CANON stay single-margin for now (no `modes` set) — users can add modes themselves in the manage dialog.
-
-### UI
-
-**1. Main device selector (`DeviceSelector.tsx`)** — for the currently selected digital device, show a compact `ToggleGroup` `Simplex | Duplex` if the device has `modes` defined. If not, hide the toggle. Selection writes `deviceMode` to job state. Device checklist summary shows the active mode's margins.
-
-**2. Manage devices dialog → Digital tab**:
-- Main row keeps `Name | Short margin | Long margin | Papers | ⋯` for the default/fallback margins.
-- New per-row `Modes` chevron/expander reveals two sub-rows: `Simplex: short/long` and `Duplex: short/long`, each inline-editable, each with a "remove mode" button. A "+ add mode" button appears when one side is missing.
-- Adding a device offers an optional "Different margins for simplex/duplex" checkbox that reveals the two pairs at create time.
-
-### Translations (`src/lib/translations.ts`)
-
-Add `simplex`, `duplex`, `printMode`, `modes`, `addMode`, `removeMode`, `differentMarginsBySide` (sr + en).
+Add (en + sr): `maxPaperWeight` ("Max paper weight" / "Maks. gramatura"), `colorMode` ("Color mode" / "Režim boje"), `mono` ("B&W" / "Crno-belo"), `color` ("Color" / "Boja").
 
 ### Out of scope
 
-- No changes to offset devices or KBA logic.
-- No changes to paper-size dialog, imposition rules, or cover/binding calculations beyond routing the two margin reads through the helper.
-- No changes to printable-width caps (Canon stays as-is).
+- No imposition / validation logic changes. `colorMode` and `maxPaperWeight` are informational only.
+- KBA (`d5`) untouched.
+- No Ink Coverage rule changes (mono presses still go through the same K-only sheet aggregation already in place).
 
 ### Files touched
 
-- `src/lib/types.ts` — `modes`, `defaultMode` on `PrintDevice`; `deviceMode` on job state type.
-- `src/lib/defaultData.ts` — collapse d2/d3, migrate paper sizes + deviceIds.
-- `src/lib/calculations.ts` — `getEffectiveMargins` helper; route internal margin reads through it.
-- `src/components/SinglePaperCheck.tsx` and any other imposition caller — pass `deviceMode` through.
-- `src/components/DeviceSelector.tsx` — mode toggle in main selector, dual-margin sub-rows in manage dialog, add-device mode checkbox.
-- `src/pages/Index.tsx` — `deviceMode` state, default from device, legacy-`d3` hydration migration, propagate `deviceMode` into calculation calls.
+- `src/lib/types.ts` — `colorMode`, `maxPaperWeight` on `PrintDevice`.
+- `src/lib/defaultData.ts` — three Ricoh devices, HP Indigo 150K rename + spec fields, Canon varioPRINT 140 specs, paper-size + `deviceIds` updates.
+- `src/pages/Index.tsx` — `'d1'`-broadening migration in `loadPapers`.
+- `src/components/DeviceSelector.tsx` — B&W badge on tile, digital Advanced popover (min/max sheet, max thickness, max weight, color mode).
 - `src/lib/translations.ts` — new labels.
