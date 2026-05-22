@@ -48,7 +48,13 @@ const loadPapers = (): PaperType[] => {
         if (!p.deviceIds) return p;
         // Migrate legacy 'd3' (HP Indigo simplex, removed) → 'd2' (HP Indigo 120K).
         const remapped = p.deviceIds.map(id => id === 'd3' ? 'd2' : id);
-        const deduped = Array.from(new Set(remapped));
+        // Broaden legacy 'd1' (generic RICOH) to also include new mono Ricoh
+        // presses 'd1b' (Pro 8200S) and 'd1c' (Pro 8300S) so users keep paper
+        // compatibility when the catalog refresh lands.
+        const broadened = remapped.includes('d1')
+          ? [...remapped, 'd1b', 'd1c']
+          : remapped;
+        const deduped = Array.from(new Set(broadened));
         const set = new Set(deduped);
         const hasAllLegacy = LEGACY_ALL.every(id => set.has(id));
         if (hasAllLegacy && !set.has('d5') && !NO_OFFSET.test(p.name)) {
