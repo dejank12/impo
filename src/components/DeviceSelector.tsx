@@ -159,6 +159,33 @@ const DeviceSelector = ({
   const digitalDevices = devices.filter(d => d.kind !== 'offset');
   const offsetDevices = devices.filter(d => d.kind === 'offset');
 
+  const anySelectedHasModes = devices.some(d => selectedIds.includes(d.id) && d.modes);
+
+  // ---- mode-margin helpers ----
+  const setDeviceModeMargins = (id: string, mode: DeviceMode, patch: Partial<{ shortSideMargin: number; longSideMargin: number }>) => {
+    onDevicesChange(devices.map(d => {
+      if (d.id !== id) return d;
+      const cur = d.modes?.[mode] ?? { shortSideMargin: d.shortSideMargin, longSideMargin: d.longSideMargin };
+      return { ...d, modes: { ...d.modes, [mode]: { ...cur, ...patch } } };
+    }));
+  };
+  const addModeToDevice = (id: string, mode: DeviceMode) => {
+    onDevicesChange(devices.map(d => {
+      if (d.id !== id) return d;
+      if (d.modes?.[mode]) return d;
+      return { ...d, modes: { ...d.modes, [mode]: { shortSideMargin: d.shortSideMargin, longSideMargin: d.longSideMargin } } };
+    }));
+  };
+  const removeModeFromDevice = (id: string, mode: DeviceMode) => {
+    onDevicesChange(devices.map(d => {
+      if (d.id !== id || !d.modes) return d;
+      const next = { ...d.modes };
+      delete next[mode];
+      const hasAny = next.simplex || next.duplex;
+      return { ...d, modes: hasAny ? next : undefined };
+    }));
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex gap-2 mb-3">
