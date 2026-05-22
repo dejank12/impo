@@ -256,6 +256,43 @@ const DeviceSelector = ({
                               </TableCell>
                               <TableCell>
                                 <div className="flex gap-1">
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button variant="ghost" size="icon" className={`h-8 w-8 ${d.modes ? 'text-primary' : ''}`} title={t('modes')}>
+                                        <Sliders className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-72 space-y-3">
+                                      <div className="text-xs font-medium text-muted-foreground uppercase">{t('printMode')}</div>
+                                      {(['simplex', 'duplex'] as const).map(mode => {
+                                        const m = d.modes?.[mode];
+                                        return (
+                                          <div key={mode} className="space-y-1">
+                                            <div className="flex items-center justify-between">
+                                              <span className="text-xs font-medium">{t(mode)}</span>
+                                              {m ? (
+                                                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => removeModeFromDevice(d.id, mode)}>
+                                                  <X className="h-3 w-3" />
+                                                </Button>
+                                              ) : (
+                                                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => addModeToDevice(d.id, mode)}>
+                                                  <Plus className="h-3 w-3" />
+                                                </Button>
+                                              )}
+                                            </div>
+                                            {m && (
+                                              <div className="flex gap-2 items-center">
+                                                <label className="text-xs text-muted-foreground w-12">{t('short')}</label>
+                                                <Input type="number" value={m.shortSideMargin} onChange={e => setDeviceModeMargins(d.id, mode, { shortSideMargin: +e.target.value })} className="h-7 w-16 text-xs" />
+                                                <label className="text-xs text-muted-foreground w-10">{t('long')}</label>
+                                                <Input type="number" value={m.longSideMargin} onChange={e => setDeviceModeMargins(d.id, mode, { longSideMargin: +e.target.value })} className="h-7 w-16 text-xs" />
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </PopoverContent>
+                                  </Popover>
                                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startDeviceEdit(d)}><Pencil className="h-3.5 w-3.5" /></Button>
                                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeDevice(d.id)}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
                                 </div>
