@@ -379,6 +379,21 @@ const DeviceSelector = ({
             </Tabs>
           </DialogContent>
         </Dialog>
+        {anySelectedHasModes && onDeviceModeChange && (
+          <div className="flex items-center gap-2 ml-auto">
+            <span className="text-xs text-muted-foreground">{t('printMode')}:</span>
+            <ToggleGroup
+              type="single"
+              value={deviceMode}
+              onValueChange={(v) => v && onDeviceModeChange(v as DeviceMode)}
+              size="sm"
+              variant="outline"
+            >
+              <ToggleGroupItem value="simplex" className="h-7 px-3 text-xs">{t('simplex')}</ToggleGroupItem>
+              <ToggleGroupItem value="duplex" className="h-7 px-3 text-xs">{t('duplex')}</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        )}
       </div>
 
       {/* Device paper sizes dialog */}
