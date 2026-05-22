@@ -411,6 +411,8 @@ const Index = () => {
                 onSelectedChange={setSelectedDeviceIds}
                 paperSizes={paperSizes}
                 onPaperSizesChange={setPaperSizes}
+                deviceMode={deviceMode}
+                onDeviceModeChange={setDeviceMode}
               />
             </section>
 
@@ -502,6 +504,7 @@ const Index = () => {
               <SinglePaperCheck
                 devices={devices.filter(d => selectedDeviceIds.includes(d.id))}
                 paperSizes={paperSizes}
+                deviceMode={deviceMode}
                 wrBlock={realBlock?.wr || 0}
                 hrBlock={realBlock?.hr || 0}
                 wrCover={realCover ? realCover.wr + 2 * lamination : undefined}
