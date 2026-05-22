@@ -7,8 +7,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { PrintDevice, PaperSize } from '@/lib/types';
+import { PrintDevice, PaperSize, DeviceMode } from '@/lib/types';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { resolveDeviceMode } from '@/lib/calculations';
 
 interface DeviceSelectorProps {
   devices: PrintDevice[];
@@ -17,11 +19,14 @@ interface DeviceSelectorProps {
   onSelectedChange: (ids: string[]) => void;
   paperSizes: PaperSize[];
   onPaperSizesChange: (ps: PaperSize[]) => void;
+  deviceMode?: DeviceMode;
+  onDeviceModeChange?: (m: DeviceMode) => void;
 }
 
 const DeviceSelector = ({
   devices, onDevicesChange, selectedIds, onSelectedChange,
-  paperSizes, onPaperSizesChange
+  paperSizes, onPaperSizesChange,
+  deviceMode = 'duplex', onDeviceModeChange,
 }: DeviceSelectorProps) => {
   const { t } = useLanguage();
   const [editOpen, setEditOpen] = useState(false);
