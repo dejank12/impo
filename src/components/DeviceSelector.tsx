@@ -217,7 +217,7 @@ const DeviceSelector = ({
                       <TableHead>{t('shortMargin')}</TableHead>
                       <TableHead>{t('longMargin')}</TableHead>
                       <TableHead>{t('papers')}</TableHead>
-                      <TableHead className="w-20"></TableHead>
+                      <TableHead className="w-28"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
