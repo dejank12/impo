@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, PdfInfo, BindingType, CoverSettings } from '@/lib/types';
-import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcRealDimensions, calcCoverDimensions, calcSpineThickness } from '@/lib/calculations';
+import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, PdfInfo, BindingType, CoverSettings, DeviceMode } from '@/lib/types';
+import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcRealDimensions, calcCoverDimensions, calcSpineThickness, applyDeviceMode } from '@/lib/calculations';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import SuggestionsList from './SuggestionsList';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -18,6 +18,7 @@ export interface SingleCheckResults {
 interface SinglePaperCheckProps {
   devices: PrintDevice[];
   paperSizes: PaperSize[];
+  deviceMode?: DeviceMode;
   wrBlock: number;
   hrBlock: number;
   wrCover?: number;
@@ -38,7 +39,7 @@ interface SinglePaperCheckProps {
 }
 
 const SinglePaperCheck = ({
-  devices, paperSizes, wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange, mixedOrientations,
+  devices, paperSizes, deviceMode = 'duplex', wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange, mixedOrientations,
   pdfInfo, bleed, binding, lamination = 0, coverSettings, pdfPages, paperThickness,
 }: SinglePaperCheckProps) => {
   const { t } = useLanguage();
@@ -51,7 +52,8 @@ const SinglePaperCheck = ({
     [paperSizes, selectedDeviceId]
   );
 
-  const selectedDevice = devices.find(d => d.id === selectedDeviceId);
+  const rawSelectedDevice = devices.find(d => d.id === selectedDeviceId);
+  const selectedDevice = rawSelectedDevice ? applyDeviceMode(rawSelectedDevice, deviceMode) : undefined;
   const selectedPaper = filteredPapers.find(p => p.id === selectedPaperId);
 
   const handleDeviceChange = (id: string) => {

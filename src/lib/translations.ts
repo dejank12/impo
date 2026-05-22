@@ -118,6 +118,11 @@ export const translations = {
     makeReadyWaste: 'Make-ready waste',
     minEconomicalRun: 'Min economical run',
     advanced: 'Advanced',
+    simplex: 'Simplex',
+    duplex: 'Duplex',
+    printMode: 'Print mode',
+    modes: 'Modes',
+    differentMarginsBySide: 'Different margins for simplex/duplex',
 
     // Signature
     recommendedSignatureSplit: 'Recommended signature split',
@@ -459,6 +464,11 @@ export const translations = {
     makeReadyWaste: 'Otpad pripreme',
     minEconomicalRun: 'Min. ekonomičan tiraž',
     advanced: 'Napredno',
+    simplex: 'Simpleks',
+    duplex: 'Dupleks',
+    printMode: 'Režim štampe',
+    modes: 'Režimi',
+    differentMarginsBySide: 'Različite margine za simpleks/dupleks',
 
     // Signature
     recommendedSignatureSplit: 'Preporučena podela tabaka',

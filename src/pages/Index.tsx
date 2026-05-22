@@ -12,8 +12,8 @@ import SignatureSection from '@/components/SignatureSection';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
-import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2 } from '@/lib/calculations';
+import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { TranslationKey } from '@/lib/translations';
@@ -46,12 +46,17 @@ const loadPapers = (): PaperType[] => {
       const NO_OFFSET = /(samoa|wibalin|350g GC1|400g GC1|350g offset|450g triplex)/i;
       const migrated = (parsed as PaperType[]).map(p => {
         if (!p.deviceIds) return p;
-        const set = new Set(p.deviceIds);
+        // Migrate legacy 'd3' (HP Indigo simplex, removed) → 'd2' (HP Indigo 120K).
+        const remapped = p.deviceIds.map(id => id === 'd3' ? 'd2' : id);
+        const deduped = Array.from(new Set(remapped));
+        const set = new Set(deduped);
         const hasAllLegacy = LEGACY_ALL.every(id => set.has(id));
         if (hasAllLegacy && !set.has('d5') && !NO_OFFSET.test(p.name)) {
-          return { ...p, deviceIds: [...p.deviceIds, 'd5'] };
+          return { ...p, deviceIds: [...deduped, 'd5'] };
         }
-        return p;
+        return deduped.length === p.deviceIds.length && deduped.every((id, i) => id === p.deviceIds![i])
+          ? p
+          : { ...p, deviceIds: deduped };
       });
       return migrated;
     }
@@ -83,6 +88,7 @@ const Index = () => {
   }, [coverSettings]);
   const [devices, setDevices] = useState<PrintDevice[]>(defaultDevices);
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
+  const [deviceMode, setDeviceMode] = useState<DeviceMode>('duplex');
   const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
   const [cutMarks, setCutMarks] = useState(3);
   const [mixedOrientations, setMixedOrientations] = useState(false);
@@ -146,7 +152,9 @@ const Index = () => {
 
   const calculate = () => {
     if (!pdfInfo || !realBlock) return;
-    const selectedDev = devices.filter(d => selectedDeviceIds.includes(d.id));
+    const selectedDev = devices
+      .filter(d => selectedDeviceIds.includes(d.id))
+      .map(d => applyDeviceMode(d, deviceMode));
     const allBlockResults: ImpositionResult[] = [];
     const allCoverResults: ImpositionResult[] = [];
     for (const dev of selectedDev) {
@@ -403,6 +411,8 @@ const Index = () => {
                 onSelectedChange={setSelectedDeviceIds}
                 paperSizes={paperSizes}
                 onPaperSizesChange={setPaperSizes}
+                deviceMode={deviceMode}
+                onDeviceModeChange={setDeviceMode}
               />
             </section>
 
@@ -494,6 +504,7 @@ const Index = () => {
               <SinglePaperCheck
                 devices={devices.filter(d => selectedDeviceIds.includes(d.id))}
                 paperSizes={paperSizes}
+                deviceMode={deviceMode}
                 wrBlock={realBlock?.wr || 0}
                 hrBlock={realBlock?.hr || 0}
                 wrCover={realCover ? realCover.wr + 2 * lamination : undefined}

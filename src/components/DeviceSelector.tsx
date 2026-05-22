@@ -7,8 +7,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { PrintDevice, PaperSize } from '@/lib/types';
+import { PrintDevice, PaperSize, DeviceMode } from '@/lib/types';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { resolveDeviceMode } from '@/lib/calculations';
 
 interface DeviceSelectorProps {
   devices: PrintDevice[];
@@ -17,11 +19,14 @@ interface DeviceSelectorProps {
   onSelectedChange: (ids: string[]) => void;
   paperSizes: PaperSize[];
   onPaperSizesChange: (ps: PaperSize[]) => void;
+  deviceMode?: DeviceMode;
+  onDeviceModeChange?: (m: DeviceMode) => void;
 }
 
 const DeviceSelector = ({
   devices, onDevicesChange, selectedIds, onSelectedChange,
-  paperSizes, onPaperSizesChange
+  paperSizes, onPaperSizesChange,
+  deviceMode = 'duplex', onDeviceModeChange,
 }: DeviceSelectorProps) => {
   const { t } = useLanguage();
   const [editOpen, setEditOpen] = useState(false);
@@ -154,6 +159,33 @@ const DeviceSelector = ({
   const digitalDevices = devices.filter(d => d.kind !== 'offset');
   const offsetDevices = devices.filter(d => d.kind === 'offset');
 
+  const anySelectedHasModes = devices.some(d => selectedIds.includes(d.id) && d.modes);
+
+  // ---- mode-margin helpers ----
+  const setDeviceModeMargins = (id: string, mode: DeviceMode, patch: Partial<{ shortSideMargin: number; longSideMargin: number }>) => {
+    onDevicesChange(devices.map(d => {
+      if (d.id !== id) return d;
+      const cur = d.modes?.[mode] ?? { shortSideMargin: d.shortSideMargin, longSideMargin: d.longSideMargin };
+      return { ...d, modes: { ...d.modes, [mode]: { ...cur, ...patch } } };
+    }));
+  };
+  const addModeToDevice = (id: string, mode: DeviceMode) => {
+    onDevicesChange(devices.map(d => {
+      if (d.id !== id) return d;
+      if (d.modes?.[mode]) return d;
+      return { ...d, modes: { ...d.modes, [mode]: { shortSideMargin: d.shortSideMargin, longSideMargin: d.longSideMargin } } };
+    }));
+  };
+  const removeModeFromDevice = (id: string, mode: DeviceMode) => {
+    onDevicesChange(devices.map(d => {
+      if (d.id !== id || !d.modes) return d;
+      const next = { ...d.modes };
+      delete next[mode];
+      const hasAny = next.simplex || next.duplex;
+      return { ...d, modes: hasAny ? next : undefined };
+    }));
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex gap-2 mb-3">
@@ -185,7 +217,7 @@ const DeviceSelector = ({
                       <TableHead>{t('shortMargin')}</TableHead>
                       <TableHead>{t('longMargin')}</TableHead>
                       <TableHead>{t('papers')}</TableHead>
-                      <TableHead className="w-20"></TableHead>
+                      <TableHead className="w-28"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -224,6 +256,43 @@ const DeviceSelector = ({
                               </TableCell>
                               <TableCell>
                                 <div className="flex gap-1">
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button variant="ghost" size="icon" className={`h-8 w-8 ${d.modes ? 'text-primary' : ''}`} title={t('modes')}>
+                                        <Sliders className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-72 space-y-3">
+                                      <div className="text-xs font-medium text-muted-foreground uppercase">{t('printMode')}</div>
+                                      {(['simplex', 'duplex'] as const).map(mode => {
+                                        const m = d.modes?.[mode];
+                                        return (
+                                          <div key={mode} className="space-y-1">
+                                            <div className="flex items-center justify-between">
+                                              <span className="text-xs font-medium">{t(mode)}</span>
+                                              {m ? (
+                                                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => removeModeFromDevice(d.id, mode)}>
+                                                  <X className="h-3 w-3" />
+                                                </Button>
+                                              ) : (
+                                                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => addModeToDevice(d.id, mode)}>
+                                                  <Plus className="h-3 w-3" />
+                                                </Button>
+                                              )}
+                                            </div>
+                                            {m && (
+                                              <div className="flex gap-2 items-center">
+                                                <label className="text-xs text-muted-foreground w-12">{t('short')}</label>
+                                                <Input type="number" value={m.shortSideMargin} onChange={e => setDeviceModeMargins(d.id, mode, { shortSideMargin: +e.target.value })} className="h-7 w-16 text-xs" />
+                                                <label className="text-xs text-muted-foreground w-10">{t('long')}</label>
+                                                <Input type="number" value={m.longSideMargin} onChange={e => setDeviceModeMargins(d.id, mode, { longSideMargin: +e.target.value })} className="h-7 w-16 text-xs" />
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </PopoverContent>
+                                  </Popover>
                                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startDeviceEdit(d)}><Pencil className="h-3.5 w-3.5" /></Button>
                                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeDevice(d.id)}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
                                 </div>
@@ -347,6 +416,21 @@ const DeviceSelector = ({
             </Tabs>
           </DialogContent>
         </Dialog>
+        {anySelectedHasModes && onDeviceModeChange && (
+          <div className="flex items-center gap-2 ml-auto">
+            <span className="text-xs text-muted-foreground">{t('printMode')}:</span>
+            <ToggleGroup
+              type="single"
+              value={deviceMode}
+              onValueChange={(v) => v && onDeviceModeChange(v as DeviceMode)}
+              size="sm"
+              variant="outline"
+            >
+              <ToggleGroupItem value="simplex" className="h-7 px-3 text-xs">{t('simplex')}</ToggleGroupItem>
+              <ToggleGroupItem value="duplex" className="h-7 px-3 text-xs">{t('duplex')}</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        )}
       </div>
 
       {/* Device paper sizes dialog */}
@@ -448,7 +532,10 @@ const DeviceSelector = ({
 
       {/* Device checklist */}
       <div className="grid grid-cols-2 gap-2">
-        {devices.map(d => (
+        {devices.map(d => {
+          const effMode = resolveDeviceMode(d, deviceMode);
+          const effMargins = d.modes?.[effMode] ?? { shortSideMargin: d.shortSideMargin, longSideMargin: d.longSideMargin };
+          return (
           <label
             key={d.id}
             className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-all ${
@@ -459,16 +546,24 @@ const DeviceSelector = ({
               checked={selectedIds.includes(d.id)}
               onCheckedChange={() => toggleDevice(d.id)}
             />
-            <div>
-              <div className="text-sm font-medium">{d.name}</div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium flex items-center gap-2">
+                {d.name}
+                {d.modes && (
+                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                    {t(effMode as 'simplex' | 'duplex')}
+                  </span>
+                )}
+              </div>
               <div className="text-xs text-muted-foreground font-mono">
                 {d.kind === 'offset'
                   ? `${t('gripper').toLowerCase()} ${d.gripperMargin ?? 0}mm · ${t('gutter').toLowerCase()} ${d.productionGutter ?? 0}mm`
-                  : `${t('margins')}: ${d.shortSideMargin}/${d.longSideMargin} mm`}
+                  : `${t('margins')}: ${effMargins.shortSideMargin}/${effMargins.longSideMargin} mm`}
               </div>
             </div>
           </label>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

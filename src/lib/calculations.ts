@@ -1,4 +1,20 @@
-import { BindingType, PdfInfo, PrintDevice, PaperSize, PaperType, ImpositionResult, MixedImpositionResult, SignatureSplit, CoverSettings } from './types';
+import { BindingType, PdfInfo, PrintDevice, PaperSize, PaperType, ImpositionResult, MixedImpositionResult, SignatureSplit, CoverSettings, DeviceMode } from './types';
+
+/** Returns the device with mode-specific margins overlaid onto the top-level
+ *  shortSideMargin/longSideMargin when available. Offset devices and devices
+ *  without a matching mode entry are returned unchanged. */
+export function applyDeviceMode(device: PrintDevice, mode: DeviceMode): PrintDevice {
+  if (device.kind === 'offset' || !device.modes) return device;
+  const m = device.modes[mode];
+  if (!m) return device;
+  return { ...device, shortSideMargin: m.shortSideMargin, longSideMargin: m.longSideMargin };
+}
+
+/** Resolves the print mode to use for a device given the job-level mode. */
+export function resolveDeviceMode(device: PrintDevice, jobMode: DeviceMode): DeviceMode {
+  if (device.modes?.[jobMode]) return jobMode;
+  return device.defaultMode ?? 'duplex';
+}
 
 export function calcRealDimensions(
   pdf: PdfInfo,

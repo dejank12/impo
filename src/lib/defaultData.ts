@@ -3,8 +3,8 @@ import { PaperType, PrintDevice, PaperSize } from './types';
 let _id = 0;
 const id = () => String(++_id);
 
-const ALL_DEVICE_IDS = ['d1', 'd2', 'd3', 'd4', 'd5'];
-const DIGITAL_ONLY = ['d1', 'd2', 'd3', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
+const ALL_DEVICE_IDS = ['d1', 'd2', 'd4', 'd5'];
+const DIGITAL_ONLY = ['d1', 'd2', 'd4']; // bez KBA (d5) — Samoa, Wibalin, prekomerno debeli kartoni
 
 export const defaultPapers: PaperType[] = [
   { id: id(), name: '70g offset', manufacturer: 'Offset', weight: 70, thickness: 0.0767, deviceIds: [...ALL_DEVICE_IDS] },
@@ -89,8 +89,18 @@ export const defaultPapers: PaperType[] = [
 
 export const defaultDevices: PrintDevice[] = [
   { id: 'd1', name: 'RICOH', shortSideMargin: 5, longSideMargin: 5 },
-  { id: 'd2', name: 'HP Indigo (duplex)', shortSideMargin: 12, longSideMargin: 3 },
-  { id: 'd3', name: 'HP Indigo (simplex)', shortSideMargin: 7, longSideMargin: 3 },
+  {
+    id: 'd2',
+    name: 'HP Indigo 120K',
+    // fallback margins = duplex (more restrictive)
+    shortSideMargin: 12,
+    longSideMargin: 3,
+    modes: {
+      duplex:  { shortSideMargin: 12, longSideMargin: 3 },
+      simplex: { shortSideMargin: 7,  longSideMargin: 3 },
+    },
+    defaultMode: 'duplex',
+  },
   { id: 'd4', name: 'CANON', shortSideMargin: 18, longSideMargin: 6, maxPrintableWidth: 314, minShortSideMargin: 6 },
   {
     id: 'd5',
@@ -147,30 +157,6 @@ export const defaultPaperSizes: PaperSize[] = [
   { id: 'ps-hpd-23', deviceId: 'd2', name: '750 x 520', width: 750, height: 520 },
   { id: 'ps-hpd-24', deviceId: 'd2', name: '750 x 530', width: 750, height: 530 },
   // HP Indigo (simplex)
-  { id: 'ps-hps-1', deviceId: 'd3', name: '560 x 400', width: 560, height: 400 },
-  { id: 'ps-hps-2', deviceId: 'd3', name: '580 x 430', width: 580, height: 430 },
-  { id: 'ps-hps-3', deviceId: 'd3', name: '590 x 430', width: 590, height: 430 },
-  { id: 'ps-hps-4', deviceId: 'd3', name: '600 x 430', width: 600, height: 430 },
-  { id: 'ps-hps-5', deviceId: 'd3', name: '610 x 429', width: 610, height: 429 },
-  { id: 'ps-hps-6', deviceId: 'd3', name: '640 x 440', width: 640, height: 440 },
-  { id: 'ps-hps-7', deviceId: 'd3', name: '640 x 460', width: 640, height: 460 },
-  { id: 'ps-hps-8', deviceId: 'd3', name: '640 x 480', width: 640, height: 480 },
-  { id: 'ps-hps-9', deviceId: 'd3', name: '640 x 530', width: 640, height: 530 },
-  { id: 'ps-hps-10', deviceId: 'd3', name: '680 x 480', width: 680, height: 480 },
-  { id: 'ps-hps-11', deviceId: 'd3', name: '680 x 490', width: 680, height: 490 },
-  { id: 'ps-hps-12', deviceId: 'd3', name: '699 x 499', width: 699, height: 499 },
-  { id: 'ps-hps-13', deviceId: 'd3', name: '700 x 330', width: 700, height: 330 },
-  { id: 'ps-hps-14', deviceId: 'd3', name: '700 x 499', width: 700, height: 499 },
-  { id: 'ps-hps-15', deviceId: 'd3', name: '700 x 500', width: 700, height: 500 },
-  { id: 'ps-hps-16', deviceId: 'd3', name: '701 x 500', width: 701, height: 500 },
-  { id: 'ps-hps-17', deviceId: 'd3', name: '703 x 500', width: 703, height: 500 },
-  { id: 'ps-hps-18', deviceId: 'd3', name: '705 x 519', width: 705, height: 519 },
-  { id: 'ps-hps-19', deviceId: 'd3', name: '705 x 520', width: 705, height: 520 },
-  { id: 'ps-hps-20', deviceId: 'd3', name: '710 x 500', width: 710, height: 500 },
-  { id: 'ps-hps-21', deviceId: 'd3', name: '710 x 505', width: 710, height: 505 },
-  { id: 'ps-hps-22', deviceId: 'd3', name: '720 x 510', width: 720, height: 510 },
-  { id: 'ps-hps-23', deviceId: 'd3', name: '750 x 520', width: 750, height: 520 },
-  { id: 'ps-hps-24', deviceId: 'd3', name: '750 x 530', width: 750, height: 530 },
   // CANON
   { id: 'ps19', deviceId: 'd4', name: 'A4', width: 210, height: 297 },
   { id: 'ps20', deviceId: 'd4', name: 'A3', width: 297, height: 420 },
