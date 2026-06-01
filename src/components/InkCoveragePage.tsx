@@ -610,7 +610,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               ) : (
                 <>
                   <Droplets className="h-5 w-5" />
-                  {t('analyzeInkCoverage')}
+                  {apfillOverride ? t('apfillApplyValues') : t('analyzeInkCoverage')}
                 </>
               )}
             </Button>
