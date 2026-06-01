@@ -577,8 +577,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
           <ApfillRundownCard
             rundown={apfillRundown}
             apfillFileName={apfillFileName}
-            showAll={rundownShowAll}
-            onToggleShowAll={() => setRundownShowAll(v => !v)}
             formatNumberRanges={formatNumberRanges}
             copiedListKey={copiedListKey}
             onCopyList={(key, pages) => {
