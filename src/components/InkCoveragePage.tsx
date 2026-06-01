@@ -674,7 +674,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <section className="space-y-3">
                   <StepHeader number={step++} title={t('signatureSets')} />
                   <SignatureSection
-                    pages={pdfPages}
+                    pages={effectivePageCount}
                     paperThickness={selectedPaper.thickness}
                     overridePagesA={sigOverrideA}
                     overridePagesB={sigOverrideB}
@@ -692,7 +692,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               size="lg"
               className="w-full gap-2 text-base"
               onClick={handleAnalyze}
-              disabled={analyzing}
+              disabled={analyzing || analyzeBlocked}
             >
               {analyzing ? (
                 <>
@@ -708,6 +708,11 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             </Button>
             {analyzing && (
               <Progress value={(progress.current / Math.max(progress.total, 1)) * 100} className="mt-3" />
+            )}
+            {apfillOnly && !pageResults && (
+              <div className="mt-2 text-xs text-muted-foreground italic">
+                {t('apfillNeedsPdfForPreview')} {t('apfillNeedsPdfForSplit')}
+              </div>
             )}
           </div>
 
