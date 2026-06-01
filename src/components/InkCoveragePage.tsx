@@ -181,8 +181,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     if (apfillDims && apfillDims.size > 0) {
       const counts = new Map<string, { count: number; wMm: number; hMm: number; dpi: number }>();
       for (const d of apfillDims.values()) {
-        const wMm = Math.round((d.wPx / d.dpi) * 25.4 * 10) / 10;
-        const hMm = Math.round((d.hPx / d.dpi) * 25.4 * 10) / 10;
+        const wMm = snapMm((d.wPx / d.dpi) * 25.4);
+        const hMm = snapMm((d.hPx / d.dpi) * 25.4);
         const key = `${wMm}x${hMm}@${d.dpi}`;
         const ex = counts.get(key);
         if (ex) ex.count++;
