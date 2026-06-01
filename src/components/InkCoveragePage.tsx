@@ -75,13 +75,20 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
 
+  // Snap dimensions within ±0.2 mm of a whole mm to the integer (rasterization noise).
+  const snapMm = (mm: number) => {
+    const r = Math.round(mm);
+    return Math.abs(mm - r) <= 0.2 ? r : Math.round(mm * 10) / 10;
+  };
+  const formatMm = (n: number) => (Number.isInteger(n) ? n.toString() : n.toFixed(1));
+
   // Page-size groups from APFill dims (used for mixed-size handling).
   const apfillSizeGroups = useMemo(() => {
     if (!apfillDims || apfillDims.size === 0) return [];
     const counts = new Map<string, { key: string; count: number; wMm: number; hMm: number; dpi: number; pages: number[] }>();
     for (const [pn, d] of apfillDims.entries()) {
-      const wMm = Math.round((d.wPx / d.dpi) * 25.4 * 10) / 10;
-      const hMm = Math.round((d.hPx / d.dpi) * 25.4 * 10) / 10;
+      const wMm = snapMm((d.wPx / d.dpi) * 25.4);
+      const hMm = snapMm((d.hPx / d.dpi) * 25.4);
       const key = `${wMm}x${hMm}@${d.dpi}`;
       const ex = counts.get(key);
       if (ex) { ex.count++; ex.pages.push(pn); }
@@ -174,8 +181,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     if (apfillDims && apfillDims.size > 0) {
       const counts = new Map<string, { count: number; wMm: number; hMm: number; dpi: number }>();
       for (const d of apfillDims.values()) {
-        const wMm = Math.round((d.wPx / d.dpi) * 25.4 * 10) / 10;
-        const hMm = Math.round((d.hPx / d.dpi) * 25.4 * 10) / 10;
+        const wMm = snapMm((d.wPx / d.dpi) * 25.4);
+        const hMm = snapMm((d.hPx / d.dpi) * 25.4);
         const key = `${wMm}x${hMm}@${d.dpi}`;
         const ex = counts.get(key);
         if (ex) ex.count++;
@@ -1274,6 +1281,8 @@ type ApfillRundownShape = {
 
 const CHIP_CAP = 80;
 
+const formatMm = (n: number) => (Number.isInteger(n) ? n.toString() : n.toFixed(1));
+
 function ApfillRundownCard({
   rundown,
   apfillFileName,
@@ -1359,12 +1368,16 @@ function ApfillRundownCard({
 
       {/* Page size */}
       {rundown.pageSize && (
-        <div className="text-xs text-muted-foreground">
-          {rundown.pageSize.mixed ? t('apfillPageSizeMixed') : t('apfillPageSize')}:{' '}
-          <span className="font-mono text-foreground">
-            {rundown.pageSize.wMm.toFixed(1)} × {rundown.pageSize.hMm.toFixed(1)} mm
-          </span>{' '}
-          · <span className="font-mono">{rundown.pageSize.dpi} {t('apfillDpi')}</span>
+        <div className="rounded-md border border-border bg-muted/40 px-3 py-2 flex items-center gap-2 text-sm">
+          <span className="font-semibold text-foreground">
+            {rundown.pageSize.mixed ? t('apfillPageSizeMixed') : t('apfillPageSize')}:
+          </span>
+          <span className="font-mono text-base font-bold text-foreground">
+            {formatMm(rundown.pageSize.wMm)} × {formatMm(rundown.pageSize.hMm)} mm
+          </span>
+          <span className="text-xs text-muted-foreground ml-auto font-mono">
+            {rundown.pageSize.dpi} {t('apfillDpi')}
+          </span>
         </div>
       )}
 

@@ -1,29 +1,41 @@
-# APFill: trust as authoritative, flag low-CMY as borderline
+## Snap mm + make Page size line pronounced
 
-Replace the current `> 0.05 %` cutoff (which silently demotes trace-color pages to K-only) with APFill-trusting rules.
-
-## Classification rules (APFill only)
-
-`InkCoveragePage.tsx` — `apfillRundown` memo + `handleAnalyze` APFill branch:
-
+### 1. Snap near-integer mm (`src/components/InkCoveragePage.tsx`)
+Add helper near the top of the component:
+```ts
+const snapMm = (mm: number) => {
+  const r = Math.round(mm);
+  return Math.abs(mm - r) <= 0.2 ? r : Math.round(mm * 10) / 10;
+};
 ```
-maxCMY = max(C, M, Y)
-- maxCMY === 0          → K-only
-- 0 < maxCMY ≤ 0.5 %    → Color  + Borderline (flag for manual check)
-- maxCMY > 0.5 %        → Color
+Use it at both aggregation sites (lines ~83–84 and ~177–178):
+```ts
+const wMm = snapMm((d.wPx / d.dpi) * 25.4);
+const hMm = snapMm((d.hPx / d.dpi) * 25.4);
+```
+Result for the user's file: 460.1 × 640.1 → **460 × 640 mm**.
+
+### 2. Make Page size more pronounced (lines ~1361–1369)
+Replace the small muted line with a card-style emphasised row:
+```tsx
+{rundown.pageSize && (
+  <div className="rounded-md border border-border bg-muted/40 px-3 py-2 flex items-center gap-2 text-sm">
+    <span className="font-semibold text-foreground">
+      {rundown.pageSize.mixed ? t('apfillPageSizeMixed') : t('apfillPageSize')}:
+    </span>
+    <span className="font-mono text-base font-bold text-foreground">
+      {formatMm(rundown.pageSize.wMm)} × {formatMm(rundown.pageSize.hMm)} mm
+    </span>
+    <span className="text-xs text-muted-foreground ml-auto font-mono">
+      {rundown.pageSize.dpi} {t('apfillDpi')}
+    </span>
+  </div>
+)}
+```
+Where `formatMm` drops the trailing `.0` for whole millimetres:
+```ts
+const formatMm = (n: number) => (Number.isInteger(n) ? n.toString() : n.toFixed(1));
 ```
 
-New constant at top of file:
-`const APFILL_BORDERLINE_MAX_CMY_PERCENT = 0.5;`
-
-Used in both the instant rundown classification and `handleAnalyze`'s APFill-authoritative branch (for the `isColor` decision and the reason string).
-
-## Translation tweak
-
-`src/lib/translations.ts` — update `apfillBorderlineHint` (en + sr) to:
-- en: "APFill reports a trace of CMY (< 0.5 %) on these pages — worth a human glance before sending them to the color tray."
-- sr: "APFill prijavljuje tragove CMY (< 0.5 %) na ovim stranicama — vredi proveriti pre slanja u kolor tabak."
-
-## Out of scope
-
-`analyzePdfColors` (non-APFill render path) keeps its existing logic.
+### Out of scope
+Pixel display, dpi value, and APFill parser remain untouched. No translation key changes.
