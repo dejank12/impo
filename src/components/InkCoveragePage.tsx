@@ -236,7 +236,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setApfillOverride(cmyk);
       setApfillDims(dims);
       setApfillFileName(file.name);
-      setRundownShowAll(false);
       setApfillSizeKey(null);
       // Force re-analysis so override is applied.
       setPageResults(null);
