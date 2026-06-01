@@ -68,7 +68,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [apfillFileName, setApfillFileName] = useState<string>('');
   const [apfillError, setApfillError] = useState<string>('');
   const [apfillDims, setApfillDims] = useState<Map<number, ApfillPageDims> | null>(null);
-  const [rundownShowAll, setRundownShowAll] = useState(false);
   const [apfillSizeKey, setApfillSizeKey] = useState<string | null>(null);
   const [copiedListKey, setCopiedListKey] = useState<string | null>(null);
 
