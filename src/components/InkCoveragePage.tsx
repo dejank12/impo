@@ -513,47 +513,14 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         )}
 
         {apfillRundown && (
-          <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-4 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="font-semibold text-sm flex items-center gap-2">
-                  <Droplets className="h-4 w-4 text-emerald-600" />
-                  {t('apfillRundownTitle')}
-                </div>
-                <div className="text-xs text-muted-foreground mt-0.5">
-                  {t('apfillRundownSource')} <span className="font-medium text-foreground">{apfillFileName}</span> · {t('apfillRundownNote')}
-                </div>
-              </div>
-              <div className="flex items-center gap-3 text-xs font-mono shrink-0">
-                <span><span className="text-muted-foreground">{t('apfillColor')}:</span> <strong>{apfillRundown.colorPages.length}</strong></span>
-                <span><span className="text-muted-foreground">{t('apfillKOnly')}:</span> <strong>{apfillRundown.kOnlyPages.length}</strong></span>
-                <span><span className="text-muted-foreground">{t('apfillBorderline')}:</span> <strong>{apfillRundown.borderlinePages.length}</strong></span>
-                <span><span className="text-muted-foreground">{t('apfillTotal')}:</span> <strong>{apfillRundown.total}</strong></span>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-1.5 text-xs">
-              <div className="flex gap-2">
-                <Badge className="bg-rose-600 hover:bg-rose-600 text-white shrink-0">{t('apfillColor')}</Badge>
-                <span className="font-mono break-all">
-                  {apfillRundown.colorPages.length ? formatNumberRanges(apfillRundown.colorPages) : <span className="text-muted-foreground italic">{t('apfillNoColor')}</span>}
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <Badge className="bg-slate-700 hover:bg-slate-700 text-white shrink-0">{t('apfillKOnly')}</Badge>
-                <span className="font-mono break-all">
-                  {apfillRundown.kOnlyPages.length ? formatNumberRanges(apfillRundown.kOnlyPages) : <span className="text-muted-foreground italic">{t('apfillNoKOnly')}</span>}
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <Badge variant="outline" className="border-amber-500/60 text-amber-700 dark:text-amber-400 shrink-0" title={t('apfillBorderlineHint')}>
-                  {t('apfillBorderline')}
-                </Badge>
-                <span className="font-mono break-all">
-                  {apfillRundown.borderlinePages.length ? formatNumberRanges(apfillRundown.borderlinePages) : <span className="text-muted-foreground italic">{t('apfillNoBorderline')}</span>}
-                </span>
-              </div>
-            </div>
-          </div>
+          <ApfillRundownCard
+            rundown={apfillRundown}
+            apfillFileName={apfillFileName}
+            showAll={rundownShowAll}
+            onToggleShowAll={() => setRundownShowAll(v => !v)}
+            formatNumberRanges={formatNumberRanges}
+            t={t}
+          />
         )}
 
         {pdfData && (
