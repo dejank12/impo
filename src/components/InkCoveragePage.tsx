@@ -768,6 +768,16 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <SummaryCard label={t('totalSheets')} value={sheetResults.length} className="" />
               </div>
 
+              {apfillOnly && offSizePages.length > 0 && (
+                <Alert className="border-amber-500/50 bg-amber-500/5">
+                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                  <AlertDescription className="text-sm">
+                    {t('apfillOffSizePages')} ({offSizePages.length}):{' '}
+                    <span className="font-mono">{formatNumberRanges(offSizePages)}</span>
+                  </AlertDescription>
+                </Alert>
+              )}
+
               {/* Export buttons */}
               <div className="flex flex-wrap gap-3">
                 <Button
@@ -780,7 +790,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     const { colorPdf } = await splitPdfByColor(pdfData.slice(0), colorPageNums, []);
                     downloadBlob(colorPdf, pdfFileName.replace(/\.pdf$/i, '') + '_COLOR.pdf');
                   }}
-                  disabled={colorSheets.length === 0}
+                  disabled={colorSheets.length === 0 || !pdfData}
+                  title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
                 >
                   <Download className="h-4 w-4" />
                   {t('colorPdfBtn')} ({colorSheets.length} {t('sheets')})
@@ -795,7 +806,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     const { bwPdf } = await splitPdfByColor(pdfData.slice(0), [], bwPageNums);
                     downloadBlob(bwPdf, pdfFileName.replace(/\.pdf$/i, '') + '_BW.pdf');
                   }}
-                  disabled={kSheets.length === 0}
+                  disabled={kSheets.length === 0 || !pdfData}
+                  title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
                 >
                   <Download className="h-4 w-4" />
                   {t('bwPdfBtn')} ({kSheets.length} {t('sheets')})
@@ -806,8 +818,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   onClick={async () => {
                     if (!sheetResults || !pageResults) return;
                     await exportAnalysisPdf({
-                      fileName: pdfFileName,
-                      totalPages: pdfPages,
+                      fileName: pdfFileName || apfillFileName,
+                      totalPages: effectivePageCount,
                       binding,
                       colorSheetCount: colorSheets.length,
                       bwSheetCount: kSheets.length,
