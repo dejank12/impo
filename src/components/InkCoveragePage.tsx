@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
+import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode } from 'react';
 import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1320,7 +1320,7 @@ const ChipRow = ({
 }: {
   label: string;
   badgeClass: string;
-  content: React.ReactNode;
+  content: ReactNode;
   badgeTitle?: string;
 }) => (
   <div className="flex gap-2 items-start">
