@@ -704,7 +704,7 @@ export const translations = {
     apfillKOnly: 'Samo K',
     apfillBorderline: 'Granično',
     apfillTotal: 'Ukupno',
-    apfillBorderlineHint: 'Blizu granice kolor/samo-K — vredi proveriti ručno.',
+    apfillBorderlineHint: 'APFill prijavljuje tragove CMY (≤ 0,5%) na ovim stranicama — vredi proveriti pre slanja u kolor tabak.',
     apfillMismatch: 'APFill pokriva {m} od {n} stranica PDF-a. Nedostajuće stranice će biti tretirane kao samo K.',
     apfillApplyValues: 'Primeni APFill vrednosti',
     apfillClear: 'Ukloni APFill',
