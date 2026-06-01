@@ -572,6 +572,13 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             showAll={rundownShowAll}
             onToggleShowAll={() => setRundownShowAll(v => !v)}
             formatNumberRanges={formatNumberRanges}
+            copiedListKey={copiedListKey}
+            onCopyList={(key, pages) => {
+              const text = formatNumberRanges(pages);
+              navigator.clipboard?.writeText(text).catch(() => {});
+              setCopiedListKey(key);
+              setTimeout(() => setCopiedListKey(c => (c === key ? null : c)), 1500);
+            }}
             t={t}
           />
         )}
