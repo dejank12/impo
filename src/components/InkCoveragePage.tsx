@@ -279,7 +279,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         const v = apfillOverride.get(i);
         if (v) {
           const maxCmy = Math.max(v.C, v.M, v.Y);
-          const isColor = maxCmy > 0.05;
+          const isColor = maxCmy > 0;
           results.push({
             pageNumber: i,
             isColor,
@@ -292,8 +292,10 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             maxCmy: Math.round((maxCmy / 100) * 10000) / 10000,
             source: 'apfill-xls',
             reason: isColor
-              ? `CMY coverage C=${v.C.toFixed(3)}% M=${v.M.toFixed(3)}% Y=${v.Y.toFixed(3)}% (imported from APFill XLS)`
-              : `K-only (CMY all ≤ 0.05%) (imported from APFill XLS)`,
+              ? (maxCmy <= APFILL_BORDERLINE_MAX_CMY_PERCENT
+                  ? `Trace CMY C=${v.C.toFixed(3)}% M=${v.M.toFixed(3)}% Y=${v.Y.toFixed(3)}% — borderline, please verify (APFill XLS)`
+                  : `CMY coverage C=${v.C.toFixed(3)}% M=${v.M.toFixed(3)}% Y=${v.Y.toFixed(3)}% (imported from APFill XLS)`)
+              : `K-only (CMY all = 0) (imported from APFill XLS)`,
           });
         } else {
           results.push({
