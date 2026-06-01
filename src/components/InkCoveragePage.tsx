@@ -493,6 +493,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 title={t('apfillClear')}
                 onClick={() => {
                   setApfillOverride(null);
+                  setApfillDims(null);
                   setApfillFileName('');
                   setApfillError('');
                   setPageResults(null);
