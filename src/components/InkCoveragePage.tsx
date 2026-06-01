@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode } from 'react';
-import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X } from 'lucide-react';
+import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -68,18 +68,63 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [apfillError, setApfillError] = useState<string>('');
   const [apfillDims, setApfillDims] = useState<Map<number, ApfillPageDims> | null>(null);
   const [rundownShowAll, setRundownShowAll] = useState(false);
+  const [apfillSizeKey, setApfillSizeKey] = useState<string | null>(null);
+  const [copiedListKey, setCopiedListKey] = useState<string | null>(null);
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
 
+  // Page-size groups from APFill dims (used for mixed-size handling).
+  const apfillSizeGroups = useMemo(() => {
+    if (!apfillDims || apfillDims.size === 0) return [];
+    const counts = new Map<string, { key: string; count: number; wMm: number; hMm: number; dpi: number; pages: number[] }>();
+    for (const [pn, d] of apfillDims.entries()) {
+      const wMm = Math.round((d.wPx / d.dpi) * 25.4 * 10) / 10;
+      const hMm = Math.round((d.hPx / d.dpi) * 25.4 * 10) / 10;
+      const key = `${wMm}x${hMm}@${d.dpi}`;
+      const ex = counts.get(key);
+      if (ex) { ex.count++; ex.pages.push(pn); }
+      else counts.set(key, { key, count: 1, wMm, hMm, dpi: d.dpi, pages: [pn] });
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count);
+  }, [apfillDims]);
+
+  const apfillIsMixed = apfillSizeGroups.length > 1;
+  const chosenApfillSize = useMemo(() => {
+    if (apfillSizeGroups.length === 0) return null;
+    if (apfillSizeKey) {
+      return apfillSizeGroups.find(g => g.key === apfillSizeKey) ?? apfillSizeGroups[0];
+    }
+    return apfillIsMixed ? null : apfillSizeGroups[0];
+  }, [apfillSizeGroups, apfillSizeKey, apfillIsMixed]);
+
+  const effectivePageCount = useMemo(() => {
+    if (pdfPages > 0) return pdfPages;
+    if (apfillOverride && apfillOverride.size > 0) {
+      return Math.max(...apfillOverride.keys());
+    }
+    return 0;
+  }, [pdfPages, apfillOverride]);
+
+  const apfillOnly = !pdfData && !!apfillOverride;
+  const analyzeBlocked = apfillOnly && apfillIsMixed && !apfillSizeKey;
+
+  const offSizePages = useMemo(() => {
+    if (!chosenApfillSize || !apfillIsMixed) return [];
+    return apfillSizeGroups
+      .filter(g => g.key !== chosenApfillSize.key)
+      .flatMap(g => g.pages)
+      .sort((a, b) => a - b);
+  }, [apfillSizeGroups, chosenApfillSize, apfillIsMixed]);
+
   const sigSplit = useMemo(() => {
-    if (!showSignature || !selectedPaper || pdfPages === 0) return null;
+    if (!showSignature || !selectedPaper || effectivePageCount === 0) return null;
     if (sigOverrideA !== null || sigOverrideB !== null) {
-      const base = calcSignatureSplit(pdfPages, selectedPaper.thickness);
+      const base = calcSignatureSplit(effectivePageCount, selectedPaper.thickness);
       const pA = sigOverrideA ?? base.pagesA;
       const pB = sigOverrideB ?? base.pagesB;
       // recalc with overrides
-      const totalPages = Math.ceil(pdfPages / 4) * 4;
+      const totalPages = Math.ceil(effectivePageCount / 4) * 4;
       // Try solve
       const maxB = Math.floor(totalPages / pB);
       for (let nb = 0; nb <= maxB; nb++) {
@@ -90,9 +135,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       }
       return { pagesA: pA, setsA: 0, pagesB: pB, setsB: 0 };
     }
-    const split = calcSignatureSplit(pdfPages, selectedPaper.thickness);
+    const split = calcSignatureSplit(effectivePageCount, selectedPaper.thickness);
     return { pagesA: split.pagesA, setsA: split.setsA, pagesB: split.pagesB, setsB: split.setsB };
-  }, [pdfPages, selectedPaper, showSignature, sigOverrideA, sigOverrideB]);
+  }, [effectivePageCount, selectedPaper, showSignature, sigOverrideA, sigOverrideB]);
 
   // Instant per-page classification straight from APFill rows.
   // Doesn't require a PDF to be loaded.
