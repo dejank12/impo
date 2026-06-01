@@ -75,13 +75,20 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
 
+  // Snap dimensions within ±0.2 mm of a whole mm to the integer (rasterization noise).
+  const snapMm = (mm: number) => {
+    const r = Math.round(mm);
+    return Math.abs(mm - r) <= 0.2 ? r : Math.round(mm * 10) / 10;
+  };
+  const formatMm = (n: number) => (Number.isInteger(n) ? n.toString() : n.toFixed(1));
+
   // Page-size groups from APFill dims (used for mixed-size handling).
   const apfillSizeGroups = useMemo(() => {
     if (!apfillDims || apfillDims.size === 0) return [];
     const counts = new Map<string, { key: string; count: number; wMm: number; hMm: number; dpi: number; pages: number[] }>();
     for (const [pn, d] of apfillDims.entries()) {
-      const wMm = Math.round((d.wPx / d.dpi) * 25.4 * 10) / 10;
-      const hMm = Math.round((d.hPx / d.dpi) * 25.4 * 10) / 10;
+      const wMm = snapMm((d.wPx / d.dpi) * 25.4);
+      const hMm = snapMm((d.hPx / d.dpi) * 25.4);
       const key = `${wMm}x${hMm}@${d.dpi}`;
       const ex = counts.get(key);
       if (ex) { ex.count++; ex.pages.push(pn); }
