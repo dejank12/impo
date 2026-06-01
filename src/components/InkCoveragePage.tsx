@@ -18,6 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
 import { detectColorSpace, analyzePdfColors, composeSheets, composeSides, type CmykOverride } from '@/lib/inkAnalysis';
 import { parseApfillXls } from '@/lib/apfillImport';
+import type { ApfillPageDims } from '@/lib/apfillImport';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
@@ -65,6 +66,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [apfillOverride, setApfillOverride] = useState<CmykOverride | null>(null);
   const [apfillFileName, setApfillFileName] = useState<string>('');
   const [apfillError, setApfillError] = useState<string>('');
+  const [apfillDims, setApfillDims] = useState<Map<number, ApfillPageDims> | null>(null);
+  const [rundownShowAll, setRundownShowAll] = useState(false);
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
@@ -99,6 +102,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     const kOnlyPages: number[] = [];
     const borderlinePages: number[] = [];
     const pages = Array.from(apfillOverride.keys()).sort((a, b) => a - b);
+    let sumC = 0, sumM = 0, sumY = 0, sumK = 0;
     for (const pn of pages) {
       const v = apfillOverride.get(pn)!;
       const maxCmy = Math.max(v.C, v.M, v.Y);
@@ -110,14 +114,41 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         kOnlyPages.push(pn);
         if (maxCmy > 0.01) borderlinePages.push(pn);
       }
+      sumC += v.C; sumM += v.M; sumY += v.Y; sumK += v.K;
     }
+    const n = pages.length;
+    const avgC = sumC / n;
+    const avgM = sumM / n;
+    const avgY = sumY / n;
+    const avgK = sumK / n;
+    const avgTotal = avgC + avgM + avgY + avgK;
+
+    // Page-size summary in mm from APFill Resolution/Width/Height (px → mm).
+    let pageSize: { wMm: number; hMm: number; dpi: number; mixed: boolean } | null = null;
+    if (apfillDims && apfillDims.size > 0) {
+      const counts = new Map<string, { count: number; wMm: number; hMm: number; dpi: number }>();
+      for (const d of apfillDims.values()) {
+        const wMm = Math.round((d.wPx / d.dpi) * 25.4 * 10) / 10;
+        const hMm = Math.round((d.hPx / d.dpi) * 25.4 * 10) / 10;
+        const key = `${wMm}x${hMm}@${d.dpi}`;
+        const ex = counts.get(key);
+        if (ex) ex.count++;
+        else counts.set(key, { count: 1, wMm, hMm, dpi: d.dpi });
+      }
+      const sorted = [...counts.values()].sort((a, b) => b.count - a.count);
+      const top = sorted[0];
+      pageSize = { wMm: top.wMm, hMm: top.hMm, dpi: top.dpi, mixed: counts.size > 1 };
+    }
+
     return {
       total: pages.length,
       colorPages,
       kOnlyPages,
       borderlinePages,
+      avgC, avgM, avgY, avgK, avgTotal,
+      pageSize,
     };
-  }, [apfillOverride]);
+  }, [apfillOverride, apfillDims]);
 
   const handleFile = async (file: File) => {
     const arrayBuffer = await file.arrayBuffer();
@@ -149,18 +180,21 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     setApfillError('');
     try {
       const buf = await file.arrayBuffer();
-      const map = parseApfillXls(buf);
-      setApfillOverride(map);
+      const { cmyk, dims } = parseApfillXls(buf);
+      setApfillOverride(cmyk);
+      setApfillDims(dims);
       setApfillFileName(file.name);
+      setRundownShowAll(false);
       // Force re-analysis so override is applied.
       setPageResults(null);
       setSheetResults(null);
-      if (pdfPages > 0 && map.size !== pdfPages) {
-        setApfillError(t('apfillMismatch').replace('{m}', String(map.size)).replace('{n}', String(pdfPages)));
+      if (pdfPages > 0 && cmyk.size !== pdfPages) {
+        setApfillError(t('apfillMismatch').replace('{m}', String(cmyk.size)).replace('{n}', String(pdfPages)));
       }
     } catch (e) {
       setApfillError(String((e as Error).message ?? e));
       setApfillOverride(null);
+      setApfillDims(null);
       setApfillFileName('');
     }
   };
