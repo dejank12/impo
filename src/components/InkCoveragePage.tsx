@@ -68,7 +68,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [apfillFileName, setApfillFileName] = useState<string>('');
   const [apfillError, setApfillError] = useState<string>('');
   const [apfillDims, setApfillDims] = useState<Map<number, ApfillPageDims> | null>(null);
-  const [rundownShowAll, setRundownShowAll] = useState(false);
   const [apfillSizeKey, setApfillSizeKey] = useState<string | null>(null);
   const [copiedListKey, setCopiedListKey] = useState<string | null>(null);
 
@@ -237,7 +236,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setApfillOverride(cmyk);
       setApfillDims(dims);
       setApfillFileName(file.name);
-      setRundownShowAll(false);
       setApfillSizeKey(null);
       // Force re-analysis so override is applied.
       setPageResults(null);
@@ -579,8 +577,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
           <ApfillRundownCard
             rundown={apfillRundown}
             apfillFileName={apfillFileName}
-            showAll={rundownShowAll}
-            onToggleShowAll={() => setRundownShowAll(v => !v)}
             formatNumberRanges={formatNumberRanges}
             copiedListKey={copiedListKey}
             onCopyList={(key, pages) => {
@@ -1279,15 +1275,23 @@ type ApfillRundownShape = {
   pageSize: { wMm: number; hMm: number; dpi: number; mixed: boolean } | null;
 };
 
-const CHIP_CAP = 80;
-
 const formatMm = (n: number) => (Number.isInteger(n) ? n.toString() : n.toFixed(1));
+
+const HP_SHEET_W = 750;
+const HP_SHEET_H = 530;
+
+function fitOnHpSheet(pw: number, ph: number) {
+  if (pw <= 0 || ph <= 0) return { n: 0, orient: 'portrait' as const };
+  const a = Math.floor(HP_SHEET_W / pw) * Math.floor(HP_SHEET_H / ph);
+  const b = Math.floor(HP_SHEET_W / ph) * Math.floor(HP_SHEET_H / pw);
+  const n = Math.max(a, b, 0);
+  const orient: 'portrait' | 'landscape' = b > a ? 'landscape' : 'portrait';
+  return { n, orient };
+}
 
 function ApfillRundownCard({
   rundown,
   apfillFileName,
-  showAll,
-  onToggleShowAll,
   formatNumberRanges,
   copiedListKey,
   onCopyList,
@@ -1295,8 +1299,6 @@ function ApfillRundownCard({
 }: {
   rundown: ApfillRundownShape;
   apfillFileName: string;
-  showAll: boolean;
-  onToggleShowAll: () => void;
   formatNumberRanges: (nums: number[]) => string;
   copiedListKey: string | null;
   onCopyList: (key: string, pages: number[]) => void;
@@ -1308,10 +1310,9 @@ function ApfillRundownCard({
       return <span className="text-muted-foreground italic text-xs">{emptyLabel}</span>;
     }
     const ranges = formatNumberRanges(pages).split(', ');
-    const limited = showAll ? ranges : ranges.slice(0, CHIP_CAP);
     return (
       <div className="flex flex-wrap gap-1">
-        {limited.map((r, i) => (
+        {ranges.map((r, i) => (
           <span
             key={i}
             className={`font-mono text-[11px] px-1.5 py-0.5 rounded border ${chipClass}`}
@@ -1319,18 +1320,29 @@ function ApfillRundownCard({
             {r}
           </span>
         ))}
-        {!showAll && ranges.length > CHIP_CAP && (
-          <span className="text-[11px] text-muted-foreground self-center">
-            +{ranges.length - CHIP_CAP}…
-          </span>
-        )}
       </div>
     );
   };
 
-  const totalRanges =
-    rundown.colorPages.length + rundown.kOnlyPages.length + rundown.borderlinePages.length;
-  const showToggle = totalRanges > CHIP_CAP * 2; // rough threshold
+  const pageW = rundown.pageSize?.wMm ?? 0;
+  const pageH = rundown.pageSize?.hMm ?? 0;
+  const auto = fitOnHpSheet(pageW, pageH);
+  const [userN, setUserN] = useState<number | null>(null);
+  // Reset override when source page size changes.
+  useEffect(() => { setUserN(null); }, [pageW, pageH]);
+  const effectiveN = userN ?? auto.n;
+  const sheetArea = HP_SHEET_W * HP_SHEET_H;
+  const ratio = pageW > 0 && pageH > 0
+    ? Math.min(1, (effectiveN * pageW * pageH) / sheetArea)
+    : 0;
+  const hp = {
+    C: rundown.avgC * ratio,
+    M: rundown.avgM * ratio,
+    Y: rundown.avgY * ratio,
+    K: rundown.avgK * ratio,
+    T: rundown.avgTotal * ratio,
+  };
+  const maxN = Math.max(auto.n, 8, effectiveN);
 
   return (
     <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-4 space-y-4">
@@ -1378,6 +1390,74 @@ function ApfillRundownCard({
           <span className="text-xs text-muted-foreground ml-auto font-mono">
             {rundown.pageSize.dpi} {t('apfillDpi')}
           </span>
+        </div>
+      )}
+
+      {/* HP Indigo coverage */}
+      {rundown.pageSize && (
+        <div className="rounded-md border border-emerald-500/30 bg-background/60 p-3 space-y-3">
+          <div className="flex items-baseline justify-between gap-2 flex-wrap">
+            <div className="font-semibold text-sm">{t('apfillHpTitle')}</div>
+            <div className="text-xs text-muted-foreground font-mono">{t('apfillHpSheet')}</div>
+          </div>
+
+          {auto.n === 0 ? (
+            <div className="text-xs text-amber-600 dark:text-amber-400">{t('apfillHpTooLarge')}</div>
+          ) : (
+            <div className="flex items-center gap-2 flex-wrap text-sm">
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={() => setUserN(Math.max(1, effectiveN - 1))}
+                  disabled={effectiveN <= 1}
+                >−</Button>
+                <Input
+                  type="number"
+                  className="h-7 w-16 text-center font-mono"
+                  value={effectiveN}
+                  min={1}
+                  max={maxN}
+                  onChange={e => {
+                    const v = parseInt(e.target.value, 10);
+                    if (!isNaN(v)) setUserN(Math.max(1, Math.min(maxN, v)));
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={() => setUserN(Math.min(maxN, effectiveN + 1))}
+                  disabled={effectiveN >= maxN}
+                >+</Button>
+                <span className="text-xs text-muted-foreground ml-1">{t('apfillHpPagesPerSheet')}</span>
+              </div>
+              <span className="text-xs text-muted-foreground font-mono">
+                {t('apfillHpAuto')}: {auto.n} ({auto.orient})
+              </span>
+              {userN !== null && userN !== auto.n && (
+                <button
+                  type="button"
+                  onClick={() => setUserN(null)}
+                  className="text-xs underline text-muted-foreground hover:text-foreground"
+                >
+                  {t('apfillHpReset')}
+                </button>
+              )}
+              <span className="text-xs text-muted-foreground font-mono ml-auto">
+                {t('apfillHpUsage')} {(ratio * 100).toFixed(1)}%
+              </span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <CovTile dotClass="bg-cyan-400" label={t('apfillAvgC')} value={hp.C} />
+            <CovTile dotClass="bg-fuchsia-500" label={t('apfillAvgM')} value={hp.M} />
+            <CovTile dotClass="bg-yellow-300" label={t('apfillAvgY')} value={hp.Y} />
+            <CovTile dotClass="bg-neutral-900 border border-neutral-700" label={t('apfillAvgK')} value={hp.K} />
+            <CovTile dotClass="bg-muted-foreground/40" label={t('apfillAvgTotal')} value={hp.T} emphasised />
+          </div>
         </div>
       )}
 
@@ -1430,18 +1510,6 @@ function ApfillRundownCard({
           badgeTitle={t('apfillBorderlineHint')}
         />
       </div>
-
-      {showToggle && (
-        <div>
-          <button
-            type="button"
-            onClick={onToggleShowAll}
-            className="text-xs underline text-muted-foreground hover:text-foreground"
-          >
-            {showAll ? t('apfillShowLess') : t('apfillShowAll')}
-          </button>
-        </div>
-      )}
     </div>
   );
 }
