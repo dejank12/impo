@@ -729,12 +729,21 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               <StepHeader number={step++} title={t('results')} />
 
               {/* Press K info banner */}
-              <Alert className="border-blue-500/40 bg-blue-500/5">
-                <Info className="h-4 w-4 text-blue-500" />
-                <AlertDescription className="text-sm">
-                  {t('pressKBanner')}
-                </AlertDescription>
-              </Alert>
+              {apfillOverride ? (
+                <Alert className="border-emerald-500/40 bg-emerald-500/5">
+                  <CheckCircle className="h-4 w-4 text-emerald-600" />
+                  <AlertDescription className="text-sm">
+                    {t('apfillAuthoritativeBanner')}
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <Alert className="border-blue-500/40 bg-blue-500/5">
+                  <Info className="h-4 w-4 text-blue-500" />
+                  <AlertDescription className="text-sm">
+                    {t('pressKBanner')}
+                  </AlertDescription>
+                </Alert>
+              )}
 
               {/* Safe K-only candidates advisory */}
               {kOnlyCandidates.length > 0 && !kCandidatesDismissed && (
