@@ -318,7 +318,7 @@ export const translations = {
     apfillKOnly: 'K-only',
     apfillBorderline: 'Borderline',
     apfillTotal: 'Total',
-    apfillBorderlineHint: 'Close to the color/K-only threshold — worth a human glance.',
+    apfillBorderlineHint: 'APFill reports a trace of CMY (≤ 0.5%) on these pages — worth a human glance before sending them to the color tray.',
     apfillMismatch: 'APFill covers {m} of {n} PDF pages. Missing pages will be reported as K-only.',
     apfillApplyValues: 'Apply APFill values',
     apfillClear: 'Clear APFill',
