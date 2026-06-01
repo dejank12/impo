@@ -732,6 +732,7 @@ export const translations = {
     apfillSelectSize: 'Format za korišćenje',
     apfillOffSizePages: 'Stranice van formata',
     apfillSourceIndicator: 'Izvor analize',
+    apfillAuthoritativeBanner: 'Vrednosti se čitaju direktno iz APFill .xls fajla — interna procena se ne koristi.',
     detailSource: 'Izvor',
     detailReason: 'Razlog',
     verdictColor: 'Kolor',
