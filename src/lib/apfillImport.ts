@@ -10,7 +10,12 @@ import type { CmykOverride } from './inkAnalysis';
  *   row 2: SUM  C  M  Y  K …
  *   row 3: AVG  C  M  Y  K …
  *   row 5: header  Page  C  M  Y  K  S1..S8  Resolution  Width  Height
- *   row 6+: per-page rows
+ *   row 6+: per-page rows (1-based pages, one row per PDF page)
+ *
+ * The header row is located dynamically (case-insensitive `Page | C | M | Y | K`)
+ * so we tolerate minor APFill layout shifts; the per-page rows are always
+ * read starting from the line immediately after the header (row 6 in the
+ * standard layout).
  */
 export function parseApfillXls(data: ArrayBuffer): CmykOverride {
   const wb = XLSX.read(data, { type: 'array' });
