@@ -1268,6 +1268,8 @@ function ApfillRundownCard({
   showAll,
   onToggleShowAll,
   formatNumberRanges,
+  copiedListKey,
+  onCopyList,
   t,
 }: {
   rundown: ApfillRundownShape;
@@ -1275,6 +1277,8 @@ function ApfillRundownCard({
   showAll: boolean;
   onToggleShowAll: () => void;
   formatNumberRanges: (nums: number[]) => string;
+  copiedListKey: string | null;
+  onCopyList: (key: string, pages: number[]) => void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   t: (k: any) => string;
 }) {
@@ -1357,6 +1361,12 @@ function ApfillRundownCard({
         <ChipRow
           label={`${t('apfillColor')} (${rundown.colorPages.length})`}
           badgeClass="bg-rose-600 hover:bg-rose-600 text-white"
+          pages={rundown.colorPages}
+          copyKey="color"
+          copiedListKey={copiedListKey}
+          onCopy={onCopyList}
+          copyLabel={t('apfillCopyList')}
+          copiedLabel={t('apfillCopied')}
           content={renderChips(
             rundown.colorPages,
             t('apfillNoColor'),
@@ -1366,6 +1376,12 @@ function ApfillRundownCard({
         <ChipRow
           label={`${t('apfillKOnly')} (${rundown.kOnlyPages.length})`}
           badgeClass="bg-slate-700 hover:bg-slate-700 text-white"
+          pages={rundown.kOnlyPages}
+          copyKey="kOnly"
+          copiedListKey={copiedListKey}
+          onCopy={onCopyList}
+          copyLabel={t('apfillCopyList')}
+          copiedLabel={t('apfillCopied')}
           content={renderChips(
             rundown.kOnlyPages,
             t('apfillNoKOnly'),
@@ -1375,6 +1391,12 @@ function ApfillRundownCard({
         <ChipRow
           label={`${t('apfillBorderline')} (${rundown.borderlinePages.length})`}
           badgeClass="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40 border"
+          pages={rundown.borderlinePages}
+          copyKey="borderline"
+          copiedListKey={copiedListKey}
+          onCopy={onCopyList}
+          copyLabel={t('apfillCopyList')}
+          copiedLabel={t('apfillCopied')}
           content={renderChips(
             rundown.borderlinePages,
             t('apfillNoBorderline'),
@@ -1431,11 +1453,23 @@ const ChipRow = ({
   badgeClass,
   content,
   badgeTitle,
+  pages,
+  copyKey,
+  copiedListKey,
+  onCopy,
+  copyLabel,
+  copiedLabel,
 }: {
   label: string;
   badgeClass: string;
   content: ReactNode;
   badgeTitle?: string;
+  pages: number[];
+  copyKey: string;
+  copiedListKey: string | null;
+  onCopy: (key: string, pages: number[]) => void;
+  copyLabel: string;
+  copiedLabel: string;
 }) => (
   <div className="flex gap-2 items-start">
     <span
@@ -1445,6 +1479,27 @@ const ChipRow = ({
       {label}
     </span>
     <div className="min-w-0 flex-1">{content}</div>
+    {pages.length > 0 && (
+      <button
+        type="button"
+        onClick={() => onCopy(copyKey, pages)}
+        className="shrink-0 inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        title={copiedListKey === copyKey ? copiedLabel : copyLabel}
+        aria-label={copyLabel}
+      >
+        {copiedListKey === copyKey ? (
+          <>
+            <Check className="h-3 w-3 text-emerald-600" />
+            <span>{copiedLabel}</span>
+          </>
+        ) : (
+          <>
+            <Copy className="h-3 w-3" />
+            <span>{copyLabel}</span>
+          </>
+        )}
+      </button>
+    )}
   </div>
 );
 
