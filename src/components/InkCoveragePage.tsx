@@ -156,7 +156,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setPageResults(null);
       setSheetResults(null);
       if (pdfPages > 0 && map.size !== pdfPages) {
-        setApfillError(`APFill has ${map.size} pages, PDF has ${pdfPages}. Pages without an APFill row will fall back to the built-in measurement.`);
+        setApfillError(t('apfillMismatch').replace('{m}', String(map.size)).replace('{n}', String(pdfPages)));
       }
     } catch (e) {
       setApfillError(String((e as Error).message ?? e));
