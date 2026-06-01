@@ -1,6 +1,17 @@
 import * as XLSX from 'xlsx';
 import type { CmykOverride } from './inkAnalysis';
 
+export interface ApfillPageDims {
+  wPx: number;
+  hPx: number;
+  dpi: number;
+}
+
+export interface ApfillParseResult {
+  cmyk: CmykOverride;
+  dims: Map<number, ApfillPageDims>;
+}
+
 /**
  * Parse an APFill `*.CMYK_COVERAGE.xls` workbook.
  *
@@ -17,7 +28,7 @@ import type { CmykOverride } from './inkAnalysis';
  * read starting from the line immediately after the header (row 6 in the
  * standard layout).
  */
-export function parseApfillXls(data: ArrayBuffer): CmykOverride {
+export function parseApfillXls(data: ArrayBuffer): ApfillParseResult {
   const wb = XLSX.read(data, { type: 'array' });
   const sheetName = wb.SheetNames.find(n => /result/i.test(n)) ?? wb.SheetNames[0];
   const sheet = wb.Sheets[sheetName];
@@ -25,6 +36,7 @@ export function parseApfillXls(data: ArrayBuffer): CmykOverride {
 
   // Find header row containing "Page" then "C", "M", "Y", "K".
   let headerIdx = -1;
+  let headerRow: unknown[] = [];
   for (let i = 0; i < Math.min(rows.length, 30); i++) {
     const r = rows[i] as unknown[];
     if (
@@ -35,6 +47,7 @@ export function parseApfillXls(data: ArrayBuffer): CmykOverride {
       String(r[4] ?? '').trim().toUpperCase() === 'K'
     ) {
       headerIdx = i;
+      headerRow = r;
       break;
     }
   }
@@ -42,7 +55,15 @@ export function parseApfillXls(data: ArrayBuffer): CmykOverride {
     throw new Error('APFill XLS: could not locate "Page | C | M | Y | K" header row.');
   }
 
-  const out: CmykOverride = new Map();
+  // Locate Resolution / Width / Height columns (case-insensitive) — typically 13/14/15.
+  const findCol = (label: string) =>
+    headerRow.findIndex(c => String(c ?? '').trim().toLowerCase() === label);
+  const resCol = findCol('resolution');
+  const wCol = findCol('width');
+  const hCol = findCol('height');
+
+  const cmyk: CmykOverride = new Map();
+  const dims = new Map<number, ApfillPageDims>();
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const r = rows[i] as unknown[];
     const page = Number(r[0]);
@@ -52,10 +73,18 @@ export function parseApfillXls(data: ArrayBuffer): CmykOverride {
     const Y = Number(r[3]);
     const K = Number(r[4]);
     if (![C, M, Y, K].every(Number.isFinite)) continue;
-    out.set(page, { C, M, Y, K });
+    cmyk.set(page, { C, M, Y, K });
+    if (resCol >= 0 && wCol >= 0 && hCol >= 0) {
+      const dpi = Number(r[resCol]);
+      const wPx = Number(r[wCol]);
+      const hPx = Number(r[hCol]);
+      if ([dpi, wPx, hPx].every(Number.isFinite) && dpi > 0 && wPx > 0 && hPx > 0) {
+        dims.set(page, { dpi, wPx, hPx });
+      }
+    }
   }
-  if (out.size === 0) {
+  if (cmyk.size === 0) {
     throw new Error('APFill XLS: no per-page rows found.');
   }
-  return out;
+  return { cmyk, dims };
 }
