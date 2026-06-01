@@ -91,6 +91,34 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     return { pagesA: split.pagesA, setsA: split.setsA, pagesB: split.pagesB, setsB: split.setsB };
   }, [pdfPages, selectedPaper, showSignature, sigOverrideA, sigOverrideB]);
 
+  // Instant per-page classification straight from APFill rows.
+  // Doesn't require a PDF to be loaded.
+  const apfillRundown = useMemo(() => {
+    if (!apfillOverride || apfillOverride.size === 0) return null;
+    const colorPages: number[] = [];
+    const kOnlyPages: number[] = [];
+    const borderlinePages: number[] = [];
+    const pages = Array.from(apfillOverride.keys()).sort((a, b) => a - b);
+    for (const pn of pages) {
+      const v = apfillOverride.get(pn)!;
+      const maxCmy = Math.max(v.C, v.M, v.Y);
+      const isColor = maxCmy > 0.05; // matches PAGE_COLOR_THRESHOLD_PERCENT
+      if (isColor) {
+        colorPages.push(pn);
+        if (maxCmy < 0.15) borderlinePages.push(pn);
+      } else {
+        kOnlyPages.push(pn);
+        if (maxCmy > 0.01) borderlinePages.push(pn);
+      }
+    }
+    return {
+      total: pages.length,
+      colorPages,
+      kOnlyPages,
+      borderlinePages,
+    };
+  }, [apfillOverride]);
+
   const handleFile = async (file: File) => {
     const arrayBuffer = await file.arrayBuffer();
     const cs = detectColorSpace(arrayBuffer.slice(0));
@@ -159,6 +187,44 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         showSignature && sigSplit ? sigSplit : undefined
       );
       setSheetResults(sheets);
+      return;
+    }
+    // APFill-authoritative path: build PageResults directly from the .xls.
+    if (apfillOverride) {
+      const results: PageColorResult[] = [];
+      for (let i = 1; i <= pdfPages; i++) {
+        const v = apfillOverride.get(i);
+        if (v) {
+          const maxCmy = Math.max(v.C, v.M, v.Y);
+          const isColor = maxCmy > 0.05;
+          results.push({
+            pageNumber: i,
+            isColor,
+            colorPixelRatio: 0,
+            cyan: Math.round(v.C * 1000) / 1000,
+            magenta: Math.round(v.M * 1000) / 1000,
+            yellow: Math.round(v.Y * 1000) / 1000,
+            black: Math.round(v.K * 1000) / 1000,
+            kInk: Math.round((v.K / 100) * 10000) / 10000,
+            maxCmy: Math.round((maxCmy / 100) * 10000) / 10000,
+            source: 'apfill-xls',
+            reason: isColor
+              ? `CMY coverage C=${v.C.toFixed(3)}% M=${v.M.toFixed(3)}% Y=${v.Y.toFixed(3)}% (imported from APFill XLS)`
+              : `K-only (CMY all ≤ 0.05%) (imported from APFill XLS)`,
+          });
+        } else {
+          results.push({
+            pageNumber: i,
+            isColor: false,
+            colorPixelRatio: 0,
+            cyan: 0, magenta: 0, yellow: 0, black: 0,
+            kInk: 0, maxCmy: 0,
+            source: 'apfill-xls',
+            reason: 'no APFill row — treated as K-only',
+          });
+        }
+      }
+      setPageResults(results);
       return;
     }
     setAnalyzing(true);
