@@ -346,6 +346,7 @@ export const translations = {
     apfillSelectSize: 'Size to use',
     apfillOffSizePages: 'Off-size pages',
     apfillSourceIndicator: 'Analysis source',
+    apfillAuthoritativeBanner: 'Values are read directly from the APFill .xls — no internal estimation is being used.',
     detailSource: 'Source',
     detailReason: 'Reason',
     verdictColor: 'Color',
