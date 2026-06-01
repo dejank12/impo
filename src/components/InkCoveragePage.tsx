@@ -25,6 +25,7 @@ import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhi
 import { useLanguage } from '@/contexts/LanguageContext';
 
 const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color" page is flagged as a K-only candidate
+const APFILL_BORDERLINE_MAX_CMY_PERCENT = 0.5; // APFill: any nonzero CMY = color; if max CMY ≤ this %, also flag borderline
 
 interface InkCoveragePageProps {
   paperSizes?: PaperSize[];
@@ -151,13 +152,13 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     for (const pn of pages) {
       const v = apfillOverride.get(pn)!;
       const maxCmy = Math.max(v.C, v.M, v.Y);
-      const isColor = maxCmy > 0.05; // matches PAGE_COLOR_THRESHOLD_PERCENT
+      // Trust APFill: any nonzero CMY = color; trace amounts flagged for review.
+      const isColor = maxCmy > 0;
       if (isColor) {
         colorPages.push(pn);
-        if (maxCmy < 0.15) borderlinePages.push(pn);
+        if (maxCmy <= APFILL_BORDERLINE_MAX_CMY_PERCENT) borderlinePages.push(pn);
       } else {
         kOnlyPages.push(pn);
-        if (maxCmy > 0.01) borderlinePages.push(pn);
       }
       sumC += v.C; sumM += v.M; sumY += v.Y; sumK += v.K;
     }
@@ -278,7 +279,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         const v = apfillOverride.get(i);
         if (v) {
           const maxCmy = Math.max(v.C, v.M, v.Y);
-          const isColor = maxCmy > 0.05;
+          const isColor = maxCmy > 0;
           results.push({
             pageNumber: i,
             isColor,
@@ -291,8 +292,10 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             maxCmy: Math.round((maxCmy / 100) * 10000) / 10000,
             source: 'apfill-xls',
             reason: isColor
-              ? `CMY coverage C=${v.C.toFixed(3)}% M=${v.M.toFixed(3)}% Y=${v.Y.toFixed(3)}% (imported from APFill XLS)`
-              : `K-only (CMY all ≤ 0.05%) (imported from APFill XLS)`,
+              ? (maxCmy <= APFILL_BORDERLINE_MAX_CMY_PERCENT
+                  ? `Trace CMY C=${v.C.toFixed(3)}% M=${v.M.toFixed(3)}% Y=${v.Y.toFixed(3)}% — borderline, please verify (APFill XLS)`
+                  : `CMY coverage C=${v.C.toFixed(3)}% M=${v.M.toFixed(3)}% Y=${v.Y.toFixed(3)}% (imported from APFill XLS)`)
+              : `K-only (CMY all = 0) (imported from APFill XLS)`,
           });
         } else {
           results.push({
