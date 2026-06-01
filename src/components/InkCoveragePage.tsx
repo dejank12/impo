@@ -91,6 +91,34 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     return { pagesA: split.pagesA, setsA: split.setsA, pagesB: split.pagesB, setsB: split.setsB };
   }, [pdfPages, selectedPaper, showSignature, sigOverrideA, sigOverrideB]);
 
+  // Instant per-page classification straight from APFill rows.
+  // Doesn't require a PDF to be loaded.
+  const apfillRundown = useMemo(() => {
+    if (!apfillOverride || apfillOverride.size === 0) return null;
+    const colorPages: number[] = [];
+    const kOnlyPages: number[] = [];
+    const borderlinePages: number[] = [];
+    const pages = Array.from(apfillOverride.keys()).sort((a, b) => a - b);
+    for (const pn of pages) {
+      const v = apfillOverride.get(pn)!;
+      const maxCmy = Math.max(v.C, v.M, v.Y);
+      const isColor = maxCmy > 0.05; // matches PAGE_COLOR_THRESHOLD_PERCENT
+      if (isColor) {
+        colorPages.push(pn);
+        if (maxCmy < 0.15) borderlinePages.push(pn);
+      } else {
+        kOnlyPages.push(pn);
+        if (maxCmy > 0.01) borderlinePages.push(pn);
+      }
+    }
+    return {
+      total: pages.length,
+      colorPages,
+      kOnlyPages,
+      borderlinePages,
+    };
+  }, [apfillOverride]);
+
   const handleFile = async (file: File) => {
     const arrayBuffer = await file.arrayBuffer();
     const cs = detectColorSpace(arrayBuffer.slice(0));
@@ -128,7 +156,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setPageResults(null);
       setSheetResults(null);
       if (pdfPages > 0 && map.size !== pdfPages) {
-        setApfillError(`APFill has ${map.size} pages, PDF has ${pdfPages}. Pages without an APFill row will fall back to the built-in measurement.`);
+        setApfillError(t('apfillMismatch').replace('{m}', String(map.size)).replace('{n}', String(pdfPages)));
       }
     } catch (e) {
       setApfillError(String((e as Error).message ?? e));
@@ -159,6 +187,44 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         showSignature && sigSplit ? sigSplit : undefined
       );
       setSheetResults(sheets);
+      return;
+    }
+    // APFill-authoritative path: build PageResults directly from the .xls.
+    if (apfillOverride) {
+      const results: PageColorResult[] = [];
+      for (let i = 1; i <= pdfPages; i++) {
+        const v = apfillOverride.get(i);
+        if (v) {
+          const maxCmy = Math.max(v.C, v.M, v.Y);
+          const isColor = maxCmy > 0.05;
+          results.push({
+            pageNumber: i,
+            isColor,
+            colorPixelRatio: 0,
+            cyan: Math.round(v.C * 1000) / 1000,
+            magenta: Math.round(v.M * 1000) / 1000,
+            yellow: Math.round(v.Y * 1000) / 1000,
+            black: Math.round(v.K * 1000) / 1000,
+            kInk: Math.round((v.K / 100) * 10000) / 10000,
+            maxCmy: Math.round((maxCmy / 100) * 10000) / 10000,
+            source: 'apfill-xls',
+            reason: isColor
+              ? `CMY coverage C=${v.C.toFixed(3)}% M=${v.M.toFixed(3)}% Y=${v.Y.toFixed(3)}% (imported from APFill XLS)`
+              : `K-only (CMY all ≤ 0.05%) (imported from APFill XLS)`,
+          });
+        } else {
+          results.push({
+            pageNumber: i,
+            isColor: false,
+            colorPixelRatio: 0,
+            cyan: 0, magenta: 0, yellow: 0, black: 0,
+            kInk: 0, maxCmy: 0,
+            source: 'apfill-xls',
+            reason: 'no APFill row — treated as K-only',
+          });
+        }
+      }
+      setPageResults(results);
       return;
     }
     setAnalyzing(true);
@@ -390,6 +456,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               <button
                 type="button"
                 className="ml-1 text-muted-foreground hover:text-foreground"
+                title={t('apfillClear')}
                 onClick={() => {
                   setApfillOverride(null);
                   setApfillFileName('');
@@ -408,6 +475,50 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             <AlertTriangle className="h-4 w-4 text-amber-500" />
             <AlertDescription className="text-sm">{apfillError}</AlertDescription>
           </Alert>
+        )}
+
+        {apfillRundown && (
+          <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-semibold text-sm flex items-center gap-2">
+                  <Droplets className="h-4 w-4 text-emerald-600" />
+                  {t('apfillRundownTitle')}
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {t('apfillRundownSource')} <span className="font-medium text-foreground">{apfillFileName}</span> · {t('apfillRundownNote')}
+                </div>
+              </div>
+              <div className="flex items-center gap-3 text-xs font-mono shrink-0">
+                <span><span className="text-muted-foreground">{t('apfillColor')}:</span> <strong>{apfillRundown.colorPages.length}</strong></span>
+                <span><span className="text-muted-foreground">{t('apfillKOnly')}:</span> <strong>{apfillRundown.kOnlyPages.length}</strong></span>
+                <span><span className="text-muted-foreground">{t('apfillBorderline')}:</span> <strong>{apfillRundown.borderlinePages.length}</strong></span>
+                <span><span className="text-muted-foreground">{t('apfillTotal')}:</span> <strong>{apfillRundown.total}</strong></span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 text-xs">
+              <div className="flex gap-2">
+                <Badge className="bg-rose-600 hover:bg-rose-600 text-white shrink-0">{t('apfillColor')}</Badge>
+                <span className="font-mono break-all">
+                  {apfillRundown.colorPages.length ? formatNumberRanges(apfillRundown.colorPages) : <span className="text-muted-foreground italic">{t('apfillNoColor')}</span>}
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <Badge className="bg-slate-700 hover:bg-slate-700 text-white shrink-0">{t('apfillKOnly')}</Badge>
+                <span className="font-mono break-all">
+                  {apfillRundown.kOnlyPages.length ? formatNumberRanges(apfillRundown.kOnlyPages) : <span className="text-muted-foreground italic">{t('apfillNoKOnly')}</span>}
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <Badge variant="outline" className="border-amber-500/60 text-amber-700 dark:text-amber-400 shrink-0" title={t('apfillBorderlineHint')}>
+                  {t('apfillBorderline')}
+                </Badge>
+                <span className="font-mono break-all">
+                  {apfillRundown.borderlinePages.length ? formatNumberRanges(apfillRundown.borderlinePages) : <span className="text-muted-foreground italic">{t('apfillNoBorderline')}</span>}
+                </span>
+              </div>
+            </div>
+          </div>
         )}
 
         {pdfData && (
@@ -499,7 +610,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               ) : (
                 <>
                   <Droplets className="h-5 w-5" />
-                  {t('analyzeInkCoverage')}
+                  {apfillOverride ? t('apfillApplyValues') : t('analyzeInkCoverage')}
                 </>
               )}
             </Button>
