@@ -610,8 +610,45 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         )}
       </section>
 
-      {pdfData && pdfPages > 0 && (
+      {((pdfData && pdfPages > 0) || (apfillOverride && effectivePageCount > 0)) && (
         <>
+          {/* Source indicator + Mixed-size warning */}
+          {apfillOverride && (
+            <div className="space-y-2">
+              <div className="text-xs text-muted-foreground">
+                {t('apfillSourceIndicator')}:{' '}
+                <span className="font-medium text-foreground">
+                  {apfillOnly ? t('apfillOnlyMode') : t('apfillWithPdf')}
+                </span>
+              </div>
+              {apfillIsMixed && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <div className="text-sm font-semibold">{t('apfillMixedSizesTitle')}</div>
+                      <div className="text-xs text-muted-foreground">{t('apfillMixedSizesHint')}</div>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 pl-6">
+                    {apfillSizeGroups.map(g => (
+                      <label key={g.key} className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input
+                          type="radio"
+                          name="apfill-size"
+                          checked={(apfillSizeKey ?? '') === g.key}
+                          onChange={() => { setApfillSizeKey(g.key); setPageResults(null); setSheetResults(null); }}
+                        />
+                        <span className="font-mono">{g.wMm.toFixed(1)} × {g.hMm.toFixed(1)} mm</span>
+                        <span className="text-xs text-muted-foreground">@ {g.dpi} dpi · {g.count} {t('pages')}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Step — Binding */}
           <section className="space-y-3">
             <StepHeader number={step++} title={t('bindingType')} />
