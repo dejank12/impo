@@ -1,42 +1,61 @@
-# APFill-only mode in Color Whisperer
 
-When an APFill `.xls` is imported, the app should (a) trust it 100%, (b) skip the built-in CMYK render for any page APFill covers, and (c) give the user an **instant rundown straight from the .xls — no PDF required**. The PDF only needs to be loaded later to do sheet-level imposition, splitting, and per-page rendering.
+# Polish the APFill Rundown card
 
-## 1. Parse + instant rundown (no PDF required)
+Make the instant rundown that appears after an APFill `.xls` is loaded clearer and more informative — better list typography, per-channel averages, average total coverage, and the page size from the `.xls` shown in mm.
 
-In `src/components/InkCoveragePage.tsx` `handleApfillFile`:
+## 1. Parser — capture more columns
 
-- Parse the file (existing `parseApfillXls`, which already locates the `Page | C | M | Y | K` header — the row-6 start in APFill's layout — and reads every per-page row that follows).
-- Build a lightweight per-page classification directly from the APFill rows, using the same thresholds the analyzer uses:
-  - **Color** if `max(C,M,Y) > 0.05%`
-  - **K-only** otherwise
-  - **Borderline / "close — look at them"** if the page is K-only but any of C/M/Y is between `0.01%` and `0.05%`, OR it is Color but `max(C,M,Y) < 0.15%`. These are the pages worth a human glance.
-- Render an **APFill Rundown** card immediately, above the analyze controls, with:
-  - Counts: `Color: X · K-only: Y · Borderline: Z · Total: N`
-  - Compact page-range lists (e.g. `1–5, 6, 9–12, 18`), one row each for Color, K-only, and Borderline, using a small `formatPageRanges(pages: number[])` helper that collapses consecutive numbers.
-  - A note: *"Source: APFill `<filename>`. Built-in CMYK measurement is disabled while this file is loaded."*
-  - A **Clear APFill** button that drops `apfillOverride`, `apfillFileName`, the rundown, and any `pageResults`.
-- If a PDF is also loaded and `map.size !== pdfPages`, keep the existing mismatch alert but reword: *"APFill covers M of N PDF pages. Missing pages will be reported as K-only."*
+`src/lib/apfillImport.ts`
 
-The rundown is purely derived from the APFill rows, so it appears the instant the file is parsed, even with no PDF.
+The APFill "Results" sheet header is:
+`Page | C | M | Y | K | S1..S8 | Resolution | Width | Height`
 
-## 2. APFill-authoritative analyze path (PDF loaded)
+- Extend `parseApfillXls` to also read `Resolution` (DPI), `Width` (px), `Height` (px) per page when present.
+- Return a richer shape: keep the existing `CmykOverride` map for back-compat (so `composeSheets` and the analyze path don't change), and additionally return `dimsByPage: Map<number, { wPx, hPx, dpi }>`.
+- Type change: `parseApfillXls` returns `{ cmyk: CmykOverride; dims: Map<number, {wPx:number; hPx:number; dpi:number}> }`. Update the single call site in `InkCoveragePage.tsx` and store `apfillDims` in a new state.
 
-In `handleAnalyze`:
+## 2. Rundown maths
 
-- If `apfillOverride` is set, build the full `PageResult[]` directly from the APFill rows (using `pdfPages` as the page count), skip `analyzePdfColors` entirely, and feed `composeSheets` as today.
-- Pages missing from APFill → `isColor=false`, `0/0/0/0`, `reason: "no APFill row — treated as K-only"`. No silent MuPDF fallback.
-- Change the analyze button label to *"Apply APFill values"* when `apfillOverride` is set (vs *"Analyze PDF"*). No progress bar needed in this path — it's instant.
-- The per-page list already shows the green `APFill` badge; leave it.
+`src/components/InkCoveragePage.tsx` — extend the `apfillRundown` memo:
 
-The existing parser stays as is; only add a clarifying comment confirming the row-6 expectation.
+- Per-channel averages across **all** APFill pages: `avgC`, `avgM`, `avgY`, `avgK` (mean of each channel %).
+- Average total ink coverage: mean of `(C+M+Y+K)` per page.
+- Average page dimensions in mm using `wPx / dpi * 25.4`. If all pages share the same dims, show a single value (e.g. `176 × 250 mm @ 300 dpi`); otherwise show the most common size plus a small "mixed" note. Round to 1 decimal.
+- Keep the existing `colorPages`, `kOnlyPages`, `borderlinePages` arrays.
+
+## 3. UI polish
+
+Rework the rundown card so it reads cleanly at a glance:
+
+- **Header strip** — title + filename + Clear button on the right (existing). Keep `apfillRundownNote` as muted text below.
+- **Stats row** — 4 small tiles using `bg-card`/`border` with label + big number:
+  `Color pages`, `K-only pages`, `Borderline`, `Total`.
+- **Coverage tiles** — second row of 5 small tiles, color-coded swatch + label + value:
+  - Cyan dot · `Avg C` · `x.xx %`
+  - Magenta dot · `Avg M` · `x.xx %`
+  - Yellow dot · `Avg Y` · `x.xx %`
+  - Black dot · `Avg K` · `x.xx %`
+  - Muted · `Avg total` · `x.xx %`
+  Swatches use literal CMYK reference colors (`bg-cyan-400`, `bg-fuchsia-500`, `bg-yellow-300`, `bg-neutral-900`).
+- **Page size line** — `Page size: 176.0 × 250.0 mm  ·  300 dpi` (or `Mixed sizes — most common: …` when not uniform). Hidden if dims unavailable.
+- **Page lists** — keep the three rows (Color / K-only / Borderline) but:
+  - Render ranges as monospace chips (`font-mono text-xs px-1.5 py-0.5 rounded bg-muted`) split on commas, instead of one long wrapping string. Much easier to scan.
+  - Show the count next to each label, e.g. `Color (42)`.
+  - Cap each list at ~80 chips with a `Show all` toggle (local `useState`) — long books otherwise blow the card out.
+
+No behavioural change to analyze / compose / split / exports.
+
+## 4. Translations
+
+`src/lib/translations.ts` — add sr+en strings:
+`apfillAvgC`, `apfillAvgM`, `apfillAvgY`, `apfillAvgK`, `apfillAvgTotal`, `apfillPageSize`, `apfillPageSizeMixed`, `apfillDpi`, `apfillShowAll`, `apfillShowLess`.
 
 ## Files touched
 
-- `src/components/InkCoveragePage.tsx` — instant rundown card, APFill-only analyze path, clear button, button label, `formatPageRanges` helper.
-- `src/lib/translations.ts` — sr+en strings: rundown title, *Color* / *K-only* / *Borderline* / *Total* labels, "Source: APFill …" note, reworded mismatch alert, *Clear APFill*, *Apply APFill values*.
-- `src/lib/apfillImport.ts` — comment clarifying row-6 start.
+- `src/lib/apfillImport.ts` — return `{ cmyk, dims }` with per-page Resolution/Width/Height.
+- `src/components/InkCoveragePage.tsx` — new `apfillDims` state, extended `apfillRundown` memo (averages + size), restyled rundown card, chip list with show-all toggle.
+- `src/lib/translations.ts` — new strings.
 
 ## Out of scope
 
-No changes to `analyzePdfColors`, `composeSheets`, sheet aggregation, PDF splitting, exports, or any other tab.
+`analyzePdfColors`, `composeSheets`, sheet aggregation, PDF splitting, exports, other tabs.
