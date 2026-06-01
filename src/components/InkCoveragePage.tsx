@@ -1281,6 +1281,8 @@ type ApfillRundownShape = {
 
 const CHIP_CAP = 80;
 
+const formatMm = (n: number) => (Number.isInteger(n) ? n.toString() : n.toFixed(1));
+
 function ApfillRundownCard({
   rundown,
   apfillFileName,
