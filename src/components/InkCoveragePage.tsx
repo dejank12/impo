@@ -230,6 +230,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setApfillDims(dims);
       setApfillFileName(file.name);
       setRundownShowAll(false);
+      setApfillSizeKey(null);
       // Force re-analysis so override is applied.
       setPageResults(null);
       setSheetResults(null);
@@ -257,7 +258,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   }, [pageResults, binding, sigSplit, showSignature]);
 
   const handleAnalyze = async () => {
-    if (!pdfData) return;
+    if (!pdfData && !apfillOverride) return;
+    if (analyzeBlocked) return;
     if (pageResults) {
       // Already have page results, just recompose
       const sheets = composeSheets(
@@ -270,8 +272,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     }
     // APFill-authoritative path: build PageResults directly from the .xls.
     if (apfillOverride) {
+      const total = effectivePageCount;
       const results: PageColorResult[] = [];
-      for (let i = 1; i <= pdfPages; i++) {
+      for (let i = 1; i <= total; i++) {
         const v = apfillOverride.get(i);
         if (v) {
           const maxCmy = Math.max(v.C, v.M, v.Y);
@@ -304,8 +307,13 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         }
       }
       setPageResults(results);
+      // Seed dimensions from APFill if we don't have PDF dims (for scale-to-sheet).
+      if (!pdfDimensions && chosenApfillSize) {
+        setPdfDimensions({ w: chosenApfillSize.wMm, h: chosenApfillSize.hMm });
+      }
       return;
     }
+    if (!pdfData) return;
     setAnalyzing(true);
     setProgress({ current: 0, total: pdfPages });
     try {
