@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode } from 'react';
-import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X } from 'lucide-react';
+import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -68,18 +68,63 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [apfillError, setApfillError] = useState<string>('');
   const [apfillDims, setApfillDims] = useState<Map<number, ApfillPageDims> | null>(null);
   const [rundownShowAll, setRundownShowAll] = useState(false);
+  const [apfillSizeKey, setApfillSizeKey] = useState<string | null>(null);
+  const [copiedListKey, setCopiedListKey] = useState<string | null>(null);
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
   const showSignature = binding === 'perfect-sawing' || binding === 'hardcover';
 
+  // Page-size groups from APFill dims (used for mixed-size handling).
+  const apfillSizeGroups = useMemo(() => {
+    if (!apfillDims || apfillDims.size === 0) return [];
+    const counts = new Map<string, { key: string; count: number; wMm: number; hMm: number; dpi: number; pages: number[] }>();
+    for (const [pn, d] of apfillDims.entries()) {
+      const wMm = Math.round((d.wPx / d.dpi) * 25.4 * 10) / 10;
+      const hMm = Math.round((d.hPx / d.dpi) * 25.4 * 10) / 10;
+      const key = `${wMm}x${hMm}@${d.dpi}`;
+      const ex = counts.get(key);
+      if (ex) { ex.count++; ex.pages.push(pn); }
+      else counts.set(key, { key, count: 1, wMm, hMm, dpi: d.dpi, pages: [pn] });
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count);
+  }, [apfillDims]);
+
+  const apfillIsMixed = apfillSizeGroups.length > 1;
+  const chosenApfillSize = useMemo(() => {
+    if (apfillSizeGroups.length === 0) return null;
+    if (apfillSizeKey) {
+      return apfillSizeGroups.find(g => g.key === apfillSizeKey) ?? apfillSizeGroups[0];
+    }
+    return apfillIsMixed ? null : apfillSizeGroups[0];
+  }, [apfillSizeGroups, apfillSizeKey, apfillIsMixed]);
+
+  const effectivePageCount = useMemo(() => {
+    if (pdfPages > 0) return pdfPages;
+    if (apfillOverride && apfillOverride.size > 0) {
+      return Math.max(...apfillOverride.keys());
+    }
+    return 0;
+  }, [pdfPages, apfillOverride]);
+
+  const apfillOnly = !pdfData && !!apfillOverride;
+  const analyzeBlocked = apfillOnly && apfillIsMixed && !apfillSizeKey;
+
+  const offSizePages = useMemo(() => {
+    if (!chosenApfillSize || !apfillIsMixed) return [];
+    return apfillSizeGroups
+      .filter(g => g.key !== chosenApfillSize.key)
+      .flatMap(g => g.pages)
+      .sort((a, b) => a - b);
+  }, [apfillSizeGroups, chosenApfillSize, apfillIsMixed]);
+
   const sigSplit = useMemo(() => {
-    if (!showSignature || !selectedPaper || pdfPages === 0) return null;
+    if (!showSignature || !selectedPaper || effectivePageCount === 0) return null;
     if (sigOverrideA !== null || sigOverrideB !== null) {
-      const base = calcSignatureSplit(pdfPages, selectedPaper.thickness);
+      const base = calcSignatureSplit(effectivePageCount, selectedPaper.thickness);
       const pA = sigOverrideA ?? base.pagesA;
       const pB = sigOverrideB ?? base.pagesB;
       // recalc with overrides
-      const totalPages = Math.ceil(pdfPages / 4) * 4;
+      const totalPages = Math.ceil(effectivePageCount / 4) * 4;
       // Try solve
       const maxB = Math.floor(totalPages / pB);
       for (let nb = 0; nb <= maxB; nb++) {
@@ -90,9 +135,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       }
       return { pagesA: pA, setsA: 0, pagesB: pB, setsB: 0 };
     }
-    const split = calcSignatureSplit(pdfPages, selectedPaper.thickness);
+    const split = calcSignatureSplit(effectivePageCount, selectedPaper.thickness);
     return { pagesA: split.pagesA, setsA: split.setsA, pagesB: split.pagesB, setsB: split.setsB };
-  }, [pdfPages, selectedPaper, showSignature, sigOverrideA, sigOverrideB]);
+  }, [effectivePageCount, selectedPaper, showSignature, sigOverrideA, sigOverrideB]);
 
   // Instant per-page classification straight from APFill rows.
   // Doesn't require a PDF to be loaded.
@@ -185,6 +230,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setApfillDims(dims);
       setApfillFileName(file.name);
       setRundownShowAll(false);
+      setApfillSizeKey(null);
       // Force re-analysis so override is applied.
       setPageResults(null);
       setSheetResults(null);
@@ -212,7 +258,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   }, [pageResults, binding, sigSplit, showSignature]);
 
   const handleAnalyze = async () => {
-    if (!pdfData) return;
+    if (!pdfData && !apfillOverride) return;
+    if (analyzeBlocked) return;
     if (pageResults) {
       // Already have page results, just recompose
       const sheets = composeSheets(
@@ -225,8 +272,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     }
     // APFill-authoritative path: build PageResults directly from the .xls.
     if (apfillOverride) {
+      const total = effectivePageCount;
       const results: PageColorResult[] = [];
-      for (let i = 1; i <= pdfPages; i++) {
+      for (let i = 1; i <= total; i++) {
         const v = apfillOverride.get(i);
         if (v) {
           const maxCmy = Math.max(v.C, v.M, v.Y);
@@ -259,8 +307,13 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         }
       }
       setPageResults(results);
+      // Seed dimensions from APFill if we don't have PDF dims (for scale-to-sheet).
+      if (!pdfDimensions && chosenApfillSize) {
+        setPdfDimensions({ w: chosenApfillSize.wMm, h: chosenApfillSize.hMm });
+      }
       return;
     }
+    if (!pdfData) return;
     setAnalyzing(true);
     setProgress({ current: 0, total: pdfPages });
     try {
@@ -519,6 +572,13 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             showAll={rundownShowAll}
             onToggleShowAll={() => setRundownShowAll(v => !v)}
             formatNumberRanges={formatNumberRanges}
+            copiedListKey={copiedListKey}
+            onCopyList={(key, pages) => {
+              const text = formatNumberRanges(pages);
+              navigator.clipboard?.writeText(text).catch(() => {});
+              setCopiedListKey(key);
+              setTimeout(() => setCopiedListKey(c => (c === key ? null : c)), 1500);
+            }}
             t={t}
           />
         )}
@@ -557,8 +617,45 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
         )}
       </section>
 
-      {pdfData && pdfPages > 0 && (
+      {((pdfData && pdfPages > 0) || (apfillOverride && effectivePageCount > 0)) && (
         <>
+          {/* Source indicator + Mixed-size warning */}
+          {apfillOverride && (
+            <div className="space-y-2">
+              <div className="text-xs text-muted-foreground">
+                {t('apfillSourceIndicator')}:{' '}
+                <span className="font-medium text-foreground">
+                  {apfillOnly ? t('apfillOnlyMode') : t('apfillWithPdf')}
+                </span>
+              </div>
+              {apfillIsMixed && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <div className="text-sm font-semibold">{t('apfillMixedSizesTitle')}</div>
+                      <div className="text-xs text-muted-foreground">{t('apfillMixedSizesHint')}</div>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 pl-6">
+                    {apfillSizeGroups.map(g => (
+                      <label key={g.key} className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input
+                          type="radio"
+                          name="apfill-size"
+                          checked={(apfillSizeKey ?? '') === g.key}
+                          onChange={() => { setApfillSizeKey(g.key); setPageResults(null); setSheetResults(null); }}
+                        />
+                        <span className="font-mono">{g.wMm.toFixed(1)} × {g.hMm.toFixed(1)} mm</span>
+                        <span className="text-xs text-muted-foreground">@ {g.dpi} dpi · {g.count} {t('pages')}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Step — Binding */}
           <section className="space-y-3">
             <StepHeader number={step++} title={t('bindingType')} />
@@ -584,7 +681,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <section className="space-y-3">
                   <StepHeader number={step++} title={t('signatureSets')} />
                   <SignatureSection
-                    pages={pdfPages}
+                    pages={effectivePageCount}
                     paperThickness={selectedPaper.thickness}
                     overridePagesA={sigOverrideA}
                     overridePagesB={sigOverrideB}
@@ -602,7 +699,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               size="lg"
               className="w-full gap-2 text-base"
               onClick={handleAnalyze}
-              disabled={analyzing}
+              disabled={analyzing || analyzeBlocked}
             >
               {analyzing ? (
                 <>
@@ -618,6 +715,11 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             </Button>
             {analyzing && (
               <Progress value={(progress.current / Math.max(progress.total, 1)) * 100} className="mt-3" />
+            )}
+            {apfillOnly && !pageResults && (
+              <div className="mt-2 text-xs text-muted-foreground italic">
+                {t('apfillNeedsPdfForPreview')} {t('apfillNeedsPdfForSplit')}
+              </div>
             )}
           </div>
 
@@ -673,6 +775,16 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <SummaryCard label={t('totalSheets')} value={sheetResults.length} className="" />
               </div>
 
+              {apfillOnly && offSizePages.length > 0 && (
+                <Alert className="border-amber-500/50 bg-amber-500/5">
+                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                  <AlertDescription className="text-sm">
+                    {t('apfillOffSizePages')} ({offSizePages.length}):{' '}
+                    <span className="font-mono">{formatNumberRanges(offSizePages)}</span>
+                  </AlertDescription>
+                </Alert>
+              )}
+
               {/* Export buttons */}
               <div className="flex flex-wrap gap-3">
                 <Button
@@ -685,7 +797,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     const { colorPdf } = await splitPdfByColor(pdfData.slice(0), colorPageNums, []);
                     downloadBlob(colorPdf, pdfFileName.replace(/\.pdf$/i, '') + '_COLOR.pdf');
                   }}
-                  disabled={colorSheets.length === 0}
+                  disabled={colorSheets.length === 0 || !pdfData}
+                  title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
                 >
                   <Download className="h-4 w-4" />
                   {t('colorPdfBtn')} ({colorSheets.length} {t('sheets')})
@@ -700,7 +813,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     const { bwPdf } = await splitPdfByColor(pdfData.slice(0), [], bwPageNums);
                     downloadBlob(bwPdf, pdfFileName.replace(/\.pdf$/i, '') + '_BW.pdf');
                   }}
-                  disabled={kSheets.length === 0}
+                  disabled={kSheets.length === 0 || !pdfData}
+                  title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
                 >
                   <Download className="h-4 w-4" />
                   {t('bwPdfBtn')} ({kSheets.length} {t('sheets')})
@@ -711,8 +825,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   onClick={async () => {
                     if (!sheetResults || !pageResults) return;
                     await exportAnalysisPdf({
-                      fileName: pdfFileName,
-                      totalPages: pdfPages,
+                      fileName: pdfFileName || apfillFileName,
+                      totalPages: effectivePageCount,
                       binding,
                       colorSheetCount: colorSheets.length,
                       bwSheetCount: kSheets.length,
@@ -1154,6 +1268,8 @@ function ApfillRundownCard({
   showAll,
   onToggleShowAll,
   formatNumberRanges,
+  copiedListKey,
+  onCopyList,
   t,
 }: {
   rundown: ApfillRundownShape;
@@ -1161,6 +1277,8 @@ function ApfillRundownCard({
   showAll: boolean;
   onToggleShowAll: () => void;
   formatNumberRanges: (nums: number[]) => string;
+  copiedListKey: string | null;
+  onCopyList: (key: string, pages: number[]) => void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   t: (k: any) => string;
 }) {
@@ -1243,6 +1361,12 @@ function ApfillRundownCard({
         <ChipRow
           label={`${t('apfillColor')} (${rundown.colorPages.length})`}
           badgeClass="bg-rose-600 hover:bg-rose-600 text-white"
+          pages={rundown.colorPages}
+          copyKey="color"
+          copiedListKey={copiedListKey}
+          onCopy={onCopyList}
+          copyLabel={t('apfillCopyList')}
+          copiedLabel={t('apfillCopied')}
           content={renderChips(
             rundown.colorPages,
             t('apfillNoColor'),
@@ -1252,6 +1376,12 @@ function ApfillRundownCard({
         <ChipRow
           label={`${t('apfillKOnly')} (${rundown.kOnlyPages.length})`}
           badgeClass="bg-slate-700 hover:bg-slate-700 text-white"
+          pages={rundown.kOnlyPages}
+          copyKey="kOnly"
+          copiedListKey={copiedListKey}
+          onCopy={onCopyList}
+          copyLabel={t('apfillCopyList')}
+          copiedLabel={t('apfillCopied')}
           content={renderChips(
             rundown.kOnlyPages,
             t('apfillNoKOnly'),
@@ -1261,6 +1391,12 @@ function ApfillRundownCard({
         <ChipRow
           label={`${t('apfillBorderline')} (${rundown.borderlinePages.length})`}
           badgeClass="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40 border"
+          pages={rundown.borderlinePages}
+          copyKey="borderline"
+          copiedListKey={copiedListKey}
+          onCopy={onCopyList}
+          copyLabel={t('apfillCopyList')}
+          copiedLabel={t('apfillCopied')}
           content={renderChips(
             rundown.borderlinePages,
             t('apfillNoBorderline'),
@@ -1317,11 +1453,23 @@ const ChipRow = ({
   badgeClass,
   content,
   badgeTitle,
+  pages,
+  copyKey,
+  copiedListKey,
+  onCopy,
+  copyLabel,
+  copiedLabel,
 }: {
   label: string;
   badgeClass: string;
   content: ReactNode;
   badgeTitle?: string;
+  pages: number[];
+  copyKey: string;
+  copiedListKey: string | null;
+  onCopy: (key: string, pages: number[]) => void;
+  copyLabel: string;
+  copiedLabel: string;
 }) => (
   <div className="flex gap-2 items-start">
     <span
@@ -1331,6 +1479,27 @@ const ChipRow = ({
       {label}
     </span>
     <div className="min-w-0 flex-1">{content}</div>
+    {pages.length > 0 && (
+      <button
+        type="button"
+        onClick={() => onCopy(copyKey, pages)}
+        className="shrink-0 inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        title={copiedListKey === copyKey ? copiedLabel : copyLabel}
+        aria-label={copyLabel}
+      >
+        {copiedListKey === copyKey ? (
+          <>
+            <Check className="h-3 w-3 text-emerald-600" />
+            <span>{copiedLabel}</span>
+          </>
+        ) : (
+          <>
+            <Copy className="h-3 w-3" />
+            <span>{copyLabel}</span>
+          </>
+        )}
+      </button>
+    )}
   </div>
 );
 
