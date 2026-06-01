@@ -1329,7 +1329,7 @@ function ApfillRundownCard({
   const auto = fitOnHpSheet(pageW, pageH);
   const [userN, setUserN] = useState<number | null>(null);
   // Reset override when source page size changes.
-  React.useEffect(() => { setUserN(null); }, [pageW, pageH]);
+  useEffect(() => { setUserN(null); }, [pageW, pageH]);
   const effectiveN = userN ?? auto.n;
   const sheetArea = HP_SHEET_W * HP_SHEET_H;
   const ratio = pageW > 0 && pageH > 0
