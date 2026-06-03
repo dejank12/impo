@@ -61,3 +61,23 @@ export function extractPageBox(pdfBytes: ArrayBuffer): PageBox | null {
 
   return null;
 }
+
+/**
+ * Extract every box (TrimBox, CropBox, MediaBox) found in the raw bytes for page 1.
+ */
+export function extractAllBoxes(pdfBytes: ArrayBuffer): Partial<Record<BoxType, [number, number, number, number]>> {
+  const text = new TextDecoder('latin1').decode(pdfBytes);
+  const out: Partial<Record<BoxType, [number, number, number, number]>> = {};
+  const names: BoxType[] = ['TrimBox', 'CropBox', 'MediaBox'];
+  for (const name of names) {
+    const pattern = new RegExp(
+      `/${name}\\s*\\[\\s*([\\d.\\-]+)\\s+([\\d.\\-]+)\\s+([\\d.\\-]+)\\s+([\\d.\\-]+)\\s*\\]`
+    );
+    const m = pattern.exec(text);
+    if (m) {
+      const vals = [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]), parseFloat(m[4])] as [number, number, number, number];
+      if (vals.every(v => !isNaN(v))) out[name] = vals;
+    }
+  }
+  return out;
+}
