@@ -25,6 +25,8 @@ export interface PdfInfo {
   height: number;  // Hpdf in mm
   pages: number;
   fileName?: string;
+  boxSource?: 'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view';
+  mediaBox?: { width: number; height: number }; // mm
 }
 
 export interface PaperType {
