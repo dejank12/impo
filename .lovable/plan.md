@@ -1,82 +1,42 @@
-## Replace "Show more/less" with HP Indigo coverage estimator
+## Show which PDF box was used + MediaBox dimensions
 
-The "Show more / Show less" toggle at the bottom of the APFill rundown card (`src/components/InkCoveragePage.tsx`, lines ~1434–1444) is removed — chip lists always render in full.
+After PDF import, the dimensions card in `src/components/PdfImport.tsx` shows width/height/pages but doesn't tell the user which PDF box those numbers came from. Add a small note under the existing card.
 
-In its place: a new "HP Indigo coverage on 750 × 530 mm" tile that scales the APFill average coverages by the proportion of the press sheet actually covered by the source pages.
+### What changes
 
-### 1. Compute pages-per-sheet on 750 × 530
-
-Helper inside the component (pure, no new deps):
-
+**1. `src/lib/types.ts` — extend `PdfInfo`:**
 ```ts
-const HP_SHEET_W = 750;
-const HP_SHEET_H = 530;
-
-function fitOnHpSheet(pw: number, ph: number) {
-  // Try page portrait and page landscape against the 750x530 sheet.
-  const a = Math.floor(HP_SHEET_W / pw) * Math.floor(HP_SHEET_H / ph);
-  const b = Math.floor(HP_SHEET_W / ph) * Math.floor(HP_SHEET_H / pw);
-  const n = Math.max(a, b, 0);
-  const orient = b > a ? 'landscape' : 'portrait';
-  return { n, orient };
+export interface PdfInfo {
+  width: number;
+  height: number;
+  pages: number;
+  fileName?: string;
+  boxSource?: 'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view';
+  mediaBox?: { width: number; height: number }; // mm, only when different from chosen box
 }
 ```
 
-Run it on `rundown.pageSize.wMm / hMm` (already snapped). Recommended `n` = `fitOnHpSheet(...).n`. If `pageSize` is missing or `n === 0`, the tile shows a friendly "Page too large for 750 × 530 mm" notice with the manual stepper still available (min 1).
+**2. `src/components/PdfImport.tsx` — capture both:**
+- In `handleFile`, after raw-byte parse succeeds, also call `extractPageBox` logic to grab MediaBox separately so we can compare. Cheapest: extend `pdfBoxParser` to return *all* found boxes, then in `handleFile` pick priority box as today and additionally compute MediaBox in mm.
+- Store `boxSource` (TrimBox / CropBox / MediaBox / page.view) and `mediaBox` on the `PdfInfo` passed to `onChange`.
 
-### 2. Proportional coverage formula
-
+**3. `pdfBoxParser.ts` — add a second exported helper:**
+```ts
+export function extractAllBoxes(pdfBytes): { TrimBox?, CropBox?, MediaBox? }
 ```
-areaPages  = n * pageW * pageH
-areaSheet  = 750 * 530
-ratio      = areaPages / areaSheet      // 0..1, capped at 1
-hpAvgC     = rundown.avgC * ratio
-hpAvgM     = rundown.avgM * ratio
-hpAvgY     = rundown.avgY * ratio
-hpAvgK     = rundown.avgK * ratio
-hpAvgTotal = rundown.avgTotal * ratio
+Same regex scan, return all hits. Keep existing `extractPageBox` for callers that only want priority.
+
+**4. UI — note under the dimensions card:**
 ```
-
-Example: 460 × 640 mm source → n = 1 (landscape on sheet), ratio = 294 400 / 397 500 ≈ 0.741 → coverages multiplied by 0.741.
-
-### 3. UI — new tile (replaces the show-more/less block)
-
-Added directly under the existing Page-size row:
-
-```text
-HP Indigo coverage · sheet 750 × 530 mm
-[ − ] [ 1 ] [ + ]  pages / sheet      auto: 1 (landscape)   sheet usage 74.1%
-  C 12.3   M  8.1   Y  4.2   K 22.0   Σ 46.6
+Dimensions from TrimBox ✓ (recommended)
+MediaBox: 466.1 × 646.1 mm   (shown only if differs)
 ```
+- Color: muted when TrimBox, amber/warning tint when falling back to CropBox/MediaBox/page.view ("no TrimBox found — using CropBox").
+- Layout: small `text-xs` line inside the existing bordered card, below the 3-column grid, separated by a thin border-t and `pt-2 mt-2`.
+- If `mediaBox` equals chosen box dimensions (within 0.1 mm), don't show the MediaBox line.
 
-- Stepper for `pagesPerSheet` (number input + −/+ buttons), min 1, max = `max(auto, 8)`. Defaults to auto; changing it sets a `userOverride` flag and shows a small "reset to auto" link.
-- "auto: N (orient)" badge stays visible so user sees what the app recommends.
-- Coverage tiles reuse the existing `CovTile` styling for visual continuity (cyan / magenta / yellow / black / total).
-- When `userOverride` is on, ratio uses the user's N instead of auto.
-- Wrapped in a `rounded-md border bg-background/60` block tinted like the existing emerald card.
-
-### 4. Translation keys
-
-Add to `src/lib/translations.ts` (en + sr):
-
-- `apfillHpTitle` — "HP Indigo coverage"
-- `apfillHpSheet` — "Sheet 750 × 530 mm"
-- `apfillHpPagesPerSheet` — "Pages per sheet"
-- `apfillHpAuto` — "auto"
-- `apfillHpReset` — "reset to auto"
-- `apfillHpUsage` — "sheet usage"
-- `apfillHpTooLarge` — "Page too large for 750 × 530 mm sheet"
-
-Remove `apfillShowAll` and `apfillShowLess` usage (keys themselves can stay in translations.ts to avoid churn elsewhere; they're no longer referenced).
-
-### 5. Drop the show-more/less mechanism
-
-- Delete the `{showToggle && …}` block at lines ~1434–1444.
-- Stop slicing chip lists: in `renderChips`, always render full `ranges`.
-- Remove the now-unused `showAll`, `onToggleShowAll`, `CHIP_CAP`, and `showToggle` from the rundown component props / state (keep the parent state cleanup minimal — only remove what becomes dead).
+**5. Translations (`src/lib/translations.ts`):** add `pdfBoxFrom`, `pdfBoxTrimRecommended`, `pdfBoxFallback`, `pdfMediaBoxLabel` (en + sr).
 
 ### Out of scope
-
-- APFill parser, page-size detection, snap-mm helper, and existing color/K-only/borderline classification are unchanged.
-- No PDF/CSV export changes — this is a display-only addition.
-- No new dependencies.
+- No changes to imposition, calculations, or the InkCoverage page.
+- pdfjs fallback path keeps current behavior; it just labels source as `page.view` and shows the warning tint.

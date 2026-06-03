@@ -263,6 +263,10 @@ export const translations = {
     heightMm: 'Height (mm)',
     pagesLabel: 'Pages',
     apply: 'Apply',
+    pdfBoxFrom: 'Dimensions from',
+    pdfBoxTrimRecommended: 'recommended',
+    pdfBoxFallback: 'no TrimBox found',
+    pdfMediaBoxLabel: 'MediaBox',
 
     // SinglePaperCheck
     checkSpecificPaper: 'Check specific paper size',
@@ -656,6 +660,10 @@ export const translations = {
     heightMm: 'Visina (mm)',
     pagesLabel: 'Strane',
     apply: 'Primeni',
+    pdfBoxFrom: 'Dimenzije iz',
+    pdfBoxTrimRecommended: 'preporučeno',
+    pdfBoxFallback: 'TrimBox nije pronađen',
+    pdfMediaBoxLabel: 'MediaBox',
 
     // SinglePaperCheck
     checkSpecificPaper: 'Proveri određeni format papira',

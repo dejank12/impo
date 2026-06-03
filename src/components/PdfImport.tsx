@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { PdfInfo } from '@/lib/types';
-import { extractPageBox } from '@/lib/pdfBoxParser';
+import { extractPageBox, extractAllBoxes } from '@/lib/pdfBoxParser';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 interface PdfImportProps {
@@ -30,16 +30,28 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
 
       // 1) Try raw byte parsing for TrimBox → CropBox → MediaBox
       const rawBox = extractPageBox(arrayBuffer);
+      const allBoxes = extractAllBoxes(arrayBuffer);
+      const ptToMm = 0.352778;
+      const round1 = (n: number) => Math.round(n * 10) / 10;
+      let mediaBox: { width: number; height: number } | undefined;
+      if (allBoxes.MediaBox) {
+        const v = allBoxes.MediaBox;
+        mediaBox = {
+          width: round1(Math.abs(v[2] - v[0]) * ptToMm),
+          height: round1(Math.abs(v[3] - v[1]) * ptToMm),
+        };
+      }
 
       let width: number;
       let height: number;
       let numPages: number;
+      let boxSource: 'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view';
 
       if (rawBox) {
         console.log(`PDF box used (raw parse): ${rawBox.type}`, rawBox.values);
         width = Math.abs(rawBox.values[2] - rawBox.values[0]);
         height = Math.abs(rawBox.values[3] - rawBox.values[1]);
-
+        boxSource = rawBox.type;
         // Still need pdfjs for page count
         const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
         numPages = doc.numPages;
@@ -52,14 +64,14 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
         width = Math.abs(view[2] - view[0]);
         height = Math.abs(view[3] - view[1]);
         numPages = doc.numPages;
+        boxSource = 'page.view';
       }
 
       // Convert from points to mm (1 point = 0.352778 mm)
-      const ptToMm = 0.352778;
-      width = Math.round(width * ptToMm * 10) / 10;
-      height = Math.round(height * ptToMm * 10) / 10;
+      width = round1(width * ptToMm);
+      height = round1(height * ptToMm);
 
-      onChange({ width, height, pages: numPages, fileName: file.name });
+      onChange({ width, height, pages: numPages, fileName: file.name, boxSource, mediaBox });
     } catch (err) {
       console.error('PDF parsing error:', err);
       setManualOpen(true);
@@ -126,22 +138,43 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
       </div>
 
       {pdfInfo && (
-        <div className="flex items-center gap-3 rounded-lg border bg-card p-4">
-          <FileText className="h-8 w-8 text-primary shrink-0" />
-          <div className="grid grid-cols-3 gap-4 font-mono text-sm">
-            <div>
-              <span className="text-muted-foreground text-xs block">{t('width')}</span>
-              <span className="font-semibold">{pdfInfo.width} mm</span>
-            </div>
-            <div>
-              <span className="text-muted-foreground text-xs block">{t('height')}</span>
-              <span className="font-semibold">{pdfInfo.height} mm</span>
-            </div>
-            <div>
-              <span className="text-muted-foreground text-xs block">{t('pagesLabel')}</span>
-              <span className="font-semibold">{pdfInfo.pages}</span>
+        <div className="rounded-lg border bg-card p-4">
+          <div className="flex items-center gap-3">
+            <FileText className="h-8 w-8 text-primary shrink-0" />
+            <div className="grid grid-cols-3 gap-4 font-mono text-sm">
+              <div>
+                <span className="text-muted-foreground text-xs block">{t('width')}</span>
+                <span className="font-semibold">{pdfInfo.width} mm</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground text-xs block">{t('height')}</span>
+                <span className="font-semibold">{pdfInfo.height} mm</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground text-xs block">{t('pagesLabel')}</span>
+                <span className="font-semibold">{pdfInfo.pages}</span>
+              </div>
             </div>
           </div>
+          {pdfInfo.boxSource && (() => {
+            const isTrim = pdfInfo.boxSource === 'TrimBox';
+            const mb = pdfInfo.mediaBox;
+            const showMb = mb && (Math.abs(mb.width - pdfInfo.width) > 0.1 || Math.abs(mb.height - pdfInfo.height) > 0.1);
+            return (
+              <div className={`mt-3 pt-2 border-t text-xs font-mono ${isTrim ? 'text-muted-foreground' : 'text-amber-600 dark:text-amber-400'}`}>
+                <div>
+                  {t('pdfBoxFrom')}{' '}
+                  <span className="font-semibold">{pdfInfo.boxSource}</span>
+                  {isTrim ? ` · ${t('pdfBoxTrimRecommended')}` : ` · ${t('pdfBoxFallback')}`}
+                </div>
+                {showMb && (
+                  <div className="text-muted-foreground">
+                    {t('pdfMediaBoxLabel')}: {mb!.width} × {mb!.height} mm
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
