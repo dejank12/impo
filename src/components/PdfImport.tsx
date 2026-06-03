@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { PdfInfo } from '@/lib/types';
-import { extractPageBox } from '@/lib/pdfBoxParser';
+import { extractPageBox, extractAllBoxes } from '@/lib/pdfBoxParser';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 interface PdfImportProps {
@@ -30,16 +30,28 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
 
       // 1) Try raw byte parsing for TrimBox → CropBox → MediaBox
       const rawBox = extractPageBox(arrayBuffer);
+      const allBoxes = extractAllBoxes(arrayBuffer);
+      const ptToMm = 0.352778;
+      const round1 = (n: number) => Math.round(n * 10) / 10;
+      let mediaBox: { width: number; height: number } | undefined;
+      if (allBoxes.MediaBox) {
+        const v = allBoxes.MediaBox;
+        mediaBox = {
+          width: round1(Math.abs(v[2] - v[0]) * ptToMm),
+          height: round1(Math.abs(v[3] - v[1]) * ptToMm),
+        };
+      }
 
       let width: number;
       let height: number;
       let numPages: number;
+      let boxSource: 'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view';
 
       if (rawBox) {
         console.log(`PDF box used (raw parse): ${rawBox.type}`, rawBox.values);
         width = Math.abs(rawBox.values[2] - rawBox.values[0]);
         height = Math.abs(rawBox.values[3] - rawBox.values[1]);
-
+        boxSource = rawBox.type;
         // Still need pdfjs for page count
         const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
         numPages = doc.numPages;
@@ -52,14 +64,14 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
         width = Math.abs(view[2] - view[0]);
         height = Math.abs(view[3] - view[1]);
         numPages = doc.numPages;
+        boxSource = 'page.view';
       }
 
       // Convert from points to mm (1 point = 0.352778 mm)
-      const ptToMm = 0.352778;
-      width = Math.round(width * ptToMm * 10) / 10;
-      height = Math.round(height * ptToMm * 10) / 10;
+      width = round1(width * ptToMm);
+      height = round1(height * ptToMm);
 
-      onChange({ width, height, pages: numPages, fileName: file.name });
+      onChange({ width, height, pages: numPages, fileName: file.name, boxSource, mediaBox });
     } catch (err) {
       console.error('PDF parsing error:', err);
       setManualOpen(true);
