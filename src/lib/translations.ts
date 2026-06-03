@@ -660,6 +660,10 @@ export const translations = {
     heightMm: 'Visina (mm)',
     pagesLabel: 'Strane',
     apply: 'Primeni',
+    pdfBoxFrom: 'Dimenzije iz',
+    pdfBoxTrimRecommended: 'preporučeno',
+    pdfBoxFallback: 'TrimBox nije pronađen',
+    pdfMediaBoxLabel: 'MediaBox',
 
     // SinglePaperCheck
     checkSpecificPaper: 'Proveri određeni format papira',
