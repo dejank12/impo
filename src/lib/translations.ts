@@ -263,6 +263,10 @@ export const translations = {
     heightMm: 'Height (mm)',
     pagesLabel: 'Pages',
     apply: 'Apply',
+    pdfBoxFrom: 'Dimensions from',
+    pdfBoxTrimRecommended: 'recommended',
+    pdfBoxFallback: 'no TrimBox found',
+    pdfMediaBoxLabel: 'MediaBox',
 
     // SinglePaperCheck
     checkSpecificPaper: 'Check specific paper size',
