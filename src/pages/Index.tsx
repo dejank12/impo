@@ -2,6 +2,8 @@ import { useState, useMemo, useCallback, lazy, Suspense } from 'react';
 import { Calculator, Droplets, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
