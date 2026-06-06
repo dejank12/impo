@@ -462,6 +462,9 @@ export const translations = {
     realCover: 'Stvarna korica:',
     spine: 'Rikna:',
     withLamination: 'Sa plastifikacijom:',
+    spineCalculatedFor: 'Hrbat izračunat za:',
+    paperLabel: 'Papir',
+    bindingLabel: 'Povez',
 
     // Cover section
     calculateCoverDimensions: 'Izračunaj mere za koricu',
