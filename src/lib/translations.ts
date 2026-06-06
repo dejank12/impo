@@ -62,6 +62,9 @@ export const translations = {
     realCover: 'Real cover:',
     spine: 'Spine:',
     withLamination: 'With lamination:',
+    spineCalculatedFor: 'Spine calculated for:',
+    paperLabel: 'Paper',
+    bindingLabel: 'Binding',
 
     // Cover section
     calculateCoverDimensions: 'Calculate cover dimensions',
@@ -459,6 +462,9 @@ export const translations = {
     realCover: 'Stvarna korica:',
     spine: 'Rikna:',
     withLamination: 'Sa plastifikacijom:',
+    spineCalculatedFor: 'Hrbat izračunat za:',
+    paperLabel: 'Papir',
+    bindingLabel: 'Povez',
 
     // Cover section
     calculateCoverDimensions: 'Izračunaj mere za koricu',
