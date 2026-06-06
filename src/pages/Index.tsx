@@ -84,6 +84,7 @@ const Index = () => {
   }, [papers]);
   const [coverEnabled, setCoverEnabled] = useState(false);
   const [lamination, setLamination] = useState(5);
+  const [hardcoverSpine, setHardcoverSpine] = useState<'flat' | 'round'>('flat');
   const [coverSettings, setCoverSettings] = useState<CoverSettings>(() => {
     if (typeof window === 'undefined') return {};
     try {
