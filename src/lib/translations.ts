@@ -65,6 +65,10 @@ export const translations = {
     spineCalculatedFor: 'Spine calculated for:',
     paperLabel: 'Paper',
     bindingLabel: 'Binding',
+    openInCoverLab: 'Open in CoverLab',
+    hardcoverSpineType: 'Hardcover spine type',
+    spineFlat: 'Flat',
+    spineRound: 'Round',
 
     // Cover section
     calculateCoverDimensions: 'Calculate cover dimensions',
