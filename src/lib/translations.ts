@@ -469,6 +469,10 @@ export const translations = {
     spineCalculatedFor: 'Hrbat izračunat za:',
     paperLabel: 'Papir',
     bindingLabel: 'Povez',
+    openInCoverLab: 'Otvori u CoverLab',
+    hardcoverSpineType: 'Tip hrbata (tvrd povez)',
+    spineFlat: 'Ravan',
+    spineRound: 'Zaobljen',
 
     // Cover section
     calculateCoverDimensions: 'Izračunaj mere za koricu',
