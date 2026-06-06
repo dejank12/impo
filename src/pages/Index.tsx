@@ -410,11 +410,16 @@ const Index = () => {
                       </div>
                       <div>
                         <span className="text-muted-foreground">{t('paperLabel')}: </span>
-                        <span className="font-semibold">{selectedPaper.name} ({selectedPaper.width}×{selectedPaper.height} mm, {selectedPaper.thickness} mm)</span>
+                        <span className="font-semibold">{selectedPaper.name}{selectedPaper.weight ? ` · ${selectedPaper.weight} gsm` : ''} · {selectedPaper.thickness} mm</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">{t('bindingLabel')}: </span>
-                        <span className="font-semibold">{t(binding === 'perfect-sawing' ? 'perfectSawing' : binding)}</span>
+                        <span className="font-semibold">{t(
+                          binding === 'perfect-sawing' ? 'perfectSawing'
+                          : binding === 'saddle-stitch' ? 'saddleStitch'
+                          : binding === 'free-bind' ? 'freeBind'
+                          : binding
+                        )}</span>
                       </div>
                     </div>
                   )}
