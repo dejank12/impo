@@ -2,6 +2,8 @@ import { useState, useMemo, useCallback, lazy, Suspense } from 'react';
 import { Calculator, Droplets, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
@@ -82,6 +84,7 @@ const Index = () => {
   }, [papers]);
   const [coverEnabled, setCoverEnabled] = useState(false);
   const [lamination, setLamination] = useState(5);
+  const [hardcoverSpine, setHardcoverSpine] = useState<'flat' | 'round'>('flat');
   const [coverSettings, setCoverSettings] = useState<CoverSettings>(() => {
     if (typeof window === 'undefined') return {};
     try {
@@ -423,6 +426,63 @@ const Index = () => {
                       </div>
                     </div>
                   )}
+                  {selectedPaper && pdfInfo && (binding === 'perfect' || binding === 'perfect-sawing' || binding === 'hardcover') && (() => {
+                    const Rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
+                    let effective = Rt;
+                    if (binding === 'perfect') {
+                      effective = Rt + (coverSettings.perfect?.spineExtra ?? DEFAULT_COVER_SETTINGS.perfect.spineExtra);
+                    } else if (binding === 'perfect-sawing') {
+                      const mult = coverSettings.perfectSawing?.spineMultiplier ?? DEFAULT_COVER_SETTINGS.perfectSawing.spineMultiplier;
+                      const extra = coverSettings.perfectSawing?.spineExtra ?? DEFAULT_COVER_SETTINGS.perfectSawing.spineExtra;
+                      effective = mult * Rt + extra;
+                    } else if (binding === 'hardcover') {
+                      const mult = coverSettings.hardcover?.spineMultiplier ?? DEFAULT_COVER_SETTINGS.hardcover.spineMultiplier;
+                      effective = mult * Rt;
+                    }
+                    const bindParam = binding === 'hardcover'
+                      ? (hardcoverSpine === 'round' ? 'hardcover_round' : 'hardcover_flat')
+                      : 'perfect';
+                    const bookName = (pdfInfo.fileName ?? '').replace(/\.pdf$/i, '');
+                    const handleOpen = () => {
+                      const params = new URLSearchParams({
+                        book: bookName,
+                        pages: String(pdfInfo.pages),
+                        w: String(pdfInfo.width),
+                        h: String(pdfInfo.height),
+                        t: effective.toFixed(2),
+                        bind: bindParam,
+                      });
+                      window.open(`https://birograf-coverlab.lovable.app/?${params.toString()}`, '_blank', 'noopener,noreferrer');
+                    };
+                    return (
+                      <div className="mt-2 rounded-md border-2 border-sky-500/50 bg-sky-500/10 p-2 text-xs space-y-2">
+                        {binding === 'hardcover' && (
+                          <div className="space-y-1">
+                            <div className="font-sans font-semibold text-sky-700 dark:text-sky-300">
+                              {t('hardcoverSpineType')}
+                            </div>
+                            <RadioGroup
+                              value={hardcoverSpine}
+                              onValueChange={(v) => setHardcoverSpine(v as 'flat' | 'round')}
+                              className="flex gap-4"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <RadioGroupItem value="flat" id="hc-flat" />
+                                <Label htmlFor="hc-flat" className="font-sans cursor-pointer">{t('spineFlat')}</Label>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <RadioGroupItem value="round" id="hc-round" />
+                                <Label htmlFor="hc-round" className="font-sans cursor-pointer">{t('spineRound')}</Label>
+                              </div>
+                            </RadioGroup>
+                          </div>
+                        )}
+                        <Button type="button" size="sm" variant="outline" onClick={handleOpen} className="w-full">
+                          {t('openInCoverLab')}
+                        </Button>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </section>

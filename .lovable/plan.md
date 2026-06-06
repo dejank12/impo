@@ -1,28 +1,51 @@
-## Highlight spine-calc context in the cover dimensions box
+# Open in CoverLab Handoff
 
-When "Calculate cover dimensions" is enabled, the cover info block in `src/pages/Index.tsx` (around lines 360–405) shows real cover, spine breakdown, and optional lamination. It doesn't tell the user which paper + binding the spine was based on — easy to miss if they later change those inputs.
+Add a button under the cover dimensions box in Imposinator that opens the sibling **BiroGraf CoverLab** app pre-filled with the current job's cover data.
 
-### Changes
+## Behavior
 
-**1. `src/pages/Index.tsx` — add a highlighted "calculated for" note inside the cover info block**
+Visible only when cover calculation is enabled AND `binding` is one of:
+- `hardcover` → show **flat / round** radio (default: flat) + button
+- `perfect-binding` (and `perfect-sawing`?) → button only, no radio
 
-Right after the lamination row (around line 405), append a small framed sub-box (still inside the cover section so it only appears when cover is enabled and `realCover` exists). It shows:
+For `saddle-stitch` / `spiral` / `free-bind` / `wire-o` → button hidden.
 
-- Paper: `<selectedPaper.name> (<w>×<h> mm, <thickness> mm)` — from the already-available `selectedPaper` used by spiral diameter
-- Binding: translated label for current `binding`
+Button: "Open in CoverLab" (translated). Opens `https://birograf-coverlab.lovable.app/?...` in a new tab.
 
-Styling: a distinct colored frame so users notice it — use semantic tokens (e.g. `border-2 border-accent/50 bg-accent/10 text-accent-foreground` or `border-primary/40 bg-primary/5` matching the existing SinglePaperCheck highlight). Small `text-xs`, rounded, `p-2 mt-2`, two short lines or one line with separator.
+## URL params passed
 
-Fallback: if `selectedPaper` is undefined (no book-block paper picked yet), show a muted "select book block paper" hint instead — but per existing flow paper selection is mandatory before cover calc, so this is just a safety net.
+| Param  | Source (Imposinator)                                  |
+| ------ | ----------------------------------------------------- |
+| `book` | PDF filename (without `.pdf`), else empty             |
+| `pages`| current page count                                    |
+| `w`    | trimmed cover width  (cover W minus bleed/margin used in cover calc) |
+| `h`    | trimmed cover height                                  |
+| `t`    | calculated spine thickness (mm, the `Rt × 1.15` value already shown) |
+| `bind` | `perfect` \| `hardcover_flat` \| `hardcover_round`   |
 
-**2. `src/lib/translations.ts`** — add 3 keys (en + sr):
-- `spineCalculatedFor` — "Spine calculated for:" / "Hrbat izračunat za:"
-- `paperLabel` — "Paper" / "Papir" (reuse existing if present)
-- `bindingLabel` — "Binding" / "Povez" (reuse if present)
+Width/height = the book block trimmed `width × height` already in state (NOT the full `realCover` 359.8×256 number — CoverLab adds its own bleed/cover allowance from `w/h/thickness`).
 
-Reuse existing binding name translations (`perfect`, `perfectSawing`, `hardcover`, `saddleStitch`, `freeBind`, `spiral`) via a small `bindingLabelKey(binding)` helper inline.
+## Files to change
 
-### Out of scope
-- No calculation changes.
-- No PDF/CSV export changes.
-- No restructuring of the cover info block — just an appended highlighted row.
+### Imposinator (this project)
+
+**`src/pages/Index.tsx`** — under the existing amber "Spine calculated for" box, add a new sub-block:
+- If `binding === 'hardcover'`: `RadioGroup` flat/round (local state `hardcoverSpine`, default `'flat'`)
+- Button → builds query string with the params above and `window.open(url, '_blank')`
+- Filename source: existing PDF import state (likely `pdfInfo.fileName` or similar — verify when implementing)
+
+**`src/lib/translations.ts`** — add 4 keys (en + sr):
+- `openInCoverLab` ("Open in CoverLab" / "Otvori u CoverLab")
+- `hardcoverSpineType` ("Hardcover spine type" / "Tip hrbata")
+- `spineFlat` ("Flat" / "Ravan")
+- `spineRound` ("Round" / "Zaobljen")
+
+### CoverLab (sibling project — separate change)
+
+**`src/pages/Index.tsx`** — read `URLSearchParams` on mount and pre-populate `bookName`, `pages`, `width`, `height`, `thickness`, `bindingType` (with mapping `perfect|hardcover_flat|hardcover_round`). Out of scope here: I'll do this in a follow-up turn after this plan is approved, or you can switch to CoverLab and I'll patch it there.
+
+## Out of scope
+
+- Modifying CoverLab's PDF templates or calculation logic
+- Auto-triggering PDF generation in CoverLab (user clicks Export themselves)
+- Passing client / our-ref / adjustments — keep handoff minimal
