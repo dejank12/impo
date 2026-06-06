@@ -1,42 +1,28 @@
-## Show which PDF box was used + MediaBox dimensions
+## Highlight spine-calc context in the cover dimensions box
 
-After PDF import, the dimensions card in `src/components/PdfImport.tsx` shows width/height/pages but doesn't tell the user which PDF box those numbers came from. Add a small note under the existing card.
+When "Calculate cover dimensions" is enabled, the cover info block in `src/pages/Index.tsx` (around lines 360–405) shows real cover, spine breakdown, and optional lamination. It doesn't tell the user which paper + binding the spine was based on — easy to miss if they later change those inputs.
 
-### What changes
+### Changes
 
-**1. `src/lib/types.ts` — extend `PdfInfo`:**
-```ts
-export interface PdfInfo {
-  width: number;
-  height: number;
-  pages: number;
-  fileName?: string;
-  boxSource?: 'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view';
-  mediaBox?: { width: number; height: number }; // mm, only when different from chosen box
-}
-```
+**1. `src/pages/Index.tsx` — add a highlighted "calculated for" note inside the cover info block**
 
-**2. `src/components/PdfImport.tsx` — capture both:**
-- In `handleFile`, after raw-byte parse succeeds, also call `extractPageBox` logic to grab MediaBox separately so we can compare. Cheapest: extend `pdfBoxParser` to return *all* found boxes, then in `handleFile` pick priority box as today and additionally compute MediaBox in mm.
-- Store `boxSource` (TrimBox / CropBox / MediaBox / page.view) and `mediaBox` on the `PdfInfo` passed to `onChange`.
+Right after the lamination row (around line 405), append a small framed sub-box (still inside the cover section so it only appears when cover is enabled and `realCover` exists). It shows:
 
-**3. `pdfBoxParser.ts` — add a second exported helper:**
-```ts
-export function extractAllBoxes(pdfBytes): { TrimBox?, CropBox?, MediaBox? }
-```
-Same regex scan, return all hits. Keep existing `extractPageBox` for callers that only want priority.
+- Paper: `<selectedPaper.name> (<w>×<h> mm, <thickness> mm)` — from the already-available `selectedPaper` used by spiral diameter
+- Binding: translated label for current `binding`
 
-**4. UI — note under the dimensions card:**
-```
-Dimensions from TrimBox ✓ (recommended)
-MediaBox: 466.1 × 646.1 mm   (shown only if differs)
-```
-- Color: muted when TrimBox, amber/warning tint when falling back to CropBox/MediaBox/page.view ("no TrimBox found — using CropBox").
-- Layout: small `text-xs` line inside the existing bordered card, below the 3-column grid, separated by a thin border-t and `pt-2 mt-2`.
-- If `mediaBox` equals chosen box dimensions (within 0.1 mm), don't show the MediaBox line.
+Styling: a distinct colored frame so users notice it — use semantic tokens (e.g. `border-2 border-accent/50 bg-accent/10 text-accent-foreground` or `border-primary/40 bg-primary/5` matching the existing SinglePaperCheck highlight). Small `text-xs`, rounded, `p-2 mt-2`, two short lines or one line with separator.
 
-**5. Translations (`src/lib/translations.ts`):** add `pdfBoxFrom`, `pdfBoxTrimRecommended`, `pdfBoxFallback`, `pdfMediaBoxLabel` (en + sr).
+Fallback: if `selectedPaper` is undefined (no book-block paper picked yet), show a muted "select book block paper" hint instead — but per existing flow paper selection is mandatory before cover calc, so this is just a safety net.
+
+**2. `src/lib/translations.ts`** — add 3 keys (en + sr):
+- `spineCalculatedFor` — "Spine calculated for:" / "Hrbat izračunat za:"
+- `paperLabel` — "Paper" / "Papir" (reuse existing if present)
+- `bindingLabel` — "Binding" / "Povez" (reuse if present)
+
+Reuse existing binding name translations (`perfect`, `perfectSawing`, `hardcover`, `saddleStitch`, `freeBind`, `spiral`) via a small `bindingLabelKey(binding)` helper inline.
 
 ### Out of scope
-- No changes to imposition, calculations, or the InkCoverage page.
-- pdfjs fallback path keeps current behavior; it just labels source as `page.view` and shows the warning tint.
+- No calculation changes.
+- No PDF/CSV export changes.
+- No restructuring of the cover info block — just an appended highlighted row.
