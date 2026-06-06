@@ -403,6 +403,21 @@ const Index = () => {
                       <span className="font-semibold">{(realCover.wr + 2 * lamination).toFixed(1)} × {(realCover.hr + 2 * lamination).toFixed(1)} mm</span>
                     </div>
                   )}
+                  {selectedPaper && (
+                    <div className="mt-2 rounded-md border-2 border-amber-500/50 bg-amber-500/10 p-2 text-xs space-y-0.5">
+                      <div className="font-sans font-semibold text-amber-700 dark:text-amber-300">
+                        {t('spineCalculatedFor')}
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">{t('paperLabel')}: </span>
+                        <span className="font-semibold">{selectedPaper.name} ({selectedPaper.width}×{selectedPaper.height} mm, {selectedPaper.thickness} mm)</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">{t('bindingLabel')}: </span>
+                        <span className="font-semibold">{t(binding === 'perfect-sawing' ? 'perfectSawing' : binding)}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
