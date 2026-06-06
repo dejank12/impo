@@ -62,6 +62,9 @@ export const translations = {
     realCover: 'Real cover:',
     spine: 'Spine:',
     withLamination: 'With lamination:',
+    spineCalculatedFor: 'Spine calculated for:',
+    paperLabel: 'Paper',
+    bindingLabel: 'Binding',
 
     // Cover section
     calculateCoverDimensions: 'Calculate cover dimensions',
