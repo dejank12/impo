@@ -19,6 +19,7 @@ import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetC
 import { detectColorSpace, analyzePdfColors, composeSheets, composeSides, type CmykOverride } from '@/lib/inkAnalysis';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
+import { extractPageBox } from '@/lib/pdfBoxParser';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
@@ -54,6 +55,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [kCandidatesDismissed, setKCandidatesDismissed] = useState(false);
   const [pdfDimensions, setPdfDimensions] = useState<{ w: number; h: number } | null>(null);
   const [detectedPdfDimensions, setDetectedPdfDimensions] = useState<{ w: number; h: number } | null>(null);
+  const [detectedBoxSource, setDetectedBoxSource] = useState<'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view' | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideW, setOverrideW] = useState<number>(0);
   const [overrideH, setOverrideH] = useState<number>(0);
