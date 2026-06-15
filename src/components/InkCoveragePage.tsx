@@ -225,18 +225,33 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     setPdfPages(doc.numPages);
     try {
-      const p1 = await doc.getPage(1);
-      const vp = p1.getViewport({ scale: 1 });
-      // pdfjs viewport is in pts; 1pt = 0.352778 mm
-      const dims = { w: vp.width * 0.352778, h: vp.height * 0.352778 };
+      const ptToMm = 0.352778;
+      let dims: { w: number; h: number };
+      let boxSource: 'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view';
+      const rawBox = extractPageBox(arrayBuffer);
+      if (rawBox) {
+        const w = Math.abs(rawBox.values[2] - rawBox.values[0]) * ptToMm;
+        const h = Math.abs(rawBox.values[3] - rawBox.values[1]) * ptToMm;
+        dims = { w, h };
+        boxSource = rawBox.type;
+        console.log(`Color Whisperer PDF box used (raw parse): ${rawBox.type}`, rawBox.values);
+      } else {
+        const p1 = await doc.getPage(1);
+        const vp = p1.getViewport({ scale: 1 });
+        dims = { w: vp.width * ptToMm, h: vp.height * ptToMm };
+        boxSource = 'page.view';
+        console.log('Color Whisperer PDF box used: page.view (fallback)');
+      }
       setPdfDimensions(dims);
       setDetectedPdfDimensions(dims);
+      setDetectedBoxSource(boxSource);
       setOverrideW(Math.round(dims.w * 10) / 10);
       setOverrideH(Math.round(dims.h * 10) / 10);
       setOverrideOpen(false);
     } catch {
       setPdfDimensions(null);
       setDetectedPdfDimensions(null);
+      setDetectedBoxSource(null);
     }
   };
 
