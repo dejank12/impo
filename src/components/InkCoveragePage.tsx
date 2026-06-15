@@ -53,6 +53,10 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [detailedMode, setDetailedMode] = useState(false);
   const [kCandidatesDismissed, setKCandidatesDismissed] = useState(false);
   const [pdfDimensions, setPdfDimensions] = useState<{ w: number; h: number } | null>(null);
+  const [detectedPdfDimensions, setDetectedPdfDimensions] = useState<{ w: number; h: number } | null>(null);
+  const [overrideOpen, setOverrideOpen] = useState(false);
+  const [overrideW, setOverrideW] = useState<number>(0);
+  const [overrideH, setOverrideH] = useState<number>(0);
 
   // Scale-to-sheet state
   const [scaleEnabled, setScaleEnabled] = useState(false);
@@ -222,9 +226,15 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       const p1 = await doc.getPage(1);
       const vp = p1.getViewport({ scale: 1 });
       // pdfjs viewport is in pts; 1pt = 0.352778 mm
-      setPdfDimensions({ w: vp.width * 0.352778, h: vp.height * 0.352778 });
+      const dims = { w: vp.width * 0.352778, h: vp.height * 0.352778 };
+      setPdfDimensions(dims);
+      setDetectedPdfDimensions(dims);
+      setOverrideW(Math.round(dims.w * 10) / 10);
+      setOverrideH(Math.round(dims.h * 10) / 10);
+      setOverrideOpen(false);
     } catch {
       setPdfDimensions(null);
+      setDetectedPdfDimensions(null);
     }
   };
 
