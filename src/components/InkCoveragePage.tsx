@@ -637,6 +637,17 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     <span className="font-semibold">
                       {pdfDimensions.w.toFixed(1)} × {pdfDimensions.h.toFixed(1)} mm
                     </span>
+                    {detectedBoxSource && (
+                      <span
+                        className={`ml-2 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                          detectedBoxSource === 'TrimBox'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        {detectedBoxSource}
+                      </span>
+                    )}
                     {detectedPdfDimensions && (
                       Math.abs(detectedPdfDimensions.w - pdfDimensions.w) > 0.05 ||
                       Math.abs(detectedPdfDimensions.h - pdfDimensions.h) > 0.05
