@@ -19,6 +19,7 @@ import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetC
 import { detectColorSpace, analyzePdfColors, composeSheets, composeSides, type CmykOverride } from '@/lib/inkAnalysis';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
+import { extractPageBox } from '@/lib/pdfBoxParser';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
@@ -54,6 +55,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [kCandidatesDismissed, setKCandidatesDismissed] = useState(false);
   const [pdfDimensions, setPdfDimensions] = useState<{ w: number; h: number } | null>(null);
   const [detectedPdfDimensions, setDetectedPdfDimensions] = useState<{ w: number; h: number } | null>(null);
+  const [detectedBoxSource, setDetectedBoxSource] = useState<'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view' | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideW, setOverrideW] = useState<number>(0);
   const [overrideH, setOverrideH] = useState<number>(0);
@@ -223,18 +225,33 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     setPdfPages(doc.numPages);
     try {
-      const p1 = await doc.getPage(1);
-      const vp = p1.getViewport({ scale: 1 });
-      // pdfjs viewport is in pts; 1pt = 0.352778 mm
-      const dims = { w: vp.width * 0.352778, h: vp.height * 0.352778 };
+      const ptToMm = 0.352778;
+      let dims: { w: number; h: number };
+      let boxSource: 'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view';
+      const rawBox = extractPageBox(arrayBuffer);
+      if (rawBox) {
+        const w = Math.abs(rawBox.values[2] - rawBox.values[0]) * ptToMm;
+        const h = Math.abs(rawBox.values[3] - rawBox.values[1]) * ptToMm;
+        dims = { w, h };
+        boxSource = rawBox.type;
+        console.log(`Color Whisperer PDF box used (raw parse): ${rawBox.type}`, rawBox.values);
+      } else {
+        const p1 = await doc.getPage(1);
+        const vp = p1.getViewport({ scale: 1 });
+        dims = { w: vp.width * ptToMm, h: vp.height * ptToMm };
+        boxSource = 'page.view';
+        console.log('Color Whisperer PDF box used: page.view (fallback)');
+      }
       setPdfDimensions(dims);
       setDetectedPdfDimensions(dims);
+      setDetectedBoxSource(boxSource);
       setOverrideW(Math.round(dims.w * 10) / 10);
       setOverrideH(Math.round(dims.h * 10) / 10);
       setOverrideOpen(false);
     } catch {
       setPdfDimensions(null);
       setDetectedPdfDimensions(null);
+      setDetectedBoxSource(null);
     }
   };
 
@@ -620,6 +637,17 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     <span className="font-semibold">
                       {pdfDimensions.w.toFixed(1)} × {pdfDimensions.h.toFixed(1)} mm
                     </span>
+                    {detectedBoxSource && (
+                      <span
+                        className={`ml-2 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                          detectedBoxSource === 'TrimBox'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        {detectedBoxSource}
+                      </span>
+                    )}
                     {detectedPdfDimensions && (
                       Math.abs(detectedPdfDimensions.w - pdfDimensions.w) > 0.05 ||
                       Math.abs(detectedPdfDimensions.h - pdfDimensions.h) > 0.05
