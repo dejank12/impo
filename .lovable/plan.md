@@ -1,51 +1,25 @@
-# Open in CoverLab Handoff
+## Problem
 
-Add a button under the cover dimensions box in Imposinator that opens the sibling **BiroGraf CoverLab** app pre-filled with the current job's cover data.
+Color Whisperer reads page size from pdfjs `page.getViewport()`, which only sees the **CropBox** (or MediaBox fallback). It never checks the **TrimBox**, so PDFs with a TrimBox defined for bleed are shown at the larger crop/media size, forcing the user into the manual override.
 
-## Behavior
+The main importer (`src/components/PdfImport.tsx`) already does this correctly using `extractPageBox()` from `src/lib/pdfBoxParser.ts`, which prefers **TrimBox → CropBox → MediaBox** via raw byte parsing.
 
-Visible only when cover calculation is enabled AND `binding` is one of:
-- `hardcover` → show **flat / round** radio (default: flat) + button
-- `perfect-binding` (and `perfect-sawing`?) → button only, no radio
+## Plan
 
-For `saddle-stitch` / `spiral` / `free-bind` / `wire-o` → button hidden.
+Unify Color Whisperer to use the same TrimBox-first parser.
 
-Button: "Open in CoverLab" (translated). Opens `https://birograf-coverlab.lovable.app/?...` in a new tab.
+### `src/components/InkCoveragePage.tsx`
+- Import `extractPageBox` from `@/lib/pdfBoxParser`.
+- In the PDF load handler (around lines 215–238), before falling back to pdfjs `getViewport`:
+  1. Call `extractPageBox(arrayBuffer)` on the file bytes.
+  2. If it returns a box, convert pts → mm (× 0.352778) and use that as `dims`.
+  3. If it returns null, keep the current pdfjs `getViewport` path as fallback.
+- Set both `pdfDimensions` and `detectedPdfDimensions` from the chosen source, same as today.
+- Optionally surface which box was used (e.g. small label "Detected from TrimBox" vs "CropBox") next to the detected size in the override panel, mirroring the styling already used in `PdfImport.tsx`. This is a tiny UI addition and helps users trust the detection.
 
-## URL params passed
+### Out of scope
+- No changes to ink analysis, sheet composition, override UI behavior, or APFill import.
+- No change to the override panel itself — it remains as a fallback for edge cases (e.g. PDFs with no TrimBox but oversized MediaBox).
 
-| Param  | Source (Imposinator)                                  |
-| ------ | ----------------------------------------------------- |
-| `book` | PDF filename (without `.pdf`), else empty             |
-| `pages`| current page count                                    |
-| `w`    | trimmed cover width  (cover W minus bleed/margin used in cover calc) |
-| `h`    | trimmed cover height                                  |
-| `t`    | calculated spine thickness (mm, the `Rt × 1.15` value already shown) |
-| `bind` | `perfect` \| `hardcover_flat` \| `hardcover_round`   |
-
-Width/height = the book block trimmed `width × height` already in state (NOT the full `realCover` 359.8×256 number — CoverLab adds its own bleed/cover allowance from `w/h/thickness`).
-
-## Files to change
-
-### Imposinator (this project)
-
-**`src/pages/Index.tsx`** — under the existing amber "Spine calculated for" box, add a new sub-block:
-- If `binding === 'hardcover'`: `RadioGroup` flat/round (local state `hardcoverSpine`, default `'flat'`)
-- Button → builds query string with the params above and `window.open(url, '_blank')`
-- Filename source: existing PDF import state (likely `pdfInfo.fileName` or similar — verify when implementing)
-
-**`src/lib/translations.ts`** — add 4 keys (en + sr):
-- `openInCoverLab` ("Open in CoverLab" / "Otvori u CoverLab")
-- `hardcoverSpineType` ("Hardcover spine type" / "Tip hrbata")
-- `spineFlat` ("Flat" / "Ravan")
-- `spineRound` ("Round" / "Zaobljen")
-
-### CoverLab (sibling project — separate change)
-
-**`src/pages/Index.tsx`** — read `URLSearchParams` on mount and pre-populate `bookName`, `pages`, `width`, `height`, `thickness`, `bindingType` (with mapping `perfect|hardcover_flat|hardcover_round`). Out of scope here: I'll do this in a follow-up turn after this plan is approved, or you can switch to CoverLab and I'll patch it there.
-
-## Out of scope
-
-- Modifying CoverLab's PDF templates or calculation logic
-- Auto-triggering PDF generation in CoverLab (user clicks Export themselves)
-- Passing client / our-ref / adjustments — keep handoff minimal
+### Result
+PDFs with a TrimBox will auto-detect the trim size in Color Whisperer, matching the main app's behavior. The manual override stays available for PDFs where even the TrimBox is wrong.
