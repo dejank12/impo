@@ -612,6 +612,94 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               )}
             </div>
 
+            {pdfDimensions && (
+              <div className="rounded-lg border bg-card p-3 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-mono">
+                    <span className="text-muted-foreground">{t('detectedSize')}: </span>
+                    <span className="font-semibold">
+                      {pdfDimensions.w.toFixed(1)} × {pdfDimensions.h.toFixed(1)} mm
+                    </span>
+                    {detectedPdfDimensions && (
+                      Math.abs(detectedPdfDimensions.w - pdfDimensions.w) > 0.05 ||
+                      Math.abs(detectedPdfDimensions.h - pdfDimensions.h) > 0.05
+                    ) && (
+                      <span className="ml-2 inline-flex items-center rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 text-[10px] font-medium">
+                        {t('overrideActive')}
+                      </span>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => setOverrideOpen(o => !o)}
+                  >
+                    {t('overridePageSize')}
+                  </Button>
+                </div>
+                {overrideOpen && (
+                  <div className="space-y-2 pt-2 border-t">
+                    <div className="text-muted-foreground">{t('overridePageSizeDesc')}</div>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="flex flex-col gap-1">
+                        <Label className="text-[10px] text-muted-foreground">{t('width')} (mm)</Label>
+                        <Input
+                          type="number"
+                          step="0.1"
+                          min="1"
+                          value={overrideW}
+                          onChange={e => setOverrideW(+e.target.value)}
+                          className="h-8 w-24"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label className="text-[10px] text-muted-foreground">{t('height')} (mm)</Label>
+                        <Input
+                          type="number"
+                          step="0.1"
+                          min="1"
+                          value={overrideH}
+                          onChange={e => setOverrideH(+e.target.value)}
+                          className="h-8 w-24"
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8"
+                        onClick={() => {
+                          if (overrideW > 0 && overrideH > 0) {
+                            setPdfDimensions({ w: overrideW, h: overrideH });
+                            setOverrideOpen(false);
+                          }
+                        }}
+                      >
+                        {t('overrideApply')}
+                      </Button>
+                      {detectedPdfDimensions && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8"
+                          onClick={() => {
+                            setPdfDimensions(detectedPdfDimensions);
+                            setOverrideW(Math.round(detectedPdfDimensions.w * 10) / 10);
+                            setOverrideH(Math.round(detectedPdfDimensions.h * 10) / 10);
+                            setOverrideOpen(false);
+                          }}
+                        >
+                          {t('overrideReset')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {colorSpace === 'RGB' && (
               <Alert className="border-orange-500/50 bg-orange-500/5">
                 <AlertTriangle className="h-4 w-4 text-orange-500" />
