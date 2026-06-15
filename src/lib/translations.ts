@@ -814,6 +814,12 @@ export const translations = {
     sawingProductionNote: 'Šivenje/tvrdi povez: 1 proizvod = 2 PDF stranice (tabak se reže na pola). Unesi broj proizvoda, ne PDF stranica.',
     productionBlock: 'Proizvodni blok',
     pdfPagesShort: 'PDF stranica',
+    overridePageSize: 'Ručno podesi format strane',
+    overridePageSizeDesc: 'Ako je prepoznata veličina PDF-a pogrešna (loš TrimBox/CropBox), unesi stvarnu obrezanu dimenziju.',
+    detectedSize: 'Prepoznata veličina',
+    overrideApply: 'Primeni',
+    overrideReset: 'Vrati na prepoznato',
+    overrideActive: 'Ručno podešeno',
   },
 } as const;
 
