@@ -404,6 +404,12 @@ export const translations = {
     sawingProductionNote: 'Sawing/hardcover: 1 production = 2 PDF pages (press sheet is sawn in half). Enter productions, not PDF pages.',
     productionBlock: 'Production block',
     pdfPagesShort: 'PDF pages',
+    overridePageSize: 'Override page size',
+    overridePageSizeDesc: 'If the detected PDF size is wrong (bad TrimBox/CropBox), enter the real trimmed size.',
+    detectedSize: 'Detected size',
+    overrideApply: 'Apply override',
+    overrideReset: 'Reset to detected',
+    overrideActive: 'Overridden',
   },
   sr: {
     // Header
@@ -808,6 +814,12 @@ export const translations = {
     sawingProductionNote: 'Šivenje/tvrdi povez: 1 proizvod = 2 PDF stranice (tabak se reže na pola). Unesi broj proizvoda, ne PDF stranica.',
     productionBlock: 'Proizvodni blok',
     pdfPagesShort: 'PDF stranica',
+    overridePageSize: 'Ručno podesi format strane',
+    overridePageSizeDesc: 'Ako je prepoznata veličina PDF-a pogrešna (loš TrimBox/CropBox), unesi stvarnu obrezanu dimenziju.',
+    detectedSize: 'Prepoznata veličina',
+    overrideApply: 'Primeni',
+    overrideReset: 'Vrati na prepoznato',
+    overrideActive: 'Ručno podešeno',
   },
 } as const;
 
