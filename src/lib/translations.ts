@@ -404,6 +404,12 @@ export const translations = {
     sawingProductionNote: 'Sawing/hardcover: 1 production = 2 PDF pages (press sheet is sawn in half). Enter productions, not PDF pages.',
     productionBlock: 'Production block',
     pdfPagesShort: 'PDF pages',
+    overridePageSize: 'Override page size',
+    overridePageSizeDesc: 'If the detected PDF size is wrong (bad TrimBox/CropBox), enter the real trimmed size.',
+    detectedSize: 'Detected size',
+    overrideApply: 'Apply override',
+    overrideReset: 'Reset to detected',
+    overrideActive: 'Overridden',
   },
   sr: {
     // Header
