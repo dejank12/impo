@@ -136,10 +136,10 @@ export const defaultDevices: PrintDevice[] = [
     kind: 'digital',
     colorMode: 'color',
     // fallback margins = duplex (more restrictive)
-    shortSideMargin: 12,
+    shortSideMargin: 11,
     longSideMargin: 3,
     modes: {
-      duplex:  { shortSideMargin: 12, longSideMargin: 3 },
+      duplex:  { shortSideMargin: 11, longSideMargin: 3 },
       simplex: { shortSideMargin: 7,  longSideMargin: 3 },
     },
     defaultMode: 'duplex',
