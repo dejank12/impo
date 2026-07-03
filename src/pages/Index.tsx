@@ -1,10 +1,11 @@
 import { useState, useMemo, useCallback, lazy, Suspense } from 'react';
-import { Calculator, Droplets, Globe } from 'lucide-react';
+import { Calculator, Droplets, Globe, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
 import BindingSelector from '@/components/BindingSelector';
@@ -265,7 +266,22 @@ const Index = () => {
                   SR
                 </Button>
               </div>
-              <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-2 h-9">
+                    <Info className="h-4 w-4" />
+                    {t('howToUse')}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle>{t('howToUseTitle')}</DialogTitle>
+                  </DialogHeader>
+                  <div className="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">
+                    {t('howToUseBody')}
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           </div>
         </div>
@@ -637,6 +653,11 @@ const Index = () => {
           </TabsContent>
         </Tabs>
       </main>
+      <footer className="border-t bg-card mt-8">
+        <div className="container max-w-4xl py-6 flex items-center justify-center">
+          <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+        </div>
+      </footer>
     </div>
   );
 };
