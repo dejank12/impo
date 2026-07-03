@@ -34,18 +34,25 @@ export function extractPageBox(pdfBytes: ArrayBuffer): PageBox | null {
 
   const findBox = (name: BoxType): [number, number, number, number] | null => {
     const regex = boxRegex(name);
-    const match = regex.exec(text);
-    if (match) {
+    // PDF spec allows /MediaBox [0 0 0 0] placeholders and rasterizer scratch
+    // pages; TrimBox in press-ready PDFs is sometimes duplicated with a
+    // degenerate first occurrence. Walk all matches and return the first that
+    // parses to a plausibly-sized page.
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(text)) !== null) {
       const vals = [
         parseFloat(match[1]),
         parseFloat(match[2]),
         parseFloat(match[3]),
         parseFloat(match[4]),
       ] as [number, number, number, number];
-      if (vals.every(v => !isNaN(v))) {
-        console.log(`PDF raw parse — ${name}:`, vals);
-        return vals;
-      }
+      if (!vals.every(v => Number.isFinite(v))) continue;
+      const wPts = Math.abs(vals[2] - vals[0]);
+      const hPts = Math.abs(vals[3] - vals[1]);
+      // 14 pt ≈ 5 mm, 14170 pt ≈ 5000 mm — reject degenerate / absurd boxes.
+      if (wPts < 14 || hPts < 14 || wPts > 14170 || hPts > 14170) continue;
+      console.log(`PDF raw parse — ${name}:`, vals);
+      return vals;
     }
     return null;
   };
