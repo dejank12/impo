@@ -672,7 +672,7 @@ const Index = () => {
                         pages: String(pdfInfo.pages),
                         w: String(pdfInfo.width),
                         h: String(pdfInfo.height),
-                        t: effective.toFixed(2),
+                        t: Rt.toFixed(2),
                         bind: bindParam,
                       });
                       if (binding === 'perfect' && coverSettings.perfect?.flapsEnabled) {
