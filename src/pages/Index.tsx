@@ -651,17 +651,6 @@ const Index = () => {
                   )}
                   {selectedPaper && pdfInfo && (binding === 'perfect' || binding === 'perfect-sawing' || binding === 'hardcover') && (() => {
                     const Rt = calcSpineThickness(pdfInfo.pages, selectedPaper.thickness);
-                    let effective = Rt;
-                    if (binding === 'perfect') {
-                      effective = Rt + (coverSettings.perfect?.spineExtra ?? DEFAULT_COVER_SETTINGS.perfect.spineExtra);
-                    } else if (binding === 'perfect-sawing') {
-                      const mult = coverSettings.perfectSawing?.spineMultiplier ?? DEFAULT_COVER_SETTINGS.perfectSawing.spineMultiplier;
-                      const extra = coverSettings.perfectSawing?.spineExtra ?? DEFAULT_COVER_SETTINGS.perfectSawing.spineExtra;
-                      effective = mult * Rt + extra;
-                    } else if (binding === 'hardcover') {
-                      const mult = coverSettings.hardcover?.spineMultiplier ?? DEFAULT_COVER_SETTINGS.hardcover.spineMultiplier;
-                      effective = mult * Rt;
-                    }
                     const bindParam = binding === 'hardcover'
                       ? (hardcoverSpine === 'round' ? 'hardcover_round' : 'hardcover_flat')
                       : 'perfect';
@@ -672,7 +661,7 @@ const Index = () => {
                         pages: String(pdfInfo.pages),
                         w: String(pdfInfo.width),
                         h: String(pdfInfo.height),
-                        t: effective.toFixed(2),
+                        t: Rt.toFixed(2),
                         bind: bindParam,
                       });
                       if (binding === 'perfect' && coverSettings.perfect?.flapsEnabled) {
