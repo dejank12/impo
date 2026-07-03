@@ -55,6 +55,12 @@ export const DEFAULT_COVER_SETTINGS = {
   spiral: { spiralAddition: 4 },
 } as const;
 
+/** Default flap width for perfect-bind covers: 50% of book block width,
+ *  rounded to the nearest 5 mm (e.g. 50, 55, 60, 65...). */
+export function defaultFlapWidth(blockWidthMm: number): number {
+  return Math.round((blockWidthMm * 0.5) / 5) * 5;
+}
+
 export function calcRecommendedSpiralDiameter(
   blockThickness: number,
   settings?: CoverSettings
@@ -76,7 +82,10 @@ export function calcCoverDimensions(
   switch (binding) {
     case 'perfect': {
       const extra = settings?.perfect?.spineExtra ?? D.perfect.spineExtra;
-      return { wr: 2 * w + rt + extra + 2 * bleed, hr: h + 2 * bleed };
+      const flapAdd = settings?.perfect?.flapsEnabled
+        ? 2 * (settings.perfect.flapWidth ?? defaultFlapWidth(w))
+        : 0;
+      return { wr: 2 * w + rt + extra + 2 * bleed + flapAdd, hr: h + 2 * bleed };
     }
     case 'perfect-sawing': {
       const mult = settings?.perfectSawing?.spineMultiplier ?? D.perfectSawing.spineMultiplier;
