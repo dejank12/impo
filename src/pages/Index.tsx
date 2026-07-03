@@ -337,6 +337,30 @@ const Index = () => {
   // Dynamic step numbering
   let step = 1;
 
+  // Profile UI dialog state (for rename).
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+
+  const handleCreateProfile = () => {
+    const name = window.prompt(t('newProfilePrompt'));
+    if (!name) return;
+    const ok = createProfile(name);
+    if (!ok) window.alert(t('profileExists'));
+  };
+  const handleRenameProfile = () => {
+    setRenameValue(activeProfile);
+    setRenameOpen(true);
+  };
+  const handleDeleteProfile = () => {
+    if (profiles.length <= 1) {
+      window.alert(t('cannotDeleteLastProfile'));
+      return;
+    }
+    if (window.confirm(t('deleteProfileConfirm'))) {
+      deleteProfile(activeProfile);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card">
