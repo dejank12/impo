@@ -7,6 +7,7 @@ export const translations = {
     imposition: 'Imposition',
     colorWhisperer: 'Color Whisperer',
     language: 'Language',
+    unlockHint: 'Import a PDF or enter dimensions above to unlock the rest of the app.',
 
     // Offset / KBA
     runSize: 'Print run (copies)',
