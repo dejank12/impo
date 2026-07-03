@@ -418,6 +418,7 @@ export const translations = {
     imposition: 'Montaža',
     colorWhisperer: 'Detektiv za boje',
     language: 'Jezik',
+    unlockHint: 'Uvezite PDF ili unesite dimenzije iznad da otključate ostatak aplikacije.',
 
     // Offset / KBA
     runSize: 'Tiraž (kopija)',
