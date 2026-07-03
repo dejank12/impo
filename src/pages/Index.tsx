@@ -266,7 +266,22 @@ const Index = () => {
                   SR
                 </Button>
               </div>
-              <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-2 h-9">
+                    <Info className="h-4 w-4" />
+                    {t('howToUse')}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle>{t('howToUseTitle')}</DialogTitle>
+                  </DialogHeader>
+                  <div className="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">
+                    {t('howToUseBody')}
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           </div>
         </div>
