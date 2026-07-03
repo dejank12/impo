@@ -99,27 +99,6 @@ const CoverSection = ({
                     onChange={v => updatePerfect('spineExtra', v)}
                     min={0} max={10} step={0.5}
                   />
-                  <div className="flex items-center gap-3">
-                    <Checkbox
-                      id="perfect-flaps"
-                      checked={!!settings.perfect?.flapsEnabled}
-                      onCheckedChange={v => toggleFlaps(!!v)}
-                    />
-                    <label htmlFor="perfect-flaps" className="text-sm cursor-pointer flex-1">
-                      {t('settingFlapsEnabled')}
-                    </label>
-                  </div>
-                  {settings.perfect?.flapsEnabled && (
-                    <NumberInput
-                      label={t('settingFlapWidth')}
-                      value={
-                        settings.perfect?.flapWidth ??
-                        (pdfWidth ? defaultFlapWidth(pdfWidth) : 0)
-                      }
-                      onChange={v => updatePerfect('flapWidth', v)}
-                      min={0} max={200} step={5}
-                    />
-                  )}
                 </>
               )}
 
