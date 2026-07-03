@@ -425,7 +425,7 @@ export const translations = {
     language: 'Jezik',
     unlockHint: 'Uvezite PDF ili unesite dimenzije iznad da otključate ostatak aplikacije.',
     howToUse: 'Uputstvo',
-    settingFlapsEnabled: 'Klapne',
+    settingFlapsEnabled: 'Klapne na koricama',
     settingFlapWidth: 'Širina klapne (mm)',
     howToUseTitle: 'Kako koristiti BiroGraf Imposinator',
     howToUseBody: '1. Uvezite PDF ili ručno unesite dimenzije knjige i broj strana.\n2. Podesite napust i izaberite tip poveza — realne dimenzije bloka se računaju automatski.\n3. Izaberite papir za blok knjige (gramatura i debljina utiču na hrbat i tabake).\n4. Za šivenu/tvrdi povez proverite ili ručno prepišite podelu tabaka.\n5. Uključite korak za korice ako ih štampate; dodajte marginu za plastifikaciju ako treba.\n6. Izaberite jedan ili više uređaja za štampu i njihove formate; podesite duplex/simplex.\n7. Podesite razmak spoljnih reznih oznaka i, po želji, probajte mešane orijentacije.\n8. Kliknite „Izračunaj montažu" da vidite najbolje rasporede, otpad, predloge i vizuelizaciju tabaka.\n9. Koristite karticu Detektiv za boje za analizu pokrivenosti bojom i podelu na sheetove u boji i samo K.',
