@@ -18,7 +18,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode } from '@/lib/calculations';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
@@ -675,6 +675,11 @@ const Index = () => {
                         t: effective.toFixed(2),
                         bind: bindParam,
                       });
+                      if (binding === 'perfect' && coverSettings.perfect?.flapsEnabled) {
+                        const flap = coverSettings.perfect.flapWidth ?? defaultFlapWidth(pdfInfo.width);
+                        params.set('flaps', '1');
+                        params.set('flap', String(flap));
+                      }
                       window.open(`https://birograf-coverlab.lovable.app/?${params.toString()}`, '_blank', 'noopener,noreferrer');
                     };
                     return (
