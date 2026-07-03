@@ -1,11 +1,13 @@
 import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
-import { Calculator, Droplets, Globe, Info } from 'lucide-react';
+import { Calculator, Droplets, Globe, Info, User, Plus, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import PdfImport from '@/components/PdfImport';
 import NumberInput from '@/components/NumberInput';
 import BindingSelector from '@/components/BindingSelector';
@@ -19,6 +21,7 @@ import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResu
 import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
+import { useProfile } from '@/contexts/useProfile';
 import { TranslationKey } from '@/lib/translations';
 
 const InkCoveragePage = lazy(() => import('@/components/InkCoveragePage'));
@@ -32,13 +35,42 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
   'spiral': 'spiralShort',
 };
 
-const COVER_SETTINGS_STORAGE_KEY = 'app_cover_settings';
-const PAPERS_STORAGE_KEY = 'papers-v1';
+const COVER_SETTINGS_BASE = 'app_cover_settings';
+const PAPERS_BASE = 'papers-v1';
+const DEVICES_BASE = 'devices';
+const PAPER_SIZES_BASE = 'paperSizes';
+const JOB_DEFAULTS_BASE = 'job-defaults';
 
-const loadPapers = (): PaperType[] => {
-  if (typeof window === 'undefined') return defaultPapers;
+interface JobDefaults {
+  bleed: number;
+  cutMarks: number;
+  lamination: number;
+  binding: BindingType;
+  selectedDeviceIds: string[];
+  deviceMode: DeviceMode;
+}
+
+const DEFAULT_JOB_DEFAULTS: JobDefaults = {
+  bleed: 3,
+  cutMarks: 3,
+  lamination: 5,
+  binding: 'perfect',
+  selectedDeviceIds: [],
+  deviceMode: 'duplex',
+};
+
+const readLS = (key: string): string | null => {
+  if (typeof window === 'undefined') return null;
+  try { return window.localStorage.getItem(key); } catch { return null; }
+};
+const writeLS = (key: string, value: string) => {
+  if (typeof window === 'undefined') return;
+  try { window.localStorage.setItem(key, value); } catch { /* ignore */ }
+};
+
+const loadPapers = (key: string): PaperType[] => {
   try {
-    const saved = window.localStorage.getItem(PAPERS_STORAGE_KEY);
+    const saved = readLS(key);
     if (!saved) return defaultPapers;
     const parsed = JSON.parse(saved);
     if (Array.isArray(parsed) && parsed.length > 0) {
@@ -73,18 +105,54 @@ const loadPapers = (): PaperType[] => {
   return defaultPapers;
 };
 
+const loadJSON = <T,>(key: string, fallback: T): T => {
+  const raw = readLS(key);
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed as T;
+  } catch {
+    return fallback;
+  }
+};
+
+const loadCoverSettings = (key: string): CoverSettings => loadJSON<CoverSettings>(key, {});
+const loadDevices = (key: string): PrintDevice[] => {
+  const v = loadJSON<PrintDevice[] | null>(key, null);
+  return Array.isArray(v) && v.length > 0 ? v : defaultDevices;
+};
+const loadPaperSizes = (key: string): PaperSize[] => {
+  const v = loadJSON<PaperSize[] | null>(key, null);
+  return Array.isArray(v) && v.length > 0 ? v : defaultPaperSizes;
+};
+const loadJobDefaults = (key: string): JobDefaults => {
+  const v = loadJSON<Partial<JobDefaults> | null>(key, null);
+  if (!v || typeof v !== 'object') return { ...DEFAULT_JOB_DEFAULTS };
+  return { ...DEFAULT_JOB_DEFAULTS, ...v };
+};
+
 const Index = () => {
   const { t, lang, setLang } = useLanguage();
+  const { profiles, activeProfile, setActiveProfile, createProfile, renameProfile, deleteProfile, scopedKey } = useProfile();
+
+  // Keys are re-derived on each profile switch.
+  const papersKey = scopedKey(PAPERS_BASE);
+  const coverKey = scopedKey(COVER_SETTINGS_BASE);
+  const devicesKey = scopedKey(DEVICES_BASE);
+  const paperSizesKey = scopedKey(PAPER_SIZES_BASE);
+  const jobDefaultsKey = scopedKey(JOB_DEFAULTS_BASE);
+
   const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
-  const [bleed, setBleed] = useState(3);
-  const [binding, setBinding] = useState<BindingType>('perfect');
-  const [papers, setPapers] = useState<PaperType[]>(() => loadPapers());
+  const initialJobDefaults = useMemo(() => loadJobDefaults(jobDefaultsKey), [jobDefaultsKey]);
+  const [bleed, setBleed] = useState(initialJobDefaults.bleed);
+  const [binding, setBinding] = useState<BindingType>(initialJobDefaults.binding);
+  const [papers, setPapers] = useState<PaperType[]>(() => loadPapers(papersKey));
   const [selectedPaperId, setSelectedPaperId] = useState<string>(
     () => papers[0]?.id ?? defaultPapers[0].id,
   );
   useEffect(() => {
-    try { window.localStorage.setItem(PAPERS_STORAGE_KEY, JSON.stringify(papers)); } catch { /* ignore */ }
-  }, [papers]);
+    writeLS(papersKey, JSON.stringify(papers));
+  }, [papers, papersKey]);
   // Repair a dangling selection when the papers list changes (edit/delete/reset).
   useEffect(() => {
     if (papers.length > 0 && !papers.some(p => p.id === selectedPaperId)) {
@@ -92,23 +160,49 @@ const Index = () => {
     }
   }, [papers, selectedPaperId]);
   const [coverEnabled, setCoverEnabled] = useState(false);
-  const [lamination, setLamination] = useState(5);
+  const [lamination, setLamination] = useState(initialJobDefaults.lamination);
   const [hardcoverSpine, setHardcoverSpine] = useState<'flat' | 'round'>('flat');
-  const [coverSettings, setCoverSettings] = useState<CoverSettings>(() => {
-    if (typeof window === 'undefined') return {};
-    try {
-      const saved = window.localStorage.getItem(COVER_SETTINGS_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch { return {}; }
-  });
+  const [coverSettings, setCoverSettings] = useState<CoverSettings>(() => loadCoverSettings(coverKey));
   useEffect(() => {
-    try { window.localStorage.setItem(COVER_SETTINGS_STORAGE_KEY, JSON.stringify(coverSettings)); } catch { /* ignore */ }
-  }, [coverSettings]);
-  const [devices, setDevices] = useState<PrintDevice[]>(defaultDevices);
-  const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
-  const [deviceMode, setDeviceMode] = useState<DeviceMode>('duplex');
-  const [paperSizes, setPaperSizes] = useState<PaperSize[]>(defaultPaperSizes);
-  const [cutMarks, setCutMarks] = useState(3);
+    writeLS(coverKey, JSON.stringify(coverSettings));
+  }, [coverSettings, coverKey]);
+  const [devices, setDevices] = useState<PrintDevice[]>(() => loadDevices(devicesKey));
+  useEffect(() => {
+    writeLS(devicesKey, JSON.stringify(devices));
+  }, [devices, devicesKey]);
+  const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>(initialJobDefaults.selectedDeviceIds);
+  const [deviceMode, setDeviceMode] = useState<DeviceMode>(initialJobDefaults.deviceMode);
+  const [paperSizes, setPaperSizes] = useState<PaperSize[]>(() => loadPaperSizes(paperSizesKey));
+  useEffect(() => {
+    writeLS(paperSizesKey, JSON.stringify(paperSizes));
+  }, [paperSizes, paperSizesKey]);
+  const [cutMarks, setCutMarks] = useState(initialJobDefaults.cutMarks);
+
+  // Persist job defaults (per profile) whenever any of them change.
+  useEffect(() => {
+    const jd: JobDefaults = { bleed, cutMarks, lamination, binding, selectedDeviceIds, deviceMode };
+    writeLS(jobDefaultsKey, JSON.stringify(jd));
+  }, [bleed, cutMarks, lamination, binding, selectedDeviceIds, deviceMode, jobDefaultsKey]);
+
+  // Reload all per-profile state when the active profile changes.
+  // Skip the initial mount (state was already seeded from the initial profile).
+  const [profileMounted, setProfileMounted] = useState(false);
+  useEffect(() => {
+    if (!profileMounted) { setProfileMounted(true); return; }
+    setPapers(loadPapers(papersKey));
+    setCoverSettings(loadCoverSettings(coverKey));
+    setDevices(loadDevices(devicesKey));
+    setPaperSizes(loadPaperSizes(paperSizesKey));
+    const jd = loadJobDefaults(jobDefaultsKey);
+    setBleed(jd.bleed);
+    setCutMarks(jd.cutMarks);
+    setLamination(jd.lamination);
+    setBinding(jd.binding);
+    setSelectedDeviceIds(jd.selectedDeviceIds);
+    setDeviceMode(jd.deviceMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProfile]);
+
   const [mixedOrientations, setMixedOrientations] = useState(false);
   const [runSize, setRunSize] = useState(500);
   const [mixedBlockResult, setMixedBlockResult] = useState<MixedImpositionResult | null>(null);
@@ -243,6 +337,30 @@ const Index = () => {
   // Dynamic step numbering
   let step = 1;
 
+  // Profile UI dialog state (for rename).
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+
+  const handleCreateProfile = () => {
+    const name = window.prompt(t('newProfilePrompt'));
+    if (!name) return;
+    const ok = createProfile(name);
+    if (!ok) window.alert(t('profileExists'));
+  };
+  const handleRenameProfile = () => {
+    setRenameValue(activeProfile);
+    setRenameOpen(true);
+  };
+  const handleDeleteProfile = () => {
+    if (profiles.length <= 1) {
+      window.alert(t('cannotDeleteLastProfile'));
+      return;
+    }
+    if (window.confirm(t('deleteProfileConfirm'))) {
+      deleteProfile(activeProfile);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card">
@@ -256,6 +374,43 @@ const Index = () => {
               </div>
             </div>
             <div className="flex items-center gap-4">
+              {/* Profile switcher */}
+              <div className="flex items-center gap-1">
+                <User className="h-4 w-4 text-muted-foreground" />
+                <Select value={activeProfile} onValueChange={setActiveProfile}>
+                  <SelectTrigger className="h-9 w-[140px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {profiles.map(p => (
+                      <SelectItem key={p} value={p} className="text-xs">{p}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 px-2" aria-label={t('profile')}>
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={handleCreateProfile}>
+                      <Plus className="mr-2 h-4 w-4" />{t('newProfile')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={handleRenameProfile}>
+                      <Pencil className="mr-2 h-4 w-4" />{t('renameProfile')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={handleDeleteProfile}
+                      disabled={profiles.length <= 1}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />{t('deleteProfile')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
               <div className="flex items-center gap-1 rounded-full border bg-background px-1 py-1">
                 <Globe className="h-3.5 w-3.5 text-muted-foreground ml-1.5" />
                 <Button
@@ -295,6 +450,39 @@ const Index = () => {
           </div>
         </div>
       </header>
+
+      {/* Rename profile dialog */}
+      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('renameProfile')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="rename-profile" className="text-sm">{t('renameProfilePrompt')}</Label>
+            <input
+              id="rename-profile"
+              className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              autoFocus
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setRenameOpen(false)}>Cancel</Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const ok = renameProfile(activeProfile, renameValue);
+                  if (!ok) {
+                    window.alert(t('profileExists'));
+                    return;
+                  }
+                  setRenameOpen(false);
+                }}
+              >OK</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <main className="container max-w-4xl py-8">
         <Tabs defaultValue="imposition" className="space-y-6">
