@@ -374,6 +374,43 @@ const Index = () => {
               </div>
             </div>
             <div className="flex items-center gap-4">
+              {/* Profile switcher */}
+              <div className="flex items-center gap-1">
+                <User className="h-4 w-4 text-muted-foreground" />
+                <Select value={activeProfile} onValueChange={setActiveProfile}>
+                  <SelectTrigger className="h-9 w-[140px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {profiles.map(p => (
+                      <SelectItem key={p} value={p} className="text-xs">{p}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 px-2" aria-label={t('profile')}>
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={handleCreateProfile}>
+                      <Plus className="mr-2 h-4 w-4" />{t('newProfile')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={handleRenameProfile}>
+                      <Pencil className="mr-2 h-4 w-4" />{t('renameProfile')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={handleDeleteProfile}
+                      disabled={profiles.length <= 1}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />{t('deleteProfile')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
               <div className="flex items-center gap-1 rounded-full border bg-background px-1 py-1">
                 <Globe className="h-3.5 w-3.5 text-muted-foreground ml-1.5" />
                 <Button
@@ -413,6 +450,39 @@ const Index = () => {
           </div>
         </div>
       </header>
+
+      {/* Rename profile dialog */}
+      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('renameProfile')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="rename-profile" className="text-sm">{t('renameProfilePrompt')}</Label>
+            <input
+              id="rename-profile"
+              className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              autoFocus
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setRenameOpen(false)}>Cancel</Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const ok = renameProfile(activeProfile, renameValue);
+                  if (!ok) {
+                    window.alert(t('profileExists'));
+                    return;
+                  }
+                  setRenameOpen(false);
+                }}
+              >OK</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <main className="container max-w-4xl py-8">
         <Tabs defaultValue="imposition" className="space-y-6">
