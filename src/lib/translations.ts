@@ -7,6 +7,7 @@ export const translations = {
     imposition: 'Imposition',
     colorWhisperer: 'Color Whisperer',
     language: 'Language',
+    unlockHint: 'Import a PDF or enter dimensions above to unlock the rest of the app.',
 
     // Offset / KBA
     runSize: 'Print run (copies)',
@@ -417,6 +418,7 @@ export const translations = {
     imposition: 'Montaža',
     colorWhisperer: 'Detektiv za boje',
     language: 'Jezik',
+    unlockHint: 'Uvezite PDF ili unesite dimenzije iznad da otključate ostatak aplikacije.',
 
     // Offset / KBA
     runSize: 'Tiraž (kopija)',
