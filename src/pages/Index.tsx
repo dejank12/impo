@@ -291,8 +291,17 @@ const Index = () => {
           <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} />
         </section>
 
-        {pdfInfo && (
-          <>
+        {!pdfInfo && (
+          <p className="text-sm text-muted-foreground italic px-1">
+            {t('unlockHint')}
+          </p>
+        )}
+
+        <div
+          className={!pdfInfo ? 'space-y-8 opacity-50 pointer-events-none select-none' : 'space-y-8'}
+          aria-disabled={!pdfInfo}
+          {...(!pdfInfo ? { inert: '' as unknown as boolean } : {})}
+        >
             {/* Step — Bleed */}
             <section className="space-y-3">
               <StepHeader number={step++} title={t('bleed')} />
@@ -545,6 +554,8 @@ const Index = () => {
               })()}
             </div>
 
+        {pdfInfo && (
+          <>
             {/* Results */}
             <ResultsSection
               blockResults={blockResults}
@@ -612,6 +623,7 @@ const Index = () => {
             )}
           </>
         )}
+        </div>
           </TabsContent>
 
           <TabsContent value="ink-coverage">
