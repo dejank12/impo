@@ -128,6 +128,7 @@ const Index = () => {
   }, [pdfInfo, bleed, binding]);
 
   const selectedPaper = papers.find(p => p.id === selectedPaperId);
+  const safePaper = selectedPaper ?? papers[0] ?? defaultPapers[0];
 
   const realCover = useMemo(() => {
     if (!pdfInfo || !coverEnabled || !selectedPaper) return null;
@@ -596,7 +597,7 @@ const Index = () => {
               pdfPages={pdfInfo.pages}
               bleed={bleed}
               binding={binding}
-              paper={selectedPaper!}
+              paper={safePaper}
               cutMarks={cutMarks}
               coverEnabled={coverEnabled}
               lamination={lamination}
