@@ -8,6 +8,9 @@ export const translations = {
     colorWhisperer: 'Color Whisperer',
     language: 'Language',
     unlockHint: 'Import a PDF or enter dimensions above to unlock the rest of the app.',
+    howToUse: 'How to use',
+    howToUseTitle: 'How to use BiroGraf Imposinator',
+    howToUseBody: '1. Import a PDF or enter book dimensions and page count manually.\n2. Set bleed and pick the binding type — the real block size is computed automatically.\n3. Choose the book block paper (weight and thickness drive spine and signature math).\n4. For sewn/hardcover bindings, review or override the signature split.\n5. Enable the cover step if you also print covers; add lamination margin if needed.\n6. Pick one or more printing devices and their sheet sizes; set duplex/simplex mode.\n7. Adjust the outside cut-mark distance and, optionally, try mixed orientations.\n8. Hit "Calculate imposition" to see the best fits, waste, suggestions and per-sheet visuals.\n9. Use the Color Whisperer tab to analyse ink coverage and split color vs K-only sheets.',
 
     // Offset / KBA
     runSize: 'Print run (copies)',
