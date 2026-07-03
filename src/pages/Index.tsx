@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, lazy, Suspense } from 'react';
+import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { Calculator, Droplets, Globe, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -79,10 +79,18 @@ const Index = () => {
   const [bleed, setBleed] = useState(3);
   const [binding, setBinding] = useState<BindingType>('perfect');
   const [papers, setPapers] = useState<PaperType[]>(() => loadPapers());
-  const [selectedPaperId, setSelectedPaperId] = useState(() => loadPapers()[0]?.id ?? defaultPapers[0].id);
-  useMemo(() => {
+  const [selectedPaperId, setSelectedPaperId] = useState<string>(
+    () => papers[0]?.id ?? defaultPapers[0].id,
+  );
+  useEffect(() => {
     try { window.localStorage.setItem(PAPERS_STORAGE_KEY, JSON.stringify(papers)); } catch { /* ignore */ }
   }, [papers]);
+  // Repair a dangling selection when the papers list changes (edit/delete/reset).
+  useEffect(() => {
+    if (papers.length > 0 && !papers.some(p => p.id === selectedPaperId)) {
+      setSelectedPaperId(papers[0].id);
+    }
+  }, [papers, selectedPaperId]);
   const [coverEnabled, setCoverEnabled] = useState(false);
   const [lamination, setLamination] = useState(5);
   const [hardcoverSpine, setHardcoverSpine] = useState<'flat' | 'round'>('flat');
@@ -93,7 +101,7 @@ const Index = () => {
       return saved ? JSON.parse(saved) : {};
     } catch { return {}; }
   });
-  useMemo(() => {
+  useEffect(() => {
     try { window.localStorage.setItem(COVER_SETTINGS_STORAGE_KEY, JSON.stringify(coverSettings)); } catch { /* ignore */ }
   }, [coverSettings]);
   const [devices, setDevices] = useState<PrintDevice[]>(defaultDevices);
