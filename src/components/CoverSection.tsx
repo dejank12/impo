@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -24,6 +25,7 @@ const CoverSection = ({
 }: CoverSectionProps) => {
   const { t } = useLanguage();
   const D = DEFAULT_COVER_SETTINGS;
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const updatePerfect = (k: 'spineExtra' | 'flapWidth', v: number) =>
     onSettingsChange({ ...settings, perfect: { ...settings.perfect, [k]: v } });
@@ -37,6 +39,7 @@ const CoverSection = ({
       ...settings,
       perfect: { ...current, flapsEnabled: v, flapWidth: seededFlap },
     });
+    if (v) setSettingsOpen(true);
   };
   const updatePerfectSawing = (k: 'spineMultiplier' | 'spineExtra', v: number) =>
     onSettingsChange({ ...settings, perfectSawing: { ...settings.perfectSawing, [k]: v } });
@@ -69,7 +72,7 @@ const CoverSection = ({
         <label htmlFor="cover-calc" className="text-sm font-medium cursor-pointer flex-1">
           {t('calculateCoverDimensions')}
         </label>
-        <Popover>
+        <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
           <PopoverTrigger asChild>
             <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={t('coverSettingsTitle')}>
               <Settings className="h-4 w-4" />
@@ -99,6 +102,17 @@ const CoverSection = ({
                     onChange={v => updatePerfect('spineExtra', v)}
                     min={0} max={10} step={0.5}
                   />
+                  {settings.perfect?.flapsEnabled && (
+                    <NumberInput
+                      label={t('settingFlapWidth')}
+                      value={
+                        settings.perfect?.flapWidth ??
+                        (pdfWidth ? defaultFlapWidth(pdfWidth) : 0)
+                      }
+                      onChange={v => updatePerfect('flapWidth', v)}
+                      min={0} max={200} step={5}
+                    />
+                  )}
                 </>
               )}
 
@@ -155,14 +169,45 @@ const CoverSection = ({
         </Popover>
       </div>
       {enabled && (
-        <NumberInput
-          value={lamination}
-          onChange={onLaminationChange}
-          min={0}
-          max={30}
-          step={0.5}
-          label={t('laminationMargin')}
-        />
+        <>
+          <NumberInput
+            value={lamination}
+            onChange={onLaminationChange}
+            min={0}
+            max={30}
+            step={0.5}
+            label={t('laminationMargin')}
+          />
+          {binding === 'perfect' && (
+            <div className="flex items-center gap-3 pt-1">
+              <Checkbox
+                id="perfect-flaps-inline"
+                checked={!!settings.perfect?.flapsEnabled}
+                onCheckedChange={v => toggleFlaps(!!v)}
+              />
+              <label htmlFor="perfect-flaps-inline" className="text-sm cursor-pointer flex-1">
+                {t('settingFlapsEnabled')}
+                {settings.perfect?.flapsEnabled && (
+                  <span className="ml-2 text-muted-foreground font-mono text-xs">
+                    · {settings.perfect?.flapWidth ?? (pdfWidth ? defaultFlapWidth(pdfWidth) : 0)} mm
+                  </span>
+                )}
+              </label>
+              {settings.perfect?.flapsEnabled && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 text-xs"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <Settings className="h-3 w-3" />
+                  {t('settingFlapWidth')}
+                </Button>
+              )}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
