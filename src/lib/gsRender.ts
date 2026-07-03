@@ -30,6 +30,7 @@ export interface GsInkResult {
 }
 
 let workerPromise: Promise<Worker> | null = null;
+let workerInstance: Worker | null = null;
 
 function getWorker(): Promise<Worker> {
   if (!workerPromise) {
@@ -37,10 +38,22 @@ function getWorker(): Promise<Worker> {
       // Classic worker: imports `/wasm/gs.js` via importScripts and fetches
       // `/wasm/gs.wasm` itself. Both files live in `public/wasm/`.
       const w = new Worker('/wasm/gs-worker.js');
+      workerInstance = w;
       return w;
     })();
   }
   return workerPromise;
+}
+
+/** Terminate the cached Ghostscript worker so the next call spins up a fresh
+ *  one. Ghostscript's WASM heap does not always recover cleanly from an
+ *  aborted run — a failed job can leave the cached singleton wedged. */
+function resetWorker() {
+  if (workerInstance) {
+    try { workerInstance.terminate(); } catch { /* ignore */ }
+  }
+  workerInstance = null;
+  workerPromise = null;
 }
 
 /**
@@ -81,12 +94,14 @@ export async function analyzePdfKCoverage(
       } else if (msg.type === 'error') {
         worker.removeEventListener('message', onMessage);
         worker.removeEventListener('error', onError);
+        resetWorker();
         reject(new Error('Ghostscript worker: ' + msg.message));
       }
     };
     const onError = (e: ErrorEvent) => {
       worker.removeEventListener('message', onMessage);
       worker.removeEventListener('error', onError);
+      resetWorker();
       reject(new Error('Ghostscript worker error: ' + e.message));
     };
     worker.addEventListener('message', onMessage);

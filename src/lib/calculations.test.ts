@@ -1,0 +1,256 @@
+import { describe, it, expect } from 'vitest';
+import {
+  calcImposition,
+  calcMixedImposition,
+  calcSignatureSplit,
+  calcSpineThickness,
+  calcCoverDimensions,
+  calcRealDimensions,
+  applyDeviceMode,
+  resolveDeviceMode,
+  defaultFlapWidth,
+} from './calculations';
+import type { PrintDevice, PaperSize, PdfInfo } from './types';
+
+// --- Test fixtures -----------------------------------------------------------
+
+const digital: PrintDevice = {
+  id: 'dtest',
+  name: 'Test Digital',
+  shortSideMargin: 5,
+  longSideMargin: 5,
+  kind: 'digital',
+};
+
+const digitalWithModes: PrintDevice = {
+  ...digital,
+  id: 'dmodes',
+  shortSideMargin: 5,
+  longSideMargin: 5,
+  modes: {
+    simplex: { shortSideMargin: 3, longSideMargin: 3 },
+    duplex: { shortSideMargin: 6, longSideMargin: 8 },
+  },
+  defaultMode: 'duplex',
+};
+
+// Canon-style: dynamic short-side margin capped so printable width ≤ 314 mm.
+const canonLike: PrintDevice = {
+  id: 'canon',
+  name: 'Canon-like',
+  shortSideMargin: 5,
+  longSideMargin: 5,
+  maxPrintableWidth: 314,
+  minShortSideMargin: 5,
+  kind: 'digital',
+};
+
+const kba: PrintDevice = {
+  id: 'kba',
+  name: 'KBA offset',
+  kind: 'offset',
+  shortSideMargin: 0,
+  longSideMargin: 0,
+  gripperMargin: 10,
+  colorBarMargin: 8,
+  productionGutter: 0,
+  maxSheetWidth: 1050,
+  maxSheetHeight: 750,
+  minSheetWidth: 350,
+  minSheetHeight: 500,
+};
+
+const sra3: PaperSize = { id: 'sra3', deviceId: digital.id, name: 'SRA3', width: 320, height: 450 };
+const b2: PaperSize = { id: 'b2', deviceId: kba.id, name: 'B2', width: 500, height: 707 };
+const b3: PaperSize = { id: 'b3', deviceId: kba.id, name: 'B3', width: 353, height: 500 };
+const tooBig: PaperSize = { id: 'huge', deviceId: kba.id, name: 'Oversize', width: 2000, height: 2000 };
+const canonSheet: PaperSize = { id: 'cs', deviceId: canonLike.id, name: 'SRA3', width: 320, height: 450 };
+
+// --- calcImposition invariants ----------------------------------------------
+
+describe('calcImposition invariants', () => {
+  it('portrait A5 on SRA3 satisfies waste + cols/rows invariants', () => {
+    const results = calcImposition(148, 210, digital, sra3, 3);
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) {
+      expect(Number.isInteger(r.cols)).toBe(true);
+      expect(Number.isInteger(r.rows)).toBe(true);
+      expect(r.cols).toBeGreaterThanOrEqual(1);
+      expect(r.rows).toBeGreaterThanOrEqual(1);
+      expect(r.totalPagesPerSheet).toBe(r.cols * r.rows);
+      expect(r.waste).toBeGreaterThanOrEqual(0);
+      expect(r.waste).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it('does not throw on degenerate inputs and returns an array', () => {
+    const cases: Array<[number, number]> = [
+      [0, 100],
+      [100, 0],
+      [-5, 100],
+      [Number.NaN, 100],
+      [Number.POSITIVE_INFINITY, 10],
+    ];
+    for (const [w, h] of cases) {
+      const r = calcImposition(w, h, digital, sra3, 3);
+      expect(Array.isArray(r)).toBe(true);
+    }
+  });
+
+  it('returns [] when cut marks exceed the printable area', () => {
+    expect(calcImposition(100, 100, digital, sra3, 999)).toEqual([]);
+  });
+});
+
+// --- Offset: power-of-two only, ≥ 2-up, size limits --------------------------
+
+describe('offset (KBA) constraints', () => {
+  it('only emits power-of-two cols and rows, and rejects 1-up layouts', () => {
+    const results = calcImposition(148, 210, kba, b2, 3);
+    expect(results.length).toBeGreaterThan(0);
+    const isPow2 = (n: number) => n > 0 && (n & (n - 1)) === 0;
+    for (const r of results) {
+      expect(isPow2(r.cols)).toBe(true);
+      expect(isPow2(r.rows)).toBe(true);
+      expect(r.totalPagesPerSheet).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('B3 pow2 layouts still emit and satisfy invariants', () => {
+    const results = calcImposition(148, 210, kba, b3, 3);
+    for (const r of results) {
+      const isPow2 = (n: number) => n > 0 && (n & (n - 1)) === 0;
+      expect(isPow2(r.cols)).toBe(true);
+      expect(isPow2(r.rows)).toBe(true);
+    }
+  });
+
+  it('rejects oversize sheets exceeding the press max', () => {
+    expect(calcImposition(148, 210, kba, tooBig, 3)).toEqual([]);
+  });
+});
+
+// --- Canon dynamic margin ----------------------------------------------------
+
+describe('Canon dynamic short-side margin', () => {
+  it('produces at least one layout when the sheet is wider than maxPrintableWidth', () => {
+    const results = calcImposition(148, 210, canonLike, canonSheet, 3);
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) {
+      expect(r.printableWidth).toBeLessThanOrEqual(canonLike.maxPrintableWidth!);
+    }
+  });
+});
+
+// --- Device mode helpers -----------------------------------------------------
+
+describe('applyDeviceMode / resolveDeviceMode', () => {
+  it('applyDeviceMode overlays the mode margins', () => {
+    const s = applyDeviceMode(digitalWithModes, 'simplex');
+    const d = applyDeviceMode(digitalWithModes, 'duplex');
+    expect(s.shortSideMargin).toBe(3);
+    expect(s.longSideMargin).toBe(3);
+    expect(d.shortSideMargin).toBe(6);
+    expect(d.longSideMargin).toBe(8);
+  });
+
+  it('applyDeviceMode returns the device unchanged when it has no modes', () => {
+    expect(applyDeviceMode(digital, 'duplex')).toBe(digital);
+  });
+
+  it('applyDeviceMode leaves offset devices unchanged', () => {
+    expect(applyDeviceMode(kba, 'duplex')).toBe(kba);
+  });
+
+  it('resolveDeviceMode falls back to defaultMode when the mode is missing', () => {
+    const onlySimplex: PrintDevice = { ...digital, modes: { simplex: { shortSideMargin: 1, longSideMargin: 1 } } };
+    expect(resolveDeviceMode(onlySimplex, 'simplex')).toBe('simplex');
+    expect(resolveDeviceMode(onlySimplex, 'duplex')).toBe('duplex'); // default fallback
+    expect(resolveDeviceMode(digitalWithModes, 'simplex')).toBe('simplex');
+  });
+});
+
+// --- calcSignatureSplit accounting ------------------------------------------
+
+describe('calcSignatureSplit accounting', () => {
+  const pageCounts = [4, 8, 16, 20, 32, 33, 100, 101, 250, 500, 501, 1000];
+  const thicknesses = [0.08, 0.1, 0.2, 0.35, 0.7];
+
+  for (const pages of pageCounts) {
+    for (const t of thicknesses) {
+      it(`pages=${pages}, thickness=${t} conserves page count and yields %4 total`, () => {
+        const split = calcSignatureSplit(pages, t);
+        expect(split.totalPages % 4).toBe(0);
+        expect(split.totalPages).toBeGreaterThanOrEqual(pages);
+        const accounted = split.setsA * split.pagesA + split.setsB * split.pagesB;
+        expect(accounted).toBe(split.totalPages);
+        expect(split.setsA).toBeGreaterThanOrEqual(0);
+        expect(split.setsB).toBeGreaterThanOrEqual(0);
+        expect(Number.isInteger(split.setsA)).toBe(true);
+        expect(Number.isInteger(split.setsB)).toBe(true);
+      });
+    }
+  }
+});
+
+// --- Spine, cover width, flaps ----------------------------------------------
+
+describe('calcSpineThickness / calcCoverDimensions', () => {
+  it('spine = (pages/2) * paperThickness', () => {
+    expect(calcSpineThickness(200, 0.1)).toBeCloseTo(10, 6);
+    expect(calcSpineThickness(0, 0.1)).toBe(0);
+  });
+
+  it('perfect-bound cover width includes 2W + spine + spineExtra + 2*bleed', () => {
+    const pdf: PdfInfo = { width: 148, height: 210, pages: 200 };
+    const spine = calcSpineThickness(pdf.pages, 0.1); // 10
+    const cov = calcCoverDimensions(pdf, 3, 'perfect', spine);
+    // 2*148 + 10 + 1 (default spineExtra) + 2*3 = 313
+    expect(cov.wr).toBeCloseTo(313, 6);
+    expect(cov.hr).toBeCloseTo(216, 6);
+  });
+
+  it('flaps add exactly 2 * flapWidth to the cover width', () => {
+    const pdf: PdfInfo = { width: 148, height: 210, pages: 200 };
+    const spine = calcSpineThickness(pdf.pages, 0.1);
+    const base = calcCoverDimensions(pdf, 3, 'perfect', spine).wr;
+    const withFlaps = calcCoverDimensions(pdf, 3, 'perfect', spine, {
+      perfect: { flapsEnabled: true, flapWidth: 70 },
+    }).wr;
+    expect(withFlaps - base).toBeCloseTo(140, 6);
+  });
+
+  it('defaultFlapWidth rounds 50% of block width to the nearest 5 mm', () => {
+    expect(defaultFlapWidth(148)).toBe(75); // 74 → nearest 5 → 75
+    expect(defaultFlapWidth(210)).toBe(105);
+    expect(defaultFlapWidth(176)).toBe(90); // 88 → nearest 5 → 90
+  });
+
+  it('calcRealDimensions is stable for perfect binding', () => {
+    const pdf: PdfInfo = { width: 148, height: 210, pages: 100 };
+    const r = calcRealDimensions(pdf, 3, 'perfect');
+    expect(r).toEqual({ wr: 154, hr: 216 });
+  });
+});
+
+// --- calcMixedImposition ----------------------------------------------------
+
+describe('calcMixedImposition', () => {
+  it('returns null when the sheet is too small for even a single production', () => {
+    const tiny: PaperSize = { id: 'tiny', deviceId: digital.id, name: 'Tiny', width: 40, height: 40 };
+    expect(calcMixedImposition(100, 100, digital, tiny, 3)).toBeNull();
+  });
+
+  it('when a mixed layout wins, it beats the best single-orientation count', () => {
+    // Pick a page/paper pair where mixed is known to help: 205×297 on 750×530.
+    const paper: PaperSize = { id: 'p', deviceId: digital.id, name: 'Big', width: 750, height: 530 };
+    const mixed = calcMixedImposition(211, 303, digital, paper, 3);
+    const single = calcImposition(211, 303, digital, paper, 3);
+    const bestSingle = single.length ? Math.max(...single.map(r => r.totalPagesPerSheet)) : 0;
+    if (mixed) {
+      expect(mixed.totalPagesPerSheet).toBeGreaterThan(bestSingle);
+      expect(mixed.zoneA.cols * mixed.zoneA.rows).toBeGreaterThan(0);
+      expect(mixed.zoneB.cols * mixed.zoneB.rows).toBeGreaterThan(0);
+    }
+  });
+});

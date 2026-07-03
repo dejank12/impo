@@ -19,6 +19,18 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
   const [manual, setManual] = useState<PdfInfo>({ width: 176, height: 250, pages: 100 });
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const isSaneSide = (v: number) => Number.isFinite(v) && v >= 5 && v <= 5000;
+  const clampSide = (raw: unknown, fallback: number) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return fallback;
+    return Math.min(5000, Math.max(1, n));
+  };
+  const clampPages = (raw: unknown, fallback: number) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(100000, Math.max(1, Math.round(n)));
+  };
+
   const handleFile = async (file: File) => {
     setLoading(true);
     try {
@@ -71,7 +83,17 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
       width = round1(width * ptToMm);
       height = round1(height * ptToMm);
 
-      onChange({ width, height, pages: numPages, fileName: file.name, boxSource, mediaBox });
+      if (!isSaneSide(width) || !isSaneSide(height) || !Number.isFinite(numPages) || numPages < 1) {
+        console.warn('PDF dimensions failed sanity check', { width, height, numPages });
+        setManual({
+          width: isSaneSide(width) ? width : 176,
+          height: isSaneSide(height) ? height : 250,
+          pages: Number.isFinite(numPages) && numPages >= 1 ? Math.round(numPages) : 100,
+        });
+        setManualOpen(true);
+      } else {
+        onChange({ width, height, pages: Math.round(numPages), fileName: file.name, boxSource, mediaBox });
+      }
     } catch (err) {
       console.error('PDF parsing error:', err);
       setManualOpen(true);
@@ -90,7 +112,11 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
   };
 
   const applyManual = () => {
-    onChange(manual);
+    onChange({
+      width: clampSide(manual.width, 176),
+      height: clampSide(manual.height, 250),
+      pages: clampPages(manual.pages, 100),
+    });
     setManualOpen(false);
   };
 

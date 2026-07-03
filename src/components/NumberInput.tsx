@@ -1,3 +1,4 @@
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,8 +14,44 @@ interface NumberInputProps {
 }
 
 const NumberInput = ({ value, onChange, min = 0, max = 100, step = 1, label, unit = 'mm' }: NumberInputProps) => {
-  const dec = () => onChange(Math.max(min, value - step));
-  const inc = () => onChange(Math.min(max, value + step));
+  // Keep a local string draft so users can clear the field, type "0.", or type
+  // decimals mid-entry without every keystroke being clamped/parsed.
+  const [draft, setDraft] = useState<string>(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const clamp = (v: number) => Math.max(min, Math.min(max, v));
+  const dec = () => {
+    const next = clamp(value - step);
+    setDraft(String(next));
+    onChange(next);
+  };
+  const inc = () => {
+    const next = clamp(value + step);
+    setDraft(String(next));
+    onChange(next);
+  };
+
+  const commit = () => {
+    const parsed = parseFloat(draft);
+    if (Number.isFinite(parsed)) {
+      const next = clamp(parsed);
+      setDraft(String(next));
+      if (next !== value) onChange(next);
+    } else {
+      // Invalid / empty draft: revert to the last committed value.
+      setDraft(String(value));
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commit();
+      (e.target as HTMLInputElement).blur();
+    }
+  };
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -27,14 +64,13 @@ const NumberInput = ({ value, onChange, min = 0, max = 100, step = 1, label, uni
           <Input
             type="number"
             className="h-9 w-24 text-center font-mono pr-8"
-            value={value}
+            value={draft}
             min={min}
             max={max}
             step={step}
-            onChange={e => {
-              const v = parseFloat(e.target.value);
-              if (!isNaN(v)) onChange(Math.max(min, Math.min(max, v)));
-            }}
+            onChange={e => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={onKeyDown}
           />
           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-mono">{unit}</span>
         </div>
