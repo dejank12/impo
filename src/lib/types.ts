@@ -7,7 +7,7 @@ export type DeviceMode = 'simplex' | 'duplex';
  * fall back to the historical hardcoded defaults inside calcCoverDimensions.
  */
 export interface CoverSettings {
-  perfect?: { spineExtra?: number };                 // default 1
+  perfect?: { spineExtra?: number; flapsEnabled?: boolean; flapWidth?: number }; // spineExtra default 1
   perfectSawing?: { spineMultiplier?: number; spineExtra?: number }; // 1.15, 1
   hardcover?: {
     edgeInset?: number;        // -4

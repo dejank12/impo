@@ -5,7 +5,7 @@ import NumberInput from '@/components/NumberInput';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Settings, RotateCcw } from 'lucide-react';
 import { BindingType, CoverSettings } from '@/lib/types';
-import { DEFAULT_COVER_SETTINGS } from '@/lib/calculations';
+import { DEFAULT_COVER_SETTINGS, defaultFlapWidth } from '@/lib/calculations';
 
 interface CoverSectionProps {
   enabled: boolean;
@@ -15,17 +15,29 @@ interface CoverSectionProps {
   binding: BindingType;
   settings: CoverSettings;
   onSettingsChange: (s: CoverSettings) => void;
+  pdfWidth?: number;
 }
 
 const CoverSection = ({
   enabled, onEnabledChange, lamination, onLaminationChange,
-  binding, settings, onSettingsChange,
+  binding, settings, onSettingsChange, pdfWidth,
 }: CoverSectionProps) => {
   const { t } = useLanguage();
   const D = DEFAULT_COVER_SETTINGS;
 
-  const updatePerfect = (k: 'spineExtra', v: number) =>
+  const updatePerfect = (k: 'spineExtra' | 'flapWidth', v: number) =>
     onSettingsChange({ ...settings, perfect: { ...settings.perfect, [k]: v } });
+  const toggleFlaps = (v: boolean) => {
+    const current = settings.perfect ?? {};
+    const seededFlap =
+      v && current.flapWidth === undefined && pdfWidth
+        ? defaultFlapWidth(pdfWidth)
+        : current.flapWidth;
+    onSettingsChange({
+      ...settings,
+      perfect: { ...current, flapsEnabled: v, flapWidth: seededFlap },
+    });
+  };
   const updatePerfectSawing = (k: 'spineMultiplier' | 'spineExtra', v: number) =>
     onSettingsChange({ ...settings, perfectSawing: { ...settings.perfectSawing, [k]: v } });
   const updateHardcover = (k: keyof NonNullable<CoverSettings['hardcover']>, v: number) =>
@@ -80,12 +92,35 @@ const CoverSection = ({
               )}
 
               {binding === 'perfect' && (
-                <NumberInput
-                  label={t('settingSpineExtra')}
-                  value={settings.perfect?.spineExtra ?? D.perfect.spineExtra}
-                  onChange={v => updatePerfect('spineExtra', v)}
-                  min={0} max={10} step={0.5}
-                />
+                <>
+                  <NumberInput
+                    label={t('settingSpineExtra')}
+                    value={settings.perfect?.spineExtra ?? D.perfect.spineExtra}
+                    onChange={v => updatePerfect('spineExtra', v)}
+                    min={0} max={10} step={0.5}
+                  />
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      id="perfect-flaps"
+                      checked={!!settings.perfect?.flapsEnabled}
+                      onCheckedChange={v => toggleFlaps(!!v)}
+                    />
+                    <label htmlFor="perfect-flaps" className="text-sm cursor-pointer flex-1">
+                      {t('settingFlapsEnabled')}
+                    </label>
+                  </div>
+                  {settings.perfect?.flapsEnabled && (
+                    <NumberInput
+                      label={t('settingFlapWidth')}
+                      value={
+                        settings.perfect?.flapWidth ??
+                        (pdfWidth ? defaultFlapWidth(pdfWidth) : 0)
+                      }
+                      onChange={v => updatePerfect('flapWidth', v)}
+                      min={0} max={200} step={5}
+                    />
+                  )}
+                </>
               )}
 
               {binding === 'perfect-sawing' && (

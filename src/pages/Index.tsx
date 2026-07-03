@@ -377,6 +377,7 @@ const Index = () => {
                 binding={binding}
                 settings={coverSettings}
                 onSettingsChange={setCoverSettings}
+                pdfWidth={pdfInfo?.width}
               />
               {realCover && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm space-y-1">
