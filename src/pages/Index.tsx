@@ -653,6 +653,11 @@ const Index = () => {
           </TabsContent>
         </Tabs>
       </main>
+      <footer className="border-t bg-card mt-8">
+        <div className="container max-w-4xl py-6 flex items-center justify-center">
+          <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+        </div>
+      </footer>
     </div>
   );
 };
