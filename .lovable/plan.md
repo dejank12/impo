@@ -1,37 +1,25 @@
+
 ## Goal
 
-Make the mixed-orientation preview in suggestion cards match physical reality (like the reference mockup) instead of the abstract "two zones centered around a dashed line" rendering it has today.
+On first load the app looks incomplete — only the PDF import step shows. Change it so the entire workflow (Bleed → Binding → Paper → Signature → Cover → Device → Results) is visible from the start, but greyed out and non-interactive until the user either imports a PDF or fills in the manual dimensions/pages form (both paths already set `pdfInfo`).
 
-## What changes (visual)
+## Changes
 
-For `MixedSheetVisualization` in `src/components/SheetVisualization.tsx`:
+**`src/pages/Index.tsx`** — Imposition tab body only:
 
-1. Draw the sheet in true proportions (already does) and add a visible **margin band** on all four edges sized by the device's real margins:
-   - short-side margins (left/right when sheet is landscape) = `getEffectiveShortMargin(device, sw)`
-   - long-side margins (top/bottom) = `getLongAxisMargin(device) / 2` on each edge
-   - Shown as a hatched/lighter band so the user can see the printable area.
-   - Margin values labelled in mm in the corners (e.g. `11mm`, like the mockup).
+1. Remove the `{pdfInfo && (<>...</>)}` gate that currently hides everything after the PDF Import step.
+2. Wrap all downstream sections (Bleed, Binding, Book block paper, Signature sets, Cover, Print device, Calculate button, Results, Single paper check) in a single wrapper `<div>` that, when `!pdfInfo`, applies:
+   - `opacity-50`
+   - `pointer-events-none` (blocks clicks/inputs)
+   - `select-none`
+   - `aria-disabled="true"` and `inert` for a11y
+3. Above that wrapper (only when `!pdfInfo`), show a small muted hint line: *"Import a PDF or enter dimensions above to unlock the rest of the app."* (localized via existing translation system — add one new key `unlockHint` in `src/lib/translations.ts`).
+4. Keep the Calculate button's existing `disabled={!canCalculate}` logic — no change to calculation behavior.
+5. Ink Coverage tab is untouched.
 
-2. Place pages against the printable area instead of centering each zone:
-   - Zone A is pushed against its outer margin edge; Zone B is pushed against the opposite outer margin edge.
-   - Within a zone, pages are separated by the device's real gutter (currently they're flush).
-   - All slack collapses into a single visible gap at the guillotine cut — that gap matches the real leftover (e.g. 6mm for 205×297 on 750×530 HP Indigo).
+## Technical notes
 
-3. Draw the guillotine cut as a thin solid line at the actual cut position (between the two zones, not down the middle of the slack). Keep it red so it stays recognizable.
-
-4. Optionally label the slack gap in mm next to the cut line (e.g. `6mm`) so the user immediately sees how much room is left.
-
-5. Page rectangles keep the current Zone A blue / Zone B green colors and the rounded look.
-
-## What does NOT change
-
-- Calculation logic (`calcMixedImposition`, `calcMixedInterGaps`) is untouched — the imposition result is already correct; only the drawing is being fixed.
-- The non-mixed `SheetVisualization` is left alone for this pass (user complaint is specifically about the mixed card).
-- Suggestion list, results table, and tip text are untouched.
-
-## Files
-
-- `src/components/SheetVisualization.tsx` — rewrite the SVG section of `MixedSheetVisualization` (lines ~121–206) to compute and render margin band, edge-anchored zones, real gutters, true cut position, and corner/slack labels.
-- `src/lib/translations.ts` — add one short label key if we end up showing "slack" in the SVG (e.g. `slackAtCut`). EN + SR.
-
-No changes to types, calculations, or other components.
+- `pdfInfo` is already set by both the drag-and-drop path and the manual-entry path inside `PdfImport`, so the single `!pdfInfo` condition covers both unlock triggers the user described.
+- `inert` on the wrapper cleanly blocks focus/interaction for all nested inputs, selects, and buttons without touching each component individually.
+- Step numbers (`step++`) will keep counting correctly since sections are always rendered.
+- No changes to calculation logic, state, or component APIs.
