@@ -37,6 +37,45 @@ const PIXEL_CMY_THRESHOLD = 5;
 /** Page-level coverage threshold (%). Page is "color" if any of C/M/Y exceeds this. APFill-strict ≈ 0.05%. */
 const PAGE_COLOR_THRESHOLD_PERCENT = 0.05;
 
+/**
+ * Testable helper: walk raw CMYK pixmap samples and compute both
+ * DENSITY (mean ink per channel, %) and inked AREA % (share of pixels
+ * carrying any ink above the noise threshold). Density is what an 8% tint
+ * page reports as ~8%; area is what the same page reports as ~100%.
+ */
+export function measureCmykSamples(samples: Uint8Array | Uint8ClampedArray, stride: number) {
+  let totalPixels = 0;
+  let cSum = 0, mSum = 0, ySum = 0, kSum = 0;
+  let colorPixels = 0;
+  let inkedPixels = 0;
+  let maxCmyVal = 0;
+  for (let p = 0; p < samples.length; p += stride) {
+    const c = samples[p];
+    const m = samples[p + 1];
+    const y = samples[p + 2];
+    const k = samples[p + 3];
+    totalPixels++;
+    cSum += c; mSum += m; ySum += y; kSum += k;
+    const peakCmy = Math.max(c, m, y);
+    if (peakCmy > maxCmyVal) maxCmyVal = peakCmy;
+    if (peakCmy > PIXEL_CMY_THRESHOLD) colorPixels++;
+    if (Math.max(peakCmy, k) > PIXEL_CMY_THRESHOLD) inkedPixels++;
+  }
+  const denom = totalPixels * 255 || 1;
+  return {
+    totalPixels,
+    colorPixels,
+    inkedPixels,
+    maxCmyVal,
+    cyanPct: (cSum / denom) * 100,
+    magentaPct: (mSum / denom) * 100,
+    yellowPct: (ySum / denom) * 100,
+    blackPct: (kSum / denom) * 100,
+    colorRatioPct: totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0,
+    inkedAreaPct: totalPixels > 0 ? (inkedPixels / totalPixels) * 100 : 0,
+  };
+}
+
 // ---- MuPDF lazy loader ----------------------------------------------------
 
 let mupdfPromise: Promise<typeof import('mupdf')> | null = null;
@@ -85,32 +124,13 @@ export async function analyzePdfColors(
       const alpha = pixmap.getAlpha();
       const stride = numComponents + alpha;
 
-      let totalPixels = 0;
-      let cSum = 0, mSum = 0, ySum = 0, kSum = 0;
-      let colorPixels = 0;
-      let maxCmyVal = 0;
-
-      for (let p = 0; p < samples.length; p += stride) {
-        // Raw weighted samples — matches APFill within ~3% on all channels.
-        const c = samples[p];
-        const m = samples[p + 1];
-        const y = samples[p + 2];
-        const k = samples[p + 3];
-        totalPixels++;
-        cSum += c;
-        mSum += m;
-        ySum += y;
-        kSum += k;
-        const peak = Math.max(c, m, y);
-        if (peak > maxCmyVal) maxCmyVal = peak;
-        if (peak > PIXEL_CMY_THRESHOLD) colorPixels++;
-      }
-
-      const denom = totalPixels * 255 || 1;
-      const cyanPct = (cSum / denom) * 100;
-      const magentaPct = (mSum / denom) * 100;
-      const yellowPct = (ySum / denom) * 100;
-      const mupdfBlackPct = (kSum / denom) * 100;
+      const m = measureCmykSamples(samples, stride);
+      const { totalPixels, colorPixels, maxCmyVal } = m;
+      const cyanPct = m.cyanPct;
+      const magentaPct = m.magentaPct;
+      const yellowPct = m.yellowPct;
+      const mupdfBlackPct = m.blackPct;
+      const inkedAreaPct = m.inkedAreaPct;
       // K is measured from the same DeviceCMYK pixmap as C/M/Y. Matches APFill
       // within ~1%. The previous Ghostscript inkcov pipeline applied
       // black-generation/UCR during separation and inflated K ~4× on
@@ -138,6 +158,10 @@ export async function analyzePdfColors(
         magenta: Math.round(magentaFinal * 1000) / 1000,
         yellow: Math.round(yellowFinal * 1000) / 1000,
         black: Math.round(blackPct * 1000) / 1000,
+        // Inked-area is always measured from the pixmap — an APFill XLS
+        // override deliberately does NOT touch this field (density and
+        // area are different quantities).
+        inkedAreaPct: Math.round(inkedAreaPct * 100) / 100,
         source: kSource,
         reason: isColor
           ? `CMY coverage C=${cyanFinal.toFixed(3)}% M=${magentaFinal.toFixed(3)}% Y=${yellowFinal.toFixed(3)}%` +
