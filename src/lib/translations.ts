@@ -555,7 +555,7 @@ export const translations = {
     height: 'Visina',
     digital: 'Digital',
     offset: 'Ofset',
-    gripper: 'Hvataljka',
+    gripper: 'Grajfer',
     colorBar: 'Kontrolna traka',
     gutter: 'Razmak',
     maxSheet: 'Maks. tabak',
