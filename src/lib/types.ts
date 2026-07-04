@@ -142,6 +142,14 @@ export interface PageColorResult {
   magenta?: number;
   yellow?: number;
   black?: number;
+  /**
+   * Inked AREA % (0–100): share of page pixels carrying ANY ink
+   * (max(C,M,Y,K) > threshold). A 10% tint counts as 100 here — this is
+   * the "how full is the page" number that APFill's common-coverage ratio
+   * and most online calculators report. Always measured from the pixmap;
+   * an APFill XLS override does NOT replace this field.
+   */
+  inkedAreaPct?: number;
   /** Where the verdict came from. */
   source?: ColorDetectionSource;
   /** Human-readable reason. */
