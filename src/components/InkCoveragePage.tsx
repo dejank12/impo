@@ -1164,26 +1164,42 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       <tr className="border-b bg-muted/30">
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailPage')}</th>
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailVerdict')}</th>
-                        <th className="text-right py-2 px-3 font-semibold text-cyan-600 dark:text-cyan-400">{t('detailCyan')}</th>
-                        <th className="text-right py-2 px-3 font-semibold text-pink-600 dark:text-pink-400">{t('detailMagenta')}</th>
-                        <th className="text-right py-2 px-3 font-semibold text-yellow-600 dark:text-yellow-400">{t('detailYellow')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-cyan-600 dark:text-cyan-400 cursor-help" title={t('detailDensityTooltip')}>{t('detailCyan')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-pink-600 dark:text-pink-400 cursor-help" title={t('detailDensityTooltip')}>{t('detailMagenta')}</th>
+                        <th className="text-right py-2 px-3 font-semibold text-yellow-600 dark:text-yellow-400 cursor-help" title={t('detailDensityTooltip')}>{t('detailYellow')}</th>
                         <th
                           className="text-right py-2 px-3 font-semibold text-foreground cursor-help"
                           title={t('detailKTooltip')}
                         >
                           {t('detailK')}
                         </th>
+                        <th
+                          className="text-right py-2 px-3 font-semibold text-primary cursor-help"
+                          title={t('detailInkedAreaTooltip')}
+                        >
+                          {t('detailInkedArea')}
+                        </th>
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailSource')}</th>
                         <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{t('detailReason')}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {pageResults.map(p => (
+                      {pageResults.map(p => {
+                        const c = p.cyan ?? 0;
+                        const m = p.magenta ?? 0;
+                        const y = p.yellow ?? 0;
+                        const k = p.black ?? (p.kInk !== undefined ? p.kInk * 100 : 0);
+                        const densTotal = c + m + y + k;
+                        const cmyClose = Math.abs(c - m) <= 3 && Math.abs(m - y) <= 3 && Math.abs(c - y) <= 3;
+                        const isRichBlack = densTotal > 240 || (cmyClose && k > 20);
+                        const richBlackTitle = t('richBlackBadgeTooltip').replace('{total}', densTotal.toFixed(1));
+                        return (
                         <tr key={p.pageNumber} className="border-b last:border-0 hover:bg-muted/20">
                           <td className="py-1.5 px-3 font-mono">{p.pageNumber}</td>
                           <td className="py-1.5 px-3">
-                            {p.isColor ? (
-                              <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {p.isColor ? (
+                                <>
                                 <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
                                   {t('verdictColor')}
                                 </Badge>
@@ -1195,12 +1211,21 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                                     {t('kOnlyCandidatesBadge')}
                                   </Badge>
                                 )}
-                              </div>
-                            ) : (
-                              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
-                                {t('verdictKOnly')}
-                              </Badge>
-                            )}
+                                </>
+                              ) : (
+                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
+                                  {t('verdictKOnly')}
+                                </Badge>
+                              )}
+                              {isRichBlack && (
+                                <Badge
+                                  title={richBlackTitle}
+                                  className="bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30 hover:bg-red-500/20"
+                                >
+                                  {t('richBlackBadge')}
+                                </Badge>
+                              )}
+                            </div>
                           </td>
                           <td className="py-1.5 px-3 font-mono text-right">
                             {p.cyan !== undefined ? p.cyan.toFixed(2) : '—'}
@@ -1213,6 +1238,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                           </td>
                           <td className="py-1.5 px-3 font-mono text-right">
                             {p.black !== undefined ? p.black.toFixed(2) : (p.kInk !== undefined ? (p.kInk * 100).toFixed(2) : '—')}
+                          </td>
+                          <td className="py-1.5 px-3 font-mono text-right text-primary">
+                            {p.inkedAreaPct !== undefined ? p.inkedAreaPct.toFixed(2) : '—'}
                           </td>
                           <td className="py-1.5 px-3 font-mono text-muted-foreground">
                             {p.source === 'apfill-xls' ? (
@@ -1231,7 +1259,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                             {p.reason ?? '—'}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
