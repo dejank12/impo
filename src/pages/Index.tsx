@@ -116,7 +116,10 @@ const loadJSON = <T,>(key: string, fallback: T): T => {
   }
 };
 
-const loadCoverSettings = (key: string): CoverSettings => loadJSON<CoverSettings>(key, {});
+const loadCoverSettings = (key: string): CoverSettings => {
+  const v = loadJSON<CoverSettings | null>(key, null);
+  return v && typeof v === 'object' ? v : {};
+};
 const loadDevices = (key: string): PrintDevice[] => {
   const v = loadJSON<PrintDevice[] | null>(key, null);
   return Array.isArray(v) && v.length > 0 ? v : defaultDevices;
@@ -548,7 +551,7 @@ const Index = () => {
             </section>
 
             {/* Step — Signature sets (only for sawing/hardcover) */}
-            {showSignature && selectedPaper && (
+            {showSignature && selectedPaper && pdfInfo && (
               <section className="space-y-3">
                 <StepHeader number={step++} title={t('signatureSets')} />
                 <SignatureSection
