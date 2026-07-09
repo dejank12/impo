@@ -548,7 +548,7 @@ const Index = () => {
             </section>
 
             {/* Step — Signature sets (only for sawing/hardcover) */}
-            {showSignature && selectedPaper && (
+            {showSignature && selectedPaper && pdfInfo && (
               <section className="space-y-3">
                 <StepHeader number={step++} title={t('signatureSets')} />
                 <SignatureSection
