@@ -125,6 +125,7 @@ export type ColorDetectionSource =
   | 'vector'
   | 'raster'
   | 'mupdf-cmyk'
+  | 'mupdf-rgb-chroma'          // colour verdict from RGB chroma, density from CMYK pixmap
   | 'mupdf-cmyk+gs-k'           // legacy: kept for back-compat parsing
   | 'mupdf-cmyk+gs-press-k'
   | 'apfill-xls';
@@ -150,6 +151,22 @@ export interface PageColorResult {
    * an APFill XLS override does NOT replace this field.
    */
   inkedAreaPct?: number;
+  /**
+   * Share of page pixels (%) that are genuinely CHROMATIC, measured from a
+   * DeviceRGB render as max(R,G,B) − min(R,G,B) > threshold. This — not the
+   * CMYK pixmap — is what decides `isColor`. A neutral (grey/black) pixel has
+   * zero chroma no matter how the renderer chooses to separate it into CMYK.
+   */
+  chromaAreaPct?: number;
+  /** Largest per-pixel chroma seen (0–1). Near 0 on a purely neutral page. */
+  maxChroma?: number;
+  /**
+   * Page blends in DeviceRGB (`/Group << /CS /DeviceRGB /S /Transparency >>`),
+   * typically a leftover from a PitStop/Acrobat RGB→CMYK conversion. The colour
+   * verdict is unaffected (chroma is measured pre-separation) but the density
+   * figures read low, so the UI warns.
+   */
+  rgbBlendingGroup?: boolean;
   /** Where the verdict came from. */
   source?: ColorDetectionSource;
   /** Human-readable reason. */

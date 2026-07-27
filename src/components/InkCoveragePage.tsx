@@ -16,7 +16,7 @@ import PaperSelector from '@/components/PaperSelector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
-import { detectColorSpace, analyzePdfColors, composeSheets, composeSides, type CmykOverride } from '@/lib/inkAnalysis';
+import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, type CmykOverride } from '@/lib/inkAnalysis';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
 import { extractPageBox } from '@/lib/pdfBoxParser';
@@ -40,6 +40,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [pdfFileName, setPdfFileName] = useState<string>('');
   const [pdfPages, setPdfPages] = useState(0);
   const [colorSpace, setColorSpace] = useState<DetectedColorSpace | null>(null);
+  const [rgbBlendGroup, setRgbBlendGroup] = useState(false);
   const [binding, setBinding] = useState<BindingType>('perfect');
   const [papers, setPapers] = useState<PaperType[]>(defaultPapers);
   const [selectedPaperId, setSelectedPaperId] = useState(defaultPapers[0].id);
@@ -217,6 +218,11 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     setPdfFileName(file.name);
     setPageResults(null);
     setSheetResults(null);
+    // Leftover DeviceRGB blending group (typical after a PitStop RGB→CMYK
+    // conversion). Doesn't affect the colour verdict, but drags density down.
+    detectRgbBlendingGroup(arrayBuffer.slice(0))
+      .then(setRgbBlendGroup)
+      .catch(() => setRgbBlendGroup(false));
 
     // Get page count + page-1 dimensions via pdfjs (pts → mm)
     const pdfjsLib = await import('pdfjs-dist');
@@ -742,6 +748,16 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <Info className="h-4 w-4 text-blue-500" />
                 <AlertDescription className="text-sm">
                   {t('grayscaleNote')} <strong>{t('grayscale')}</strong> {t('grayscaleNote2')}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {rgbBlendGroup && (
+              <Alert className="border-amber-500/50 bg-amber-500/5">
+                <AlertTriangle className="h-4 w-4 text-amber-500" />
+                <AlertDescription className="text-sm">
+                  <strong>{t('rgbGroupTitle')}</strong> {t('rgbGroupBody')}
+                  <span className="mt-1 block text-muted-foreground">{t('rgbGroupFix')}</span>
                 </AlertDescription>
               </Alert>
             )}

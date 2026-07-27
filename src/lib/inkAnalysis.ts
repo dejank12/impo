@@ -36,6 +36,15 @@ const RENDER_DPI = 150;
 const PIXEL_CMY_THRESHOLD = 5;
 /** Page-level coverage threshold (%). Page is "color" if any of C/M/Y exceeds this. APFill-strict ≈ 0.05%. */
 const PAGE_COLOR_THRESHOLD_PERCENT = 0.05;
+/**
+ * Per-pixel chroma threshold (out of 255) in the DeviceRGB render.
+ * Measured on real PitStop-converted files: neutral pages top out at a chroma
+ * of 5 (pure anti-aliasing noise) while genuinely coloured pages reach 105–172.
+ * 10 sits in that 20× gap with room to spare.
+ */
+const PIXEL_CHROMA_THRESHOLD = 10;
+/** Page is "colour" when this share (%) of its pixels are chromatic. */
+const PAGE_CHROMA_AREA_THRESHOLD_PERCENT = 0.05;
 
 /**
  * Testable helper: walk raw CMYK pixmap samples and compute both
@@ -74,6 +83,98 @@ export function measureCmykSamples(samples: Uint8Array | Uint8ClampedArray, stri
     colorRatioPct: totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0,
     inkedAreaPct: totalPixels > 0 ? (inkedPixels / totalPixels) * 100 : 0,
   };
+}
+
+/**
+ * Testable helper: walk raw DeviceRGB pixmap samples and measure CHROMA —
+ * how far each pixel departs from neutral grey, as max(R,G,B) − min(R,G,B).
+ *
+ * This is the colour verdict, and it is deliberately taken BEFORE any CMYK
+ * separation. Black generation / UCR / GCR are rendering-intent decisions, not
+ * properties of the document: the same neutral black can separate to K-only or
+ * to a four-colour composite depending on the profile in play. Chroma cannot be
+ * fooled that way — a grey pixel is grey in every colour space.
+ *
+ * Also returns `neutralInkPct`, the ink a neutral page carries
+ * (mean(255 − luma) / 255), which is the honest K figure for such a page.
+ */
+export function measureRgbChroma(samples: Uint8Array | Uint8ClampedArray, stride: number) {
+  let totalPixels = 0;
+  let chromaticPixels = 0;
+  let maxChroma = 0;
+  let inkSum = 0;
+  for (let p = 0; p < samples.length; p += stride) {
+    const r = samples[p];
+    const g = samples[p + 1];
+    const b = samples[p + 2];
+    const hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    const lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const chroma = hi - lo;
+    totalPixels++;
+    inkSum += 255 - (r + g + b) / 3;
+    if (chroma > maxChroma) maxChroma = chroma;
+    if (chroma > PIXEL_CHROMA_THRESHOLD) chromaticPixels++;
+  }
+  return {
+    totalPixels,
+    chromaticPixels,
+    maxChroma,
+    chromaAreaPct: totalPixels > 0 ? (chromaticPixels / totalPixels) * 100 : 0,
+    neutralInkPct: totalPixels > 0 ? (inkSum / (totalPixels * 255)) * 100 : 0,
+  };
+}
+
+/**
+ * Does this page carry a transparency group that blends in DeviceRGB —
+ * i.e. `/Group << /CS /DeviceRGB /S /Transparency /Type /Group >>`?
+ *
+ * Why this matters: PitStop (and Acrobat) convert page CONTENT to CMYK but
+ * routinely leave the page group's blending space at DeviceRGB. A spec-
+ * compliant renderer must then composite that page in RGB, so clean `0 0 0 1 k`
+ * text makes a round trip through RGB and comes back as composite black. The
+ * file looks CMYK and measures like RGB. Ghostscript (APFill's backend) takes a
+ * different route, which is why APFill and Imposinator disagree on such files.
+ *
+ * Chroma-based classification is immune to this, but the DENSITY numbers still
+ * drift low, so we surface it as a warning rather than silently absorbing it.
+ *
+ * Read via MuPDF's object API, NOT a raw byte scan: any PDF 1.5+ writer may put
+ * page dictionaries inside a compressed /ObjStm, where a regex over the file
+ * bytes sees nothing at all.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function pageHasRgbBlendingGroup(page: any): boolean {
+  try {
+    const obj = page.getObject?.();
+    if (!obj) return false;
+    const dict = obj.resolve ? obj.resolve() : obj;
+    const group = dict?.get?.('Group');
+    if (!group || group.isNull?.()) return false;
+    const g = group.resolve ? group.resolve() : group;
+    if (!g || g.isNull?.()) return false;
+    const s = g.get?.('S');
+    const cs = g.get?.('CS');
+    return String(s ?? '') === '/Transparency' && String(cs ?? '') === '/DeviceRGB';
+  } catch {
+    return false;
+  }
+}
+
+/** True when ANY page blends in DeviceRGB. See {@link pageHasRgbBlendingGroup}. */
+export async function detectRgbBlendingGroup(data: ArrayBuffer): Promise<boolean> {
+  const mupdf = await loadMupdf();
+  const doc = mupdf.Document.openDocument(new Uint8Array(data), 'application/pdf');
+  try {
+    for (let i = 0; i < doc.countPages(); i++) {
+      const page = doc.loadPage(i);
+      const hit = pageHasRgbBlendingGroup(page);
+      page.destroy();
+      if (hit) return true;
+    }
+    return false;
+  } finally {
+    doc.destroy();
+  }
 }
 
 // ---- MuPDF lazy loader ----------------------------------------------------
@@ -118,6 +219,15 @@ export async function analyzePdfColors(
 
     let result: PageColorResult;
     try {
+      // --- 1. Colour verdict: DeviceRGB chroma, before any separation -------
+      const rgbPixmap = page.toPixmap(matrix, ColorSpace.DeviceRGB, false);
+      const rgb = measureRgbChroma(
+        rgbPixmap.getPixels(),
+        rgbPixmap.getNumberOfComponents() + rgbPixmap.getAlpha()
+      );
+      rgbPixmap.destroy();
+
+      // --- 2. Density: DeviceCMYK pixmap (the validated measurement) --------
       const pixmap = page.toPixmap(matrix, ColorSpace.DeviceCMYK, false);
       const samples = pixmap.getPixels();
       const numComponents = pixmap.getNumberOfComponents(); // should be 4 (CMYK)
@@ -125,33 +235,39 @@ export async function analyzePdfColors(
       const stride = numComponents + alpha;
 
       const m = measureCmykSamples(samples, stride);
-      const { totalPixels, colorPixels, maxCmyVal } = m;
-      const cyanPct = m.cyanPct;
-      const magentaPct = m.magentaPct;
-      const yellowPct = m.yellowPct;
-      const mupdfBlackPct = m.blackPct;
+      const { maxCmyVal } = m;
       const inkedAreaPct = m.inkedAreaPct;
-      // K is measured from the same DeviceCMYK pixmap as C/M/Y. Matches APFill
-      // within ~1%. The previous Ghostscript inkcov pipeline applied
-      // black-generation/UCR during separation and inflated K ~4× on
-      // RGB-source pages; rejected.
-      const apf = apfillOverride?.get(i + 1);
-      const cyanFinal     = apf ? apf.C : cyanPct;
-      const magentaFinal  = apf ? apf.M : magentaPct;
-      const yellowFinal   = apf ? apf.Y : yellowPct;
-      const blackPct      = apf ? apf.K : mupdfBlackPct;
-      const kSource: ColorDetectionSource = apf ? 'apfill-xls' : 'mupdf-cmyk';
-      const colorRatioPct = totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0;
 
-      const isColor =
-        cyanFinal    > PAGE_COLOR_THRESHOLD_PERCENT ||
-        magentaFinal > PAGE_COLOR_THRESHOLD_PERCENT ||
-        yellowFinal  > PAGE_COLOR_THRESHOLD_PERCENT;
+      const apf = apfillOverride?.get(i + 1);
+      const isColor = apf
+        ? Math.max(apf.C, apf.M, apf.Y) > PAGE_COLOR_THRESHOLD_PERCENT
+        : rgb.chromaAreaPct > PAGE_CHROMA_AREA_THRESHOLD_PERCENT;
+
+      // On a NEUTRAL page the true CMY is zero by definition. Reporting the
+      // CMYK pixmap's numbers there would be a confident wrong answer: if the
+      // page carries an RGB blending group, MuPDF re-separates neutral black
+      // into a composite and invents several percent of C/M/Y that no press
+      // will ever lay down. Zero it, and take K from the neutral render.
+      const cyanFinal    = apf ? apf.C : (isColor ? m.cyanPct    : 0);
+      const magentaFinal = apf ? apf.M : (isColor ? m.magentaPct : 0);
+      const yellowFinal  = apf ? apf.Y : (isColor ? m.yellowPct  : 0);
+      const blackPct     = apf ? apf.K : (isColor ? m.blackPct   : rgb.neutralInkPct);
+
+      const kSource: ColorDetectionSource = apf ? 'apfill-xls' : 'mupdf-rgb-chroma';
+
+      const chromaNote =
+        `chroma ${rgb.chromaAreaPct.toFixed(3)}% of pixels, peak ${(rgb.maxChroma / 255 * 100).toFixed(1)}%`;
+      const rgbGroup = pageHasRgbBlendingGroup(page);
 
       result = {
         pageNumber: i + 1,
         isColor,
-        colorPixelRatio: Math.round(colorRatioPct * 100) / 100,
+        rgbBlendingGroup: rgbGroup,
+        // Share of genuinely chromatic pixels — not the CMYK pixmap's count,
+        // which counts composite-black text as "colour".
+        colorPixelRatio: Math.round(rgb.chromaAreaPct * 100) / 100,
+        chromaAreaPct: Math.round(rgb.chromaAreaPct * 1000) / 1000,
+        maxChroma: Math.round((rgb.maxChroma / 255) * 10000) / 10000,
         maxCmy: Math.round((maxCmyVal / 255) * 10000) / 10000,
         kInk: Math.round((blackPct / 100) * 10000) / 10000,
         cyan: Math.round(cyanFinal * 1000) / 1000,
@@ -163,11 +279,14 @@ export async function analyzePdfColors(
         // area are different quantities).
         inkedAreaPct: Math.round(inkedAreaPct * 100) / 100,
         source: kSource,
-        reason: isColor
-          ? `CMY coverage C=${cyanFinal.toFixed(3)}% M=${magentaFinal.toFixed(3)}% Y=${yellowFinal.toFixed(3)}%` +
-            (apf ? ' (imported from APFill XLS)' : ' (MuPDF CMYK pixmap)')
-          : `K-only (CMY all < ${PAGE_COLOR_THRESHOLD_PERCENT}%)` +
-            (apf ? ' (imported from APFill XLS)' : ' (MuPDF CMYK pixmap)'),
+        reason: apf
+          ? (isColor
+              ? `CMY coverage C=${cyanFinal.toFixed(3)}% M=${magentaFinal.toFixed(3)}% Y=${yellowFinal.toFixed(3)}% (imported from APFill XLS)`
+              : 'K-only (imported from APFill XLS)')
+          : (isColor
+              ? `Colour: ${chromaNote}`
+              : `K-only: neutral render, ${chromaNote}`)
+            + (rgbGroup ? ' · RGB blending group — density reads low' : ''),
       };
 
       pixmap.destroy();
