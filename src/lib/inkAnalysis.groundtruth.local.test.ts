@@ -68,6 +68,29 @@ describe.skipIf(!HAVE_PDF)('28-pgs.pdf vs APFill (local only)', () => {
 
     expect(got).toEqual(want);
 
+    // Density parity with APFill. Before the blend-space repair this was
+    // 1.246; classifying by chroma alone but deriving K from the RGB render
+    // still left 0.644. Repairing the blend space and keeping K from the
+    // CMYK pixmap gives 0.199.
+    expect(kErr / 28).toBeLessThan(0.3);
+
+    // Pages 1, 2 and 21 are known outliers; the other 25 sit inside a quarter
+    // of a percent.
+    //
+    // Page 1  K 2.06 vs 1.47, and its CMY reads about a third of APFill's — the
+    //         one page where the UNrepaired render matched APFill exactly.
+    // Page 2  K 2.26 vs 2.63.
+    // Page 21 K 5.29 vs 6.90, the largest gap in the document.
+    //
+    // The cause is NOT established. Page 1 carries an image XObject while pages
+    // 2 and 21 are text-only, so a single "images composite differently" story
+    // does not cover them. Left as a known, bounded discrepancy rather than
+    // tuned away — if this list changes, find out why before editing it.
+    const outliers = res.filter(
+      (r) => Math.abs((r.black ?? 0) - APFILL[r.pageNumber][3]) > 0.25
+    ).map((r) => r.pageNumber);
+    expect(outliers).toEqual([1, 2, 21]);
+
     // no phantom CMY on neutral pages
     for (const r of res.filter((x) => !x.isColor)) {
       expect(r.cyan).toBe(0);

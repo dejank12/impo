@@ -48,10 +48,17 @@ describe('RGB blending group (PitStop leftover)', () => {
     expect(withGroup.yellow).toBe(0);
     expect(withGroup.black).toBeGreaterThan(0);
 
-    // Control: identical content, no group. Must agree with the bug case.
+    // Control: identical content, no group. After the repair the two agree to
+    // well under a tenth of a percent — not exactly, because a repaired page
+    // still composites through a transparency group (isolated/knockout
+    // semantics) whereas the control has none at all. Before the fix these two
+    // pages disagreed by several percent on every channel.
     expect(noGroup.isColor).toBe(false);
     expect(noGroup.rgbBlendingGroup).toBe(false);
-    expect(withGroup.black).toBeCloseTo(noGroup.black!, 0);
+    expect(Math.abs(withGroup.black! - noGroup.black!)).toBeLessThan(0.2);
+
+    // The repair must not leak into the file the caller handed us.
+    expect(await detectRgbBlendingGroup(load())).toBe(true);
 
     // Real colour still detected, group or no group.
     expect(colour.isColor).toBe(true);

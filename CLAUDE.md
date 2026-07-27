@@ -106,11 +106,60 @@ by page count, solves `setsA·S + setsB·(S+4) = totalPages`, shrinking `S` whil
 A staleness banner (`:754`) compares `lastCalcParams` to current inputs.
 
 ## Ink analysis (Color Whisperer tab)
-- Renders with **MuPDF WASM** (`import('mupdf')`, lazy) at **150 DPI**, straight to a
-  `DeviceCMYK` pixmap. Not pdf.js.
+- Renders with **MuPDF WASM** (`import('mupdf')`, lazy) at **150 DPI**. Not pdf.js.
 - **Ghostscript `inkcov` was tried and rejected** — black generation/UCR inflated K ~4× on
-  RGB-source pages. Current K comes from the same CMYK pixmap and matches APFill within ~1 %.
-  Do not reintroduce the gs path.
+  RGB-source pages. Do not reintroduce the gs path.
+
+### The colour verdict comes from RGB chroma, never from the CMYK separation
+Black generation / UCR / GCR are **rendering-intent decisions, not properties of the
+document**: the same neutral black separates to K-only under one profile and to a
+four-colour composite under another. So "is this page colour?" is asked of a **DeviceRGB**
+render, as `max(R,G,B) − min(R,G,B)` (`measureRgbChroma`), *before* any separation. A grey
+pixel is grey in every colour space. Density still comes from the DeviceCMYK pixmap.
+
+Real numbers from the job that forced this (`28-pgs.pdf`, 2026-07-27): neutral pages peak at
+a chroma of **5** (anti-aliasing noise), genuinely coloured pages reach **105–172**. The
+threshold of 10 sits in that gap.
+
+### ⚠️ The RGB-blending-group trap (PitStop leftover)
+PitStop and Acrobat convert page CONTENT to CMYK but routinely leave the page's transparency
+group blending in RGB:
+```
+/Group << /CS /DeviceRGB /S /Transparency /Type /Group >>
+```
+A conforming renderer must then composite that page **in RGB**, so clean `0 0 0 1 k` text
+round-trips through RGB and comes back as composite black (C≈M≈Y≈K≈173/255). The file *looks*
+CMYK and *measures* like RGB. Ghostscript (APFill's backend) does not take that route — which
+is why APFill and Imposinator disagreed on such files, and why **all 28 pages of that job read
+as colour when only 3 were.**
+
+`normalizeBlendSpaceToCmyk()` repairs it **in memory before rendering** (sets `/CS`, does not
+delete `/Group` — a soft mask elsewhere may depend on the group's semantics). The caller's
+ArrayBuffer is untouched; there's a test asserting that.
+
+Measured effect on that job — phantom CMY summed over its 25 neutral pages, and mean |ΔK| vs
+APFill:
+
+| | phantom CMY | mean \|ΔK\| |
+|---|---|---|
+| unrepaired | 69.02 | 1.246 |
+| chroma classification only | 0 (clamped) | 0.644 |
+| **blend space repaired** | **0.00 (genuinely)** | **0.199** |
+
+Consequences worth remembering:
+- **Take K from the CMYK pixmap, not the RGB render.** Deriving it from RGB reads ~15 % low —
+  that was an interim workaround and removing it is what took ΔK from 0.644 to 0.199.
+- **CMY is clamped to 0 on a chroma-neutral page.** After the repair it already measures 0,
+  but the clamp still earns its place on files whose composite black comes from something we
+  don't repair (ICC output intent, Form XObject groups — those are NOT handled).
+- The repair is a **deliberate, flagged deviation** from spec compositing. The file is
+  self-contradictory and RIPs disagree about it; this reading matches APFill and the operator's
+  intent. The UI says so, in both languages.
+- **Detect the group via MuPDF's object API, never a byte scan** — any PDF 1.5+ writer may put
+  page dicts in a compressed `/ObjStm` where a regex over the file sees nothing. A test asserts
+  the byte-scan approach misses the fixture.
+- Known unexplained outliers on that job: pages **1, 2, 21** (ΔK 0.59 / 0.37 / 1.62). Page 1
+  has an image XObject, 2 and 21 are text-only, so there is no single story. Not tuned away.
 - **Density vs inked area are different quantities and both are reported.** An 8 % flat tint =
   ~8 % density but ~100 % area. `measureCmykSamples()` is pure and unit-tested; keep it that way.
 - APFill `.xls` can override C/M/Y/K — deliberately **not** `inkedAreaPct`.
