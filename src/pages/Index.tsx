@@ -18,7 +18,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance } from '@/lib/calculations';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
@@ -665,12 +665,15 @@ const Index = () => {
                       : 'perfect';
                     const bookName = (pdfInfo.fileName ?? '').replace(/\.pdf$/i, '');
                     const handleOpen = () => {
+                      // CoverLab takes the block thickness as typed and adds its own
+                      // cover allowance, so hand it the SEWN thickness (Rt × 1.15 for
+                      // sawing/hardcover) — not the raw block, or its spine comes out short.
                       const params = new URLSearchParams({
                         book: bookName,
                         pages: String(pdfInfo.pages),
                         w: String(pdfInfo.width),
                         h: String(pdfInfo.height),
-                        t: Rt.toFixed(2),
+                        t: coverLabBlockThickness(Rt, binding, coverSettings).toFixed(2),
                         bind: bindParam,
                       });
                       if (binding === 'perfect' && coverSettings.perfect?.flapsEnabled) {

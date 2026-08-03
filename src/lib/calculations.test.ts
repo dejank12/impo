@@ -10,6 +10,8 @@ import {
   resolveDeviceMode,
   defaultFlapWidth,
   hardcoverSpineAllowance,
+  blockSpineMultiplier,
+  coverLabBlockThickness,
 } from './calculations';
 import type { PrintDevice, PaperSize, PdfInfo } from './types';
 
@@ -269,6 +271,30 @@ describe('calcSpineThickness / calcCoverDimensions', () => {
     }).wr;
     // 1.15 x 10 vs 1.00 x 10
     expect(base - unswollen).toBeCloseTo(1.5, 6);
+  });
+
+  it('CoverLab gets the sewn block thickness, so both apps land on the same spine', () => {
+    const Rt = calcSpineThickness(200, 0.1); // 10 raw
+    // milled perfect: nothing to add
+    expect(coverLabBlockThickness(Rt, 'perfect')).toBeCloseTo(10, 6);
+    // sewn: folded sets swell the block
+    expect(coverLabBlockThickness(Rt, 'perfect-sawing')).toBeCloseTo(11.5, 6);
+    expect(coverLabBlockThickness(Rt, 'hardcover')).toBeCloseTo(11.5, 6);
+    // CoverLab then adds its own allowance (perfect +1, hc flat +4) to what it is given.
+    // Those totals must equal the spine Imposinator shows.
+    expect(coverLabBlockThickness(Rt, 'perfect') + 1).toBeCloseTo(11, 6);
+    expect(coverLabBlockThickness(Rt, 'hardcover') + hardcoverSpineAllowance()).toBeCloseTo(15.5, 6);
+  });
+
+  it('blockSpineMultiplier only swells sewn bindings', () => {
+    expect(blockSpineMultiplier('perfect')).toBe(1);
+    expect(blockSpineMultiplier('saddle-stitch')).toBe(1);
+    expect(blockSpineMultiplier('spiral')).toBe(1);
+    expect(blockSpineMultiplier('free-bind')).toBe(1);
+    expect(blockSpineMultiplier('perfect-sawing')).toBeCloseTo(1.15, 6);
+    expect(blockSpineMultiplier('hardcover')).toBeCloseTo(1.15, 6);
+    // and it honours an override
+    expect(blockSpineMultiplier('hardcover', { hardcover: { spineMultiplier: 1.3 } })).toBeCloseTo(1.3, 6);
   });
 
   it('calcRealDimensions is stable for perfect binding', () => {

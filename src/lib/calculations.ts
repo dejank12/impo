@@ -69,6 +69,31 @@ export function hardcoverSpineAllowance(settings?: CoverSettings): number {
   return s.spineType === 'round' ? s.roundExtra : s.footExtra;
 }
 
+/** Block-assembly spine multiplier. Sewn blocks (sawing, hardcover) are built from
+ *  folded sets joined together, which swells the spine above the raw
+ *  (pages/2 × paperThickness) figure; a milled perfect-bound block does not.
+ *  This is a property of the BLOCK — the cover allowance is added separately. */
+export function blockSpineMultiplier(binding: BindingType, settings?: CoverSettings): number {
+  switch (binding) {
+    case 'perfect-sawing':
+      return settings?.perfectSawing?.spineMultiplier ?? DEFAULT_COVER_SETTINGS.perfectSawing.spineMultiplier;
+    case 'hardcover':
+      return resolveHardcover(settings).spineMultiplier;
+    default:
+      return 1;
+  }
+}
+
+/** True block thickness handed to CoverLab: the raw block plus any sewing swell,
+ *  WITHOUT a cover allowance — CoverLab adds its own allowance per cover type. */
+export function coverLabBlockThickness(
+  rawSpine: number,
+  binding: BindingType,
+  settings?: CoverSettings
+): number {
+  return blockSpineMultiplier(binding, settings) * rawSpine;
+}
+
 /** Default flap width for perfect-bind covers: 50% of book block width,
  *  rounded to the nearest 5 mm (e.g. 50, 55, 60, 65...). */
 export function defaultFlapWidth(blockWidthMm: number): number {
