@@ -210,7 +210,7 @@ export const translations = {
     settingSpineMultiplier: 'Spine multiplier',
     settingEdgeInset: 'Edge inset (mm)',
     settingWrap: 'Wrap (mm)',
-    settingFootExtra: 'Foot extra (mm)',
+    settingSpineAllowance: 'Spine allowance (mm)',
     settingBoardMargin: 'Board margin (mm)',
     settingHeightExtra: 'Height extra (mm)',
 
@@ -643,7 +643,7 @@ export const translations = {
     settingSpineMultiplier: 'Multiplikator rikne',
     settingEdgeInset: 'Uvlačenje ivice (mm)',
     settingWrap: 'Obavijanje (mm)',
-    settingFootExtra: 'Dodatak na nogu (mm)',
+    settingSpineAllowance: 'Dodatak na hrbat (mm)',
     settingBoardMargin: 'Margina kartona (mm)',
     settingHeightExtra: 'Dodatak na visinu (mm)',
 

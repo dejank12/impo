@@ -49,11 +49,25 @@ export const DEFAULT_COVER_SETTINGS = {
     wrap: 10,
     spineMultiplier: 1.15,
     footExtra: 4,
+    roundExtra: 5,
+    spineType: 'flat',
     boardMargin: 20,
     heightExtra: 6,
   },
   spiral: { spiralAddition: 4 },
 } as const;
+
+/** Resolved hardcover cover settings, defaults filled in. */
+export function resolveHardcover(settings?: CoverSettings) {
+  return { ...DEFAULT_COVER_SETTINGS.hardcover, ...(settings?.hardcover ?? {}) };
+}
+
+/** Spine allowance for the selected hardcover spine type (mm).
+ *  A rounded spine needs slightly more than a flat one. */
+export function hardcoverSpineAllowance(settings?: CoverSettings): number {
+  const s = resolveHardcover(settings);
+  return s.spineType === 'round' ? s.roundExtra : s.footExtra;
+}
 
 /** Default flap width for perfect-bind covers: 50% of book block width,
  *  rounded to the nearest 5 mm (e.g. 50, 55, 60, 65...). */
@@ -93,9 +107,10 @@ export function calcCoverDimensions(
       return { wr: 2 * w + mult * rt + extra + 2 * bleed, hr: h + 2 * bleed };
     }
     case 'hardcover': {
-      const s = { ...D.hardcover, ...(settings?.hardcover ?? {}) };
+      const s = resolveHardcover(settings);
+      const allowance = hardcoverSpineAllowance(settings);
       return {
-        wr: 2 * (w + s.edgeInset + s.wrap) + rt * s.spineMultiplier + s.footExtra + 2 * s.boardMargin,
+        wr: 2 * (w + s.edgeInset + s.wrap) + rt * s.spineMultiplier + allowance + 2 * s.boardMargin,
         hr: h + s.heightExtra + 2 * s.boardMargin,
       };
     }

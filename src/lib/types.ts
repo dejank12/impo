@@ -12,8 +12,14 @@ export interface CoverSettings {
   hardcover?: {
     edgeInset?: number;        // -4
     wrap?: number;             // +10
-    spineMultiplier?: number;  // 1.15
+    spineMultiplier?: number;  // 1.15 — hardcover blocks are sewn, so the folded
+                               //        sets swell the spine above the raw block
+    /** Flat-spine allowance added to the spine term. */
     footExtra?: number;        // +4
+    /** Round-spine allowance — a rounded spine needs 1 mm more than a flat one. */
+    roundExtra?: number;       // +5
+    /** Which allowance applies. Also drives the CoverLab hand-off. */
+    spineType?: 'flat' | 'round';
     boardMargin?: number;      // 20
     heightExtra?: number;      // +6
   };

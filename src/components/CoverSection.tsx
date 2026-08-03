@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
 import NumberInput from '@/components/NumberInput';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Settings, RotateCcw } from 'lucide-react';
@@ -43,8 +45,11 @@ const CoverSection = ({
   };
   const updatePerfectSawing = (k: 'spineMultiplier' | 'spineExtra', v: number) =>
     onSettingsChange({ ...settings, perfectSawing: { ...settings.perfectSawing, [k]: v } });
-  const updateHardcover = (k: keyof NonNullable<CoverSettings['hardcover']>, v: number) =>
-    onSettingsChange({ ...settings, hardcover: { ...settings.hardcover, [k]: v } });
+  const updateHardcover = <K extends keyof NonNullable<CoverSettings['hardcover']>>(
+    k: K,
+    v: NonNullable<CoverSettings['hardcover']>[K]
+  ) => onSettingsChange({ ...settings, hardcover: { ...settings.hardcover, [k]: v } });
+  const spineType = settings.hardcover?.spineType ?? D.hardcover.spineType;
   const updateSpiral = (v: number) =>
     onSettingsChange({ ...settings, spiral: { spiralAddition: v } });
 
@@ -135,6 +140,31 @@ const CoverSection = ({
 
               {binding === 'hardcover' && (
                 <>
+                  <div className="space-y-1.5">
+                    <span className="text-sm font-medium">{t('hardcoverSpineType')}</span>
+                    <RadioGroup
+                      value={spineType}
+                      onValueChange={v => updateHardcover('spineType', v as 'flat' | 'round')}
+                      className="flex gap-4"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <RadioGroupItem value="flat" id="hc-spine-flat" />
+                        <Label htmlFor="hc-spine-flat" className="cursor-pointer">{t('spineFlat')}</Label>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <RadioGroupItem value="round" id="hc-spine-round" />
+                        <Label htmlFor="hc-spine-round" className="cursor-pointer">{t('spineRound')}</Label>
+                      </div>
+                    </RadioGroup>
+                  </div>
+                  <NumberInput label={t('settingSpineAllowance')}
+                    value={
+                      spineType === 'round'
+                        ? settings.hardcover?.roundExtra ?? D.hardcover.roundExtra
+                        : settings.hardcover?.footExtra ?? D.hardcover.footExtra
+                    }
+                    onChange={v => updateHardcover(spineType === 'round' ? 'roundExtra' : 'footExtra', v)}
+                    min={0} max={20} step={1} />
                   <NumberInput label={t('settingEdgeInset')}
                     value={settings.hardcover?.edgeInset ?? D.hardcover.edgeInset}
                     onChange={v => updateHardcover('edgeInset', v)} min={-20} max={20} step={1} />
@@ -144,9 +174,6 @@ const CoverSection = ({
                   <NumberInput label={t('settingSpineMultiplier')}
                     value={settings.hardcover?.spineMultiplier ?? D.hardcover.spineMultiplier}
                     onChange={v => updateHardcover('spineMultiplier', v)} min={1} max={2} step={0.05} />
-                  <NumberInput label={t('settingFootExtra')}
-                    value={settings.hardcover?.footExtra ?? D.hardcover.footExtra}
-                    onChange={v => updateHardcover('footExtra', v)} min={0} max={20} step={1} />
                   <NumberInput label={t('settingBoardMargin')}
                     value={settings.hardcover?.boardMargin ?? D.hardcover.boardMargin}
                     onChange={v => updateHardcover('boardMargin', v)} min={0} max={50} step={1} />

@@ -18,7 +18,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth } from '@/lib/calculations';
+import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
@@ -164,11 +164,14 @@ const Index = () => {
   }, [papers, selectedPaperId]);
   const [coverEnabled, setCoverEnabled] = useState(false);
   const [lamination, setLamination] = useState(initialJobDefaults.lamination);
-  const [hardcoverSpine, setHardcoverSpine] = useState<'flat' | 'round'>('flat');
   const [coverSettings, setCoverSettings] = useState<CoverSettings>(() => loadCoverSettings(coverKey));
   useEffect(() => {
     writeLS(coverKey, JSON.stringify(coverSettings));
   }, [coverSettings, coverKey]);
+  /** Spine type lives in coverSettings so it persists per profile and reaches the calc. */
+  const hardcoverSpine = coverSettings.hardcover?.spineType ?? DEFAULT_COVER_SETTINGS.hardcover.spineType;
+  const setHardcoverSpine = (v: 'flat' | 'round') =>
+    setCoverSettings(s => ({ ...s, hardcover: { ...s.hardcover, spineType: v } }));
   const [devices, setDevices] = useState<PrintDevice[]>(() => loadDevices(devicesKey));
   useEffect(() => {
     writeLS(devicesKey, JSON.stringify(devices));
@@ -601,8 +604,11 @@ const Index = () => {
                         }
                       } else if (binding === 'hardcover') {
                         const mult = coverSettings.hardcover?.spineMultiplier ?? DEFAULT_COVER_SETTINGS.hardcover.spineMultiplier;
-                        effective = mult * Rt;
-                        if (mult !== 1) breakdown = `Rt ${Rt.toFixed(1)} × ${mult}`;
+                        const allowance = hardcoverSpineAllowance(coverSettings);
+                        effective = mult * Rt + allowance;
+                        if (mult !== 1 || allowance !== 0) {
+                          breakdown = `Rt ${Rt.toFixed(1)}${mult !== 1 ? ` × ${mult}` : ''}${allowance !== 0 ? ` + ${allowance}` : ''}`;
+                        }
                       }
                       return (
                         <>

@@ -9,6 +9,7 @@ import {
   applyDeviceMode,
   resolveDeviceMode,
   defaultFlapWidth,
+  hardcoverSpineAllowance,
 } from './calculations';
 import type { PrintDevice, PaperSize, PdfInfo } from './types';
 
@@ -224,6 +225,50 @@ describe('calcSpineThickness / calcCoverDimensions', () => {
     expect(defaultFlapWidth(148)).toBe(75); // 74 → nearest 5 → 75
     expect(defaultFlapWidth(210)).toBe(105);
     expect(defaultFlapWidth(176)).toBe(90); // 88 → nearest 5 → 90
+  });
+
+  it('hardcover defaults to a flat spine (+4 allowance)', () => {
+    const pdf: PdfInfo = { width: 148, height: 210, pages: 200 };
+    const spine = calcSpineThickness(pdf.pages, 0.1); // 10
+    const cov = calcCoverDimensions(pdf, 3, 'hardcover', spine);
+    // 2*(148 - 4 + 10) + 1.15*10 + 4 + 2*20 = 308 + 11.5 + 44 = 363.5
+    expect(cov.wr).toBeCloseTo(363.5, 6);
+    // 210 + 6 + 2*20 = 256
+    expect(cov.hr).toBeCloseTo(256, 6);
+  });
+
+  it('a round hardcover spine is exactly 1 mm wider than a flat one', () => {
+    const pdf: PdfInfo = { width: 148, height: 210, pages: 200 };
+    const spine = calcSpineThickness(pdf.pages, 0.1);
+    const flat = calcCoverDimensions(pdf, 3, 'hardcover', spine, {
+      hardcover: { spineType: 'flat' },
+    });
+    const round = calcCoverDimensions(pdf, 3, 'hardcover', spine, {
+      hardcover: { spineType: 'round' },
+    });
+    expect(round.wr - flat.wr).toBeCloseTo(1, 6);
+    // spine type must not touch the height
+    expect(round.hr).toBeCloseTo(flat.hr, 6);
+  });
+
+  it('hardcoverSpineAllowance picks the allowance matching the spine type', () => {
+    expect(hardcoverSpineAllowance()).toBe(4);
+    expect(hardcoverSpineAllowance({ hardcover: { spineType: 'flat' } })).toBe(4);
+    expect(hardcoverSpineAllowance({ hardcover: { spineType: 'round' } })).toBe(5);
+    // both allowances stay independently editable
+    expect(hardcoverSpineAllowance({ hardcover: { spineType: 'round', roundExtra: 8 } })).toBe(8);
+    expect(hardcoverSpineAllowance({ hardcover: { footExtra: 2 } })).toBe(2);
+  });
+
+  it('hardcover spine multiplier stays 1.15 — the sewn block swells the spine', () => {
+    const pdf: PdfInfo = { width: 148, height: 210, pages: 200 };
+    const spine = calcSpineThickness(pdf.pages, 0.1); // 10
+    const base = calcCoverDimensions(pdf, 3, 'hardcover', spine).wr;
+    const unswollen = calcCoverDimensions(pdf, 3, 'hardcover', spine, {
+      hardcover: { spineMultiplier: 1 },
+    }).wr;
+    // 1.15 x 10 vs 1.00 x 10
+    expect(base - unswollen).toBeCloseTo(1.5, 6);
   });
 
   it('calcRealDimensions is stable for perfect binding', () => {

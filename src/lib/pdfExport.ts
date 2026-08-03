@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from './types';
-import { OptimizationSuggestion, calcInterGaps, calcMixedInterGaps, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter } from './calculations';
+import { OptimizationSuggestion, calcInterGaps, calcMixedInterGaps, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
 import { Lang, TranslationKey, translations } from './translations';
 
 interface ExportData {
@@ -232,8 +232,10 @@ export function exportResultsPdf(data: ExportData) {
         break;
       }
       case 'hardcover': {
-        const s = { ...D.hardcover, ...(settings?.hardcover ?? {}) };
-        coverLines.push(`Wr = 2 x (Wpdf + ${s.edgeInset} + ${s.wrap}) + ${s.spineMultiplier} x Rt + ${s.footExtra} + 2 x ${s.boardMargin} = ${(2 * (w + s.edgeInset + s.wrap) + rt * s.spineMultiplier + s.footExtra + 2 * s.boardMargin).toFixed(1)} mm`);
+        const s = resolveHardcover(settings);
+        const al = hardcoverSpineAllowance(settings);
+        coverLines.push(`${t('hardcoverSpineType')}: ${t(s.spineType === 'round' ? 'spineRound' : 'spineFlat')} (+${al} mm)`);
+        coverLines.push(`Wr = 2 x (Wpdf + ${s.edgeInset} + ${s.wrap}) + ${s.spineMultiplier} x Rt + ${al} + 2 x ${s.boardMargin} = ${(2 * (w + s.edgeInset + s.wrap) + rt * s.spineMultiplier + al + 2 * s.boardMargin).toFixed(1)} mm`);
         coverLines.push(`Hr = Hpdf + ${s.heightExtra} + 2 x ${s.boardMargin} = ${(h + s.heightExtra + 2 * s.boardMargin).toFixed(1)} mm`);
         break;
       }
