@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from './types';
 import { OptimizationSuggestion, calcInterGaps, calcMixedInterGaps, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
+import { layoutSheet, layoutMixedSheet } from './sheetGeometry';
 import { Lang, TranslationKey, translations } from './translations';
 
 interface ExportData {
@@ -43,22 +44,52 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
   'spiral': 'spiral',
 };
 
-function transliterate(str: string): string {
-  const map: Record<string, string> = {
-    'А':'A','Б':'B','В':'V','Г':'G','Д':'D',
-    'Ђ':'Đ','Е':'E','Ж':'Ž','З':'Z','И':'I',
-    'Ј':'J','К':'K','Л':'L','Љ':'Lj','М':'M',
-    'Н':'N','Њ':'Nj','О':'O','П':'P','Р':'R',
-    'С':'S','Т':'T','Ћ':'Ć','У':'U','Ф':'F',
-    'Х':'H','Ц':'C','Ч':'Č','Џ':'Dž','Ш':'Š',
-    'а':'a','б':'b','в':'v','г':'g','д':'d',
-    'ђ':'đ','е':'e','ж':'ž','з':'z','и':'i',
-    'ј':'j','к':'k','л':'l','љ':'lj','м':'m',
-    'н':'n','њ':'nj','о':'o','п':'p','р':'r',
-    'с':'s','т':'t','ћ':'ć','у':'u','ф':'f',
-    'х':'h','ц':'c','ч':'č','џ':'dž','ш':'š',
-  };
-  return str.split('').map(c => map[c] ?? c).join('');
+/**
+ * Fold text to ASCII before it reaches jsPDF.
+ *
+ * jsPDF's built-in Helvetica can only encode **cp1252**. `š ž Š Ž` happen to live
+ * there, but `č ć đ Č Ć Đ` do not — and when jsPDF meets an unencodable character
+ * it silently re-encodes that whole string as UTF-16, which the cp1252 font then
+ * draws as letter-blank-letter-blank with the diacritic dropped ("R a z m a k
+ * i z m e  u  r e d o v a"). Half the Serbian report rendered as garbage that way.
+ *
+ * Folding everything — not just the unencodable characters — keeps the report
+ * visually consistent instead of mixing correct `montaže` with broken `Uređaj`.
+ * If true diacritics are ever wanted, embed a Unicode TTF (addFileToVFS +
+ * addFont, normal/bold/italic) and make this function the identity.
+ */
+const ASCII_FOLD: Record<string, string> = {
+  // Serbian / Croatian Latin
+  'č':'c','ć':'c','đ':'dj','š':'s','ž':'z',
+  'Č':'C','Ć':'C','Đ':'Dj','Š':'S','Ž':'Z',
+  // Serbian Cyrillic
+  'А':'A','Б':'B','В':'V','Г':'G','Д':'D',
+  'Ђ':'Dj','Е':'E','Ж':'Z','З':'Z','И':'I',
+  'Ј':'J','К':'K','Л':'L','Љ':'Lj','М':'M',
+  'Н':'N','Њ':'Nj','О':'O','П':'P','Р':'R',
+  'С':'S','Т':'T','Ћ':'C','У':'U','Ф':'F',
+  'Х':'H','Ц':'C','Ч':'C','Џ':'Dz','Ш':'S',
+  'а':'a','б':'b','в':'v','г':'g','д':'d',
+  'ђ':'dj','е':'e','ж':'z','з':'z','и':'i',
+  'ј':'j','к':'k','л':'l','љ':'lj','м':'m',
+  'н':'n','њ':'nj','о':'o','п':'p','р':'r',
+  'с':'s','т':'t','ћ':'c','у':'u','ф':'f',
+  'х':'h','ц':'c','ч':'c','џ':'dz','ш':'s',
+  // Typography that sneaks in from file names
+  '–':'-','—':'-','’':"'",'‘':"'",'“':'"','”':'"','…':'...','×':'x','·':'-',
+};
+
+/** Code points above Latin-1 that cp1252 — and therefore Helvetica — can encode. */
+const CP1252_EXTRA = new Set('€‚ƒ„†‡ˆ‰‹Œ•˜™›œŸ'.split(''));
+
+export function pdfSafe(str: string): string {
+  return str
+    .split('')
+    .map(c => ASCII_FOLD[c] ?? c)
+    // Anything still outside cp1252 (a Greek or Cyrillic file name, CJK, emoji)
+    // would trip the same UTF-16 fallback — replace it rather than corrupt the line.
+    .map(c => (c.codePointAt(0)! > 0xff && !CP1252_EXTRA.has(c) ? '?' : c))
+    .join('');
 }
 
 function formatSuggestion(s: OptimizationSuggestion, t: (k: TranslationKey) => string): string {
@@ -79,12 +110,18 @@ export function exportResultsPdf(data: ExportData) {
 
   const doc = new jsPDF('p', 'mm', 'a4');
   const pageW = 210;
+  const pageH = 297;
   const margin = 15;
   const contentW = pageW - 2 * margin;
+  const bottomLimit = pageH - margin - 6; // leave room for the page footer
   let y = margin;
 
+  /** Single funnel for page text — everything is ASCII-folded. See pdfSafe(). */
+  const drawText = (s: string, x: number, yy: number, opts?: Parameters<typeof doc.text>[3]) =>
+    doc.text(pdfSafe(s), x, yy, opts);
+
   const checkPage = (needed: number) => {
-    if (y + needed > 280) {
+    if (y + needed > bottomLimit) {
       doc.addPage();
       y = margin;
     }
@@ -93,15 +130,15 @@ export function exportResultsPdf(data: ExportData) {
   // Title
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
-  doc.text(t('pdfReportTitle'), margin, y);
+  drawText(t('pdfReportTitle'), margin, y);
   y += 10;
 
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(120);
-  doc.text(`${t('pdfGenerated')}: ${new Date().toLocaleString()}`, margin, y);
+  drawText(`${t('pdfGenerated')}: ${new Date().toLocaleString()}`, margin, y);
   y += 4;
-  doc.text(`${t('pdfSource')}: ${transliterate(data.pdfFileName || t('pdfManualEntry'))}`, margin, y);
+  drawText(`${t('pdfSource')}: ${data.pdfFileName || t('pdfManualEntry')}`, margin, y);
   doc.setTextColor(0);
   y += 10;
 
@@ -110,7 +147,7 @@ export function exportResultsPdf(data: ExportData) {
     doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(40, 80, 160);
-    doc.text(title, margin, y);
+    drawText(title, margin, y);
     y += 1;
     doc.setDrawColor(40, 80, 160);
     doc.line(margin, y, margin + contentW, y);
@@ -123,9 +160,9 @@ export function exportResultsPdf(data: ExportData) {
     checkPage(7);
     doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
-    doc.text(`${label}:`, margin, y);
+    drawText(`${label}:`, margin, y);
     doc.setFont('helvetica', 'normal');
-    doc.text(value, margin + 55, y);
+    drawText(value, margin + 55, y);
     y += 5;
   };
 
@@ -166,7 +203,7 @@ export function exportResultsPdf(data: ExportData) {
   }
   for (const line of blockLines) {
     checkPage(6);
-    doc.text(line, margin, y);
+    drawText(line, margin, y);
     y += 5;
   }
 
@@ -180,12 +217,12 @@ export function exportResultsPdf(data: ExportData) {
     labelValue(t('pdfTotalPages'), `${sig.totalPages}`);
     if (sig.setsB > 0) {
       checkPage(6);
-      doc.text(`${t('pdfSplit')}: ${sig.setsA} ${t('pdfSets')} x ${sig.pagesA} ${t('pdfPagesWord')} + ${sig.setsB} ${t('pdfSets')} x ${sig.pagesB} ${t('pdfPagesWord')}`, margin, y);
+      drawText(`${t('pdfSplit')}: ${sig.setsA} ${t('pdfSets')} x ${sig.pagesA} ${t('pdfPagesWord')} + ${sig.setsB} ${t('pdfSets')} x ${sig.pagesB} ${t('pdfPagesWord')}`, margin, y);
       y += 5;
-      doc.text(`  = ${sig.setsA * sig.pagesA} + ${sig.setsB * sig.pagesB} = ${sig.totalPages} ${t('pdfPagesWord')}`, margin, y);
+      drawText(`  = ${sig.setsA * sig.pagesA} + ${sig.setsB * sig.pagesB} = ${sig.totalPages} ${t('pdfPagesWord')}`, margin, y);
       y += 5;
     } else {
-      doc.text(`${t('pdfSplit')}: ${sig.setsA} ${t('pdfSets')} x ${sig.pagesA} ${t('pdfPagesWord')} = ${sig.totalPages} ${t('pdfPagesWord')}`, margin, y);
+      drawText(`${t('pdfSplit')}: ${sig.setsA} ${t('pdfSets')} x ${sig.pagesA} ${t('pdfPagesWord')} = ${sig.totalPages} ${t('pdfPagesWord')}`, margin, y);
       y += 5;
     }
     labelValue(`${t('pdfThickness')} (${sig.pagesA}p)`, `${sig.thicknessA.toFixed(2)} mm`);
@@ -195,7 +232,7 @@ export function exportResultsPdf(data: ExportData) {
     if (sig.warning) {
       doc.setTextColor(180, 80, 0);
       checkPage(6);
-      doc.text(`${t('pdfWarning')}: ${sig.warning}`, margin, y);
+      drawText(`${t('pdfWarning')}: ${sig.warning}`, margin, y);
       doc.setTextColor(0);
       y += 5;
     }
@@ -212,7 +249,7 @@ export function exportResultsPdf(data: ExportData) {
     doc.setFont('helvetica', 'normal');
     checkPage(6);
     const Rt = data.spineThickness?.toFixed(1) || '0';
-    doc.text(`Rt = (pages / 2) x paper_thickness = (${data.pdfPages} / 2) x ${data.paper.thickness} = ${Rt} mm`, margin, y);
+    drawText(`Rt = (pages / 2) x paper_thickness = (${data.pdfPages} / 2) x ${data.paper.thickness} = ${Rt} mm`, margin, y);
     y += 5;
 
     const rt = data.spineThickness || 0;
@@ -248,105 +285,147 @@ export function exportResultsPdf(data: ExportData) {
     }
     for (const line of coverLines) {
       checkPage(6);
-      doc.text(line, margin, y);
+      drawText(line, margin, y);
       y += 5;
     }
 
     if (data.binding === 'spiral' && data.spineThickness != null) {
       const dia = calcRecommendedSpiralDiameter(data.spineThickness, settings);
       checkPage(6);
-      doc.text(`${t('spiralDiameter')} ${dia.toFixed(1)} mm`, margin, y);
+      drawText(`${t('spiralDiameter')} ${dia.toFixed(1)} mm`, margin, y);
       y += 5;
     }
 
     if (data.lamination > 0) {
       checkPage(6);
-      doc.text(`${t('pdfWithLamination')} (${data.lamination} mm): ${data.wrCover.toFixed(1)} x ${data.hrCover.toFixed(1)} mm`, margin, y);
+      drawText(`${t('pdfWithLamination')} (${data.lamination} mm): ${data.wrCover.toFixed(1)} x ${data.hrCover.toFixed(1)} mm`, margin, y);
       y += 5;
     }
     y += 3;
   }
 
+  /** Sheet outline + printable area, drawn to the same scale. Returns the box height. */
+  const drawSheetFrame = (
+    sheetW: number,
+    sheetH: number,
+    usable: { x: number; y: number; w: number; h: number },
+    scale: number,
+    vizX: number,
+    vizY: number
+  ) => {
+    doc.setFillColor(242, 242, 242);
+    doc.setDrawColor(150);
+    doc.setLineWidth(0.2);
+    doc.rect(vizX, vizY, sheetW * scale, sheetH * scale, 'FD');
+    doc.setDrawColor(190);
+    doc.setLineDashPattern([0.8, 0.8], 0);
+    doc.rect(vizX + usable.x * scale, vizY + usable.y * scale, usable.w * scale, usable.h * scale, 'D');
+    doc.setLineDashPattern([], 0);
+  };
+
+  /** Caption lines placed to the right of a sheet drawing. */
+  const vizNotes = (lines: string[], x: number, top: number) => {
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(110);
+    let ny = top + 3;
+    for (const line of lines) {
+      drawText(line, x, ny);
+      ny += 3.4;
+    }
+    doc.setTextColor(0);
+  };
+
+  // The sheet is always drawn short-side-horizontal, because that is how
+  // calcImposition reasons about it (cols along the short side).
+  const VIZ_BOX = 52;
+
   const drawSheetViz = (result: ImpositionResult, wr: number, hr: number) => {
-    checkPage(55);
+    const L = layoutSheet(result, wr, hr, data.cutMarks);
+    const scale = Math.min(VIZ_BOX / L.sheetW, VIZ_BOX / L.sheetH);
+    const sw = L.sheetW * scale;
+    const sh = L.sheetH * scale;
+    checkPage(sh + 10);
     y += 3;
-    const vizW = 80;
-    const vizH = 50;
-    const scale = Math.min(vizW / result.paper.width, vizH / result.paper.height);
-    const sw = result.paper.width * scale;
-    const sh = result.paper.height * scale;
     const vizX = margin;
     const vizY = y;
-    doc.setFillColor(240, 240, 240);
-    doc.setDrawColor(180);
-    doc.rect(vizX, vizY, sw, sh, 'FD');
-    const pageWv = (result.orientation === 'portrait' ? wr : hr) * scale;
-    const pageHv = (result.orientation === 'portrait' ? hr : wr) * scale;
-    const gridW = result.cols * pageWv;
-    const gridH = result.rows * pageHv;
-    const offX = vizX + (sw - gridW) / 2;
-    const offY = vizY + (sh - gridH) / 2;
-    doc.setFillColor(200, 220, 255);
-    doc.setDrawColor(60, 100, 180);
-    for (let c = 0; c < result.cols; c++) {
-      for (let r = 0; r < result.rows; r++) {
-        doc.rect(offX + c * pageWv + 0.5, offY + r * pageHv + 0.5, pageWv - 1, pageHv - 1, 'FD');
-      }
+
+    drawSheetFrame(L.sheetW, L.sheetH, L.usable, scale, vizX, vizY);
+
+    if (L.overflow) {
+      doc.setFillColor(255, 215, 215);
+      doc.setDrawColor(200, 60, 60);
+    } else {
+      doc.setFillColor(200, 220, 255);
+      doc.setDrawColor(60, 100, 180);
     }
-    y += sh + 8;
+    for (const p of L.pages) {
+      doc.rect(vizX + p.x * scale, vizY + p.y * scale, p.w * scale, p.h * scale, 'FD');
+    }
+    doc.setDrawColor(0);
+    doc.setLineWidth(0.2);
+
+    vizNotes(
+      [
+        `${t('pdfPressView')}: ${L.sheetW} x ${L.sheetH} mm`,
+        `${t('pdfLayout')}: ${result.cols} x ${result.rows} (${result.orientation === 'portrait' ? t('portrait') : t('landscape')})`,
+        `${t('pdfUsedArea')}: ${result.usedWidth.toFixed(1)} x ${result.usedHeight.toFixed(1)} mm`,
+        `${t('pdfWaste')}: ${result.waste}%`,
+        `- - -  ${t('pdfPrintableArea')}`,
+      ],
+      vizX + sw + 6,
+      vizY
+    );
+
+    y += sh + 6;
   };
 
   const drawMixedSheetViz = (mixed: MixedImpositionResult, wr: number, hr: number) => {
-    checkPage(55);
+    const L = layoutMixedSheet(mixed, wr, hr);
+    const scale = Math.min(VIZ_BOX / L.sheetW, VIZ_BOX / L.sheetH);
+    const sw = L.sheetW * scale;
+    const sh = L.sheetH * scale;
+    checkPage(sh + 10);
     y += 3;
-    const vizW = 80;
-    const vizH = 50;
-    const scale = Math.min(vizW / mixed.paper.width, vizH / mixed.paper.height);
-    const sw = mixed.paper.width * scale;
-    const sh = mixed.paper.height * scale;
     const vizX = margin;
     const vizY = y;
-    doc.setFillColor(240, 240, 240);
-    doc.setDrawColor(180);
-    doc.rect(vizX, vizY, sw, sh, 'FD');
 
-    const pageWA = (mixed.zoneA.orientation === 'portrait' ? wr : hr) * scale;
-    const pageHA = (mixed.zoneA.orientation === 'portrait' ? hr : wr) * scale;
-    const pageWB = (mixed.zoneB.orientation === 'portrait' ? wr : hr) * scale;
-    const pageHB = (mixed.zoneB.orientation === 'portrait' ? hr : wr) * scale;
-    const splitPx = mixed.splitPosition * scale;
+    drawSheetFrame(L.sheetW, L.sheetH, L.usable, scale, vizX, vizY);
 
-    const drawZone = (cols: number, rows: number, pw: number, ph: number, zx: number, zy: number, zw: number, zh: number, fill: [number, number, number], stroke: [number, number, number]) => {
-      const gW = cols * pw;
-      const gH = rows * ph;
-      const oX = zx + (zw - gW) / 2;
-      const oY = zy + (zh - gH) / 2;
+    const drawZone = (pages: typeof L.zoneA.pages, fill: [number, number, number], stroke: [number, number, number]) => {
       doc.setFillColor(fill[0], fill[1], fill[2]);
       doc.setDrawColor(stroke[0], stroke[1], stroke[2]);
-      for (let c = 0; c < cols; c++) {
-        for (let r = 0; r < rows; r++) {
-          doc.rect(oX + c * pw + 0.5, oY + r * ph + 0.5, pw - 1, ph - 1, 'FD');
-        }
+      for (const p of pages) {
+        doc.rect(vizX + p.x * scale, vizY + p.y * scale, p.w * scale, p.h * scale, 'FD');
       }
     };
+    drawZone(L.zoneA.pages, [200, 220, 255], [60, 100, 180]);
+    drawZone(L.zoneB.pages, [200, 240, 210], [50, 160, 90]);
 
-    if (mixed.splitDirection === 'horizontal') {
-      drawZone(mixed.zoneA.cols, mixed.zoneA.rows, pageWA, pageHA, vizX, vizY, sw, splitPx, [200, 220, 255], [60, 100, 180]);
-      drawZone(mixed.zoneB.cols, mixed.zoneB.rows, pageWB, pageHB, vizX, vizY + splitPx, sw, sh - splitPx, [200, 240, 210], [50, 160, 90]);
-      doc.setDrawColor(220, 50, 50);
-      doc.setLineDashPattern([1.5, 1], 0);
-      doc.line(vizX, vizY + splitPx, vizX + sw, vizY + splitPx);
-      doc.setLineDashPattern([], 0);
+    // Guillotine cut
+    doc.setDrawColor(220, 50, 50);
+    doc.setLineDashPattern([1.5, 1], 0);
+    if (L.cutAxis === 'x') {
+      doc.line(vizX + L.cutPos * scale, vizY, vizX + L.cutPos * scale, vizY + sh);
     } else {
-      drawZone(mixed.zoneA.cols, mixed.zoneA.rows, pageWA, pageHA, vizX, vizY, splitPx, sh, [200, 220, 255], [60, 100, 180]);
-      drawZone(mixed.zoneB.cols, mixed.zoneB.rows, pageWB, pageHB, vizX + splitPx, vizY, sw - splitPx, sh, [200, 240, 210], [50, 160, 90]);
-      doc.setDrawColor(220, 50, 50);
-      doc.setLineDashPattern([1.5, 1], 0);
-      doc.line(vizX + splitPx, vizY, vizX + splitPx, vizY + sh);
-      doc.setLineDashPattern([], 0);
+      doc.line(vizX, vizY + L.cutPos * scale, vizX + sw, vizY + L.cutPos * scale);
     }
+    doc.setLineDashPattern([], 0);
     doc.setDrawColor(0);
-    y += sh + 8;
+
+    vizNotes(
+      [
+        `${t('pdfPressView')}: ${L.sheetW} x ${L.sheetH} mm`,
+        `${t('pdfZoneA')}: ${mixed.zoneA.cols} x ${mixed.zoneA.rows} ${mixed.zoneA.orientation === 'portrait' ? t('portrait') : t('landscape')}`,
+        `${t('pdfZoneB')}: ${mixed.zoneB.cols} x ${mixed.zoneB.rows} ${mixed.zoneB.orientation === 'portrait' ? t('portrait') : t('landscape')}`,
+        `${t('pdfSplit')}: ${L.cutAxis === 'x' ? t('vertical') : t('horizontal')} @ ${L.cutPos.toFixed(1)} mm`,
+        `${t('pdfWaste')}: ${mixed.waste}%`,
+      ],
+      vizX + sw + 6,
+      vizY
+    );
+
+    y += sh + 6;
   };
 
   const drawResult = (title: string, result: ImpositionResult, wr: number, hr: number, suggestions: OptimizationSuggestion[]) => {
@@ -368,16 +447,16 @@ export function exportResultsPdf(data: ExportData) {
     doc.setFontSize(9);
     doc.setFont('helvetica', 'italic');
     checkPage(6);
-    doc.text(t('pdfFitCalculation'), margin, y);
+    drawText(t('pdfFitCalculation'), margin, y);
     y += 5;
     doc.setFont('helvetica', 'normal');
 
     const pwLabel = result.orientation === 'portrait' ? wr : hr;
     const phLabel = result.orientation === 'portrait' ? hr : wr;
     checkPage(15);
-    doc.text(`${t('pdfColumns')} = floor(${result.printableWidth.toFixed(1)} / ${pwLabel.toFixed(1)}) = ${result.cols}`, margin + 5, y); y += 5;
-    doc.text(`${t('pdfRows')} = floor(${result.printableHeight.toFixed(1)} / ${phLabel.toFixed(1)}) = ${result.rows}`, margin + 5, y); y += 5;
-    doc.text(`${t('pdfTotal')} = ${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`, margin + 5, y); y += 5;
+    drawText(`${t('pdfColumns')} = floor(${result.printableWidth.toFixed(1)} / ${pwLabel.toFixed(1)}) = ${result.cols}`, margin + 5, y); y += 5;
+    drawText(`${t('pdfRows')} = floor(${result.printableHeight.toFixed(1)} / ${phLabel.toFixed(1)}) = ${result.rows}`, margin + 5, y); y += 5;
+    drawText(`${t('pdfTotal')} = ${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`, margin + 5, y); y += 5;
 
     // visualization
     drawSheetViz(result, wr, hr);
@@ -387,13 +466,13 @@ export function exportResultsPdf(data: ExportData) {
       doc.setFontSize(9);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(40, 120, 40);
-      doc.text(t('pdfOptimizationTips'), margin, y);
+      drawText(t('pdfOptimizationTips'), margin, y);
       doc.setTextColor(0);
       y += 5;
       doc.setFont('helvetica', 'normal');
       for (const s of suggestions) {
         checkPage(6);
-        doc.text(`• ${formatSuggestion(s, t)} -> ${s.pagesPerSheet} ${t('perSheet')} (${s.waste}% ${t('waste')})`, margin + 3, y);
+        drawText(`• ${formatSuggestion(s, t)} -> ${s.pagesPerSheet} ${t('perSheet')} (${s.waste}% ${t('waste')})`, margin + 3, y);
         y += 5;
       }
       y += 3;
@@ -415,7 +494,7 @@ export function exportResultsPdf(data: ExportData) {
     if (data.singleCheckBlock) {
       y += 2;
       doc.setFontSize(10); doc.setFont('helvetica', 'bold');
-      checkPage(8); doc.text(`${t('block')}:`, margin, y); y += 5;
+      checkPage(8); drawText(`${t('block')}:`, margin, y); y += 5;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
       labelValue(t('pdfLayout'), `${data.singleCheckBlock.cols} x ${data.singleCheckBlock.rows} = ${data.singleCheckBlock.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
       labelValue(t('pdfOrientation'), data.singleCheckBlock.orientation === 'portrait' ? t('portrait') : t('landscape'));
@@ -430,7 +509,7 @@ export function exportResultsPdf(data: ExportData) {
     if (data.singleCheckCover) {
       y += 2;
       doc.setFontSize(10); doc.setFont('helvetica', 'bold');
-      checkPage(8); doc.text(`${t('cover')}:`, margin, y); y += 5;
+      checkPage(8); drawText(`${t('cover')}:`, margin, y); y += 5;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
       labelValue(t('pdfLayout'), `${data.singleCheckCover.cols} x ${data.singleCheckCover.rows} = ${data.singleCheckCover.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
       labelValue(t('pdfOrientation'), data.singleCheckCover.orientation === 'portrait' ? t('portrait') : t('landscape'));
@@ -474,6 +553,18 @@ export function exportResultsPdf(data: ExportData) {
 
   if (data.mixedBlockResult) drawMixed(t('pdfSecMixedBlock'), data.mixedBlockResult);
   if (data.mixedCoverResult) drawMixed(t('pdfSecMixedCover'), data.mixedCoverResult);
+
+  // Footer on every page, added last so the total is known.
+  const total = doc.getNumberOfPages();
+  for (let p = 1; p <= total; p++) {
+    doc.setPage(p);
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(140);
+    drawText('Imposinator - Hasta la vista, waste.', margin, pageH - margin + 2);
+    drawText(`${t('pdfPageLabel')} ${p} / ${total}`, pageW - margin, pageH - margin + 2, { align: 'right' });
+    doc.setTextColor(0);
+  }
 
   doc.save('imposition-report.pdf');
 }

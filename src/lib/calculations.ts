@@ -160,7 +160,7 @@ function tryFit(
   return { cols, rows, usedW: cols * pw, usedH: rows * ph };
 }
 
-function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number {
+export function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number {
   if (device.maxPrintableWidth != null && device.minShortSideMargin != null) {
     return Math.max(device.minShortSideMargin, (shortSide - device.maxPrintableWidth) / 2);
   }
@@ -169,7 +169,7 @@ function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number
 
 /** Total margin reserved on the long-side axis (mm). For offset devices this is
  *  gripper + color bar (asymmetric); for digital it's 2 × longSideMargin. */
-function getLongAxisMargin(device: PrintDevice): number {
+export function getLongAxisMargin(device: PrintDevice): number {
   if (device.kind === 'offset' && device.gripperMargin != null && device.colorBarMargin != null) {
     return device.gripperMargin + device.colorBarMargin;
   }
@@ -177,7 +177,7 @@ function getLongAxisMargin(device: PrintDevice): number {
 }
 
 /** Inter-production gutter for offset; 0 for digital. */
-function getGutter(device: PrintDevice): number {
+export function getGutter(device: PrintDevice): number {
   return device.productionGutter ?? 0;
 }
 

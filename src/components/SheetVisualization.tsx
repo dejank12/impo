@@ -1,5 +1,6 @@
 import { ImpositionResult, MixedImpositionResult } from '@/lib/types';
 import { calcInterGaps, calcMixedInterGaps } from '@/lib/calculations';
+import { layoutSheet, layoutMixedSheet } from '@/lib/sheetGeometry';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 interface SheetVisualizationProps {
@@ -16,19 +17,14 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0 }:
   const { t } = useLanguage();
   const { paper, cols, rows, orientation, waste, totalPagesPerSheet, device } = result;
 
-  const maxW = 320;
-  const maxH = 200;
-  const scale = Math.min(maxW / paper.width, maxH / paper.height);
-  const sw = paper.width * scale;
-  const sh = paper.height * scale;
-
-  const pageW = (orientation === 'portrait' ? wr : hr) * scale;
-  const pageH = (orientation === 'portrait' ? hr : wr) * scale;
-
-  const gridW = cols * pageW;
-  const gridH = rows * pageH;
-  const offsetX = (sw - gridW) / 2;
-  const offsetY = (sh - gridH) / 2;
+  // Sheet is drawn short-side-horizontal — that is how calcImposition reasons
+  // about it (cols along the short side). See sheetGeometry.ts.
+  const L = layoutSheet(result, wr, hr, cutMarks);
+  const maxW = 260;
+  const maxH = 260;
+  const scale = Math.min(maxW / L.sheetW, maxH / L.sheetH);
+  const sw = L.sheetW * scale;
+  const sh = L.sheetH * scale;
 
   return (
     <div className="rounded-lg border bg-card p-4 space-y-3">
@@ -47,21 +43,30 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0 }:
       <div className="flex justify-center">
         <svg width={sw + 2} height={sh + 2} className="border border-border rounded">
           <rect x={1} y={1} width={sw} height={sh} fill="hsl(var(--muted))" rx={2} />
-          {Array.from({ length: cols }).map((_, c) =>
-            Array.from({ length: rows }).map((_, r) => (
-              <rect
-                key={`${c}-${r}`}
-                x={1 + offsetX + c * pageW + 1}
-                y={1 + offsetY + r * pageH + 1}
-                width={pageW - 2}
-                height={pageH - 2}
-                fill="hsl(var(--primary) / 0.15)"
-                stroke="hsl(var(--primary))"
-                strokeWidth={1}
-                rx={1}
-              />
-            ))
-          )}
+          {/* Printable area (inside device margins) */}
+          <rect
+            x={1 + L.usable.x * scale}
+            y={1 + L.usable.y * scale}
+            width={L.usable.w * scale}
+            height={L.usable.h * scale}
+            fill="hsl(var(--background) / 0.6)"
+            stroke="hsl(var(--border))"
+            strokeWidth={0.5}
+            strokeDasharray="3 2"
+          />
+          {L.pages.map((p, i) => (
+            <rect
+              key={i}
+              x={1 + p.x * scale + 0.5}
+              y={1 + p.y * scale + 0.5}
+              width={p.w * scale - 1}
+              height={p.h * scale - 1}
+              fill={L.overflow ? 'hsl(var(--destructive) / 0.15)' : 'hsl(var(--primary) / 0.15)'}
+              stroke={L.overflow ? 'hsl(var(--destructive))' : 'hsl(var(--primary))'}
+              strokeWidth={1}
+              rx={1}
+            />
+          ))}
         </svg>
       </div>
 
@@ -122,29 +127,20 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
   const { t } = useLanguage();
   const { paper, zoneA, zoneB, splitDirection, splitPosition, waste, totalPagesPerSheet, device } = result;
 
-  // --- Real device margins (mm) ---
-  const shortSide = Math.min(paper.width, paper.height);
-  const shortMarginMm =
-    device.maxPrintableWidth != null && device.minShortSideMargin != null
-      ? Math.max(device.minShortSideMargin, (shortSide - device.maxPrintableWidth) / 2)
-      : device.shortSideMargin;
-  const isOffsetAsym = device.kind === 'offset' && device.gripperMargin != null && device.colorBarMargin != null;
-  const longStartMm = isOffsetAsym ? (device.gripperMargin as number) : device.longSideMargin;
-  const longEndMm = isOffsetAsym ? (device.colorBarMargin as number) : device.longSideMargin;
-
-  // Axis mapping: which sheet axis is the short one in render space.
-  const shortAxis: 'x' | 'y' = paper.width <= paper.height ? 'x' : 'y';
-  const mLeft = shortAxis === 'x' ? shortMarginMm : longStartMm;
-  const mRight = shortAxis === 'x' ? shortMarginMm : longEndMm;
-  const mTop = shortAxis === 'y' ? shortMarginMm : longStartMm;
-  const mBottom = shortAxis === 'y' ? shortMarginMm : longEndMm;
+  // Geometry (short side horizontal — see sheetGeometry.ts).
+  const L = layoutMixedSheet(result, wr, hr);
+  const { cutAxis, cutPos: cutPosMm, slack: slackMm } = L;
+  const a = L.zoneA;
+  const b = L.zoneB;
+  const mTop = L.usable.y;
+  const mBottom = L.sheetH - (L.usable.y + L.usable.h);
 
   // --- Render scale ---
-  const maxW = 380;
-  const maxH = 240;
-  const scale = Math.min(maxW / paper.width, maxH / paper.height);
-  const sw = paper.width * scale;
-  const sh = paper.height * scale;
+  const maxW = 300;
+  const maxH = 300;
+  const scale = Math.min(maxW / L.sheetW, maxH / L.sheetH);
+  const sw = L.sheetW * scale;
+  const sh = L.sheetH * scale;
   const PAD_LEFT = 36;
   const PAD_RIGHT = 8;
   const PAD_TOP = 14;
@@ -155,59 +151,6 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
   const svgH = sh + PAD_TOP + PAD_BOTTOM;
   const toSx = (mm: number) => sheetX + mm * scale;
   const toSy = (mm: number) => sheetY + mm * scale;
-
-  // --- Cut axis (the axis perpendicular to the guillotine cut) ---
-  // splitDirection 'horizontal' => cut perpendicular to long axis.
-  // splitDirection 'vertical'   => cut perpendicular to short axis.
-  const longAxis: 'x' | 'y' = shortAxis === 'x' ? 'y' : 'x';
-  const cutAxis: 'x' | 'y' = splitDirection === 'horizontal' ? longAxis : shortAxis;
-  const startMarginCutMm = cutAxis === 'x' ? mLeft : mTop;
-  const endMarginCutMm = cutAxis === 'x' ? mRight : mBottom;
-  const startMarginOtherMm = cutAxis === 'x' ? mTop : mLeft;
-  const sheetCutTotalMm = cutAxis === 'x' ? paper.width : paper.height;
-
-  // --- Layout one zone: pages flush with their outer margins ---
-  type Rect = { x: number; y: number; w: number; h: number };
-  const layoutZone = (zone: typeof zoneA, isA: boolean): { pages: Rect[]; extentCutMm: number } => {
-    const pageShortMm = zone.orientation === 'portrait' ? wr : hr;
-    const pageLongMm = zone.orientation === 'portrait' ? hr : wr;
-    const pageXMm = shortAxis === 'x' ? pageShortMm : pageLongMm;
-    const pageYMm = shortAxis === 'y' ? pageShortMm : pageLongMm;
-    const countX = shortAxis === 'x' ? zone.cols : zone.rows;
-    const countY = shortAxis === 'y' ? zone.cols : zone.rows;
-    const totalXMm = countX * pageXMm;
-    const totalYMm = countY * pageYMm;
-
-    let originXMm: number;
-    let originYMm: number;
-    if (cutAxis === 'x') {
-      originXMm = isA ? startMarginCutMm : sheetCutTotalMm - endMarginCutMm - totalXMm;
-      originYMm = startMarginOtherMm;
-    } else {
-      originYMm = isA ? startMarginCutMm : sheetCutTotalMm - endMarginCutMm - totalYMm;
-      originXMm = startMarginOtherMm;
-    }
-
-    const pages: Rect[] = [];
-    for (let i = 0; i < countX; i++) {
-      for (let j = 0; j < countY; j++) {
-        pages.push({
-          x: originXMm + i * pageXMm,
-          y: originYMm + j * pageYMm,
-          w: pageXMm,
-          h: pageYMm,
-        });
-      }
-    }
-    const extentCutMm = cutAxis === 'x' ? totalXMm : totalYMm;
-    return { pages, extentCutMm };
-  };
-
-  const a = layoutZone(zoneA, true);
-  const b = layoutZone(zoneB, false);
-  const printableCutMm = sheetCutTotalMm - startMarginCutMm - endMarginCutMm;
-  const slackMm = Math.max(0, printableCutMm - a.extentCutMm - b.extentCutMm);
-  const cutPosMm = startMarginCutMm + a.extentCutMm + slackMm / 2;
 
   return (
     <div className="rounded-lg border bg-card p-4 space-y-3">
@@ -230,9 +173,9 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
             fill="hsl(var(--background))" stroke="hsl(var(--border))" strokeWidth={1} />
           {/* Printable area (inside margins) */}
           <rect
-            x={toSx(mLeft)} y={toSy(mTop)}
-            width={(paper.width - mLeft - mRight) * scale}
-            height={(paper.height - mTop - mBottom) * scale}
+            x={toSx(L.usable.x)} y={toSy(L.usable.y)}
+            width={L.usable.w * scale}
+            height={L.usable.h * scale}
             fill="hsl(var(--muted) / 0.35)" />
 
           {/* Zone A pages */}
@@ -264,7 +207,7 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
             fill="hsl(var(--muted-foreground))" fontSize={9} fontFamily="ui-monospace, monospace">
             {mTop}mm
           </text>
-          <text x={sheetX - 4} y={toSy(paper.height - mBottom) + 4} textAnchor="end"
+          <text x={sheetX - 4} y={toSy(L.sheetH - mBottom) + 4} textAnchor="end"
             fill="hsl(var(--muted-foreground))" fontSize={9} fontFamily="ui-monospace, monospace">
             {mBottom}mm
           </text>

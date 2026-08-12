@@ -1,0 +1,157 @@
+import { describe, it, expect } from 'vitest';
+import { layoutSheet, layoutMixedSheet, sheetMargins } from './sheetGeometry';
+import { calcImposition, calcInterGaps, calcMixedImposition } from './calculations';
+import { defaultDevices, defaultPaperSizes } from './defaultData';
+import { ImpositionResult, PaperSize, PrintDevice } from './types';
+
+const device = (id: string): PrintDevice => {
+  const d = defaultDevices.find(x => x.id === id);
+  if (!d) throw new Error(`no device ${id}`);
+  return d;
+};
+
+const paper = (w: number, h: number): PaperSize => ({
+  id: `p${w}x${h}`,
+  deviceId: 'd1',
+  name: `${w}x${h}`,
+  width: w,
+  height: h,
+});
+
+/** Every production must sit inside the sheet it is drawn on. */
+const assertInsideSheet = (L: ReturnType<typeof layoutSheet>) => {
+  for (const p of L.pages) {
+    expect(p.x).toBeGreaterThanOrEqual(-0.001);
+    expect(p.y).toBeGreaterThanOrEqual(-0.001);
+    expect(p.x + p.w).toBeLessThanOrEqual(L.sheetW + 0.001);
+    expect(p.y + p.h).toBeLessThanOrEqual(L.sheetH + 0.001);
+  }
+};
+
+describe('layoutSheet', () => {
+  it('renders the sheet short-side-horizontal regardless of how the stock is stored', () => {
+    const landscapeStock = paper(680, 480);
+    const portraitStock = paper(480, 680);
+    const dev = device('d2');
+    const a = calcImposition(426, 216, dev, landscapeStock, 3)[0];
+    const b = calcImposition(426, 216, dev, portraitStock, 3)[0];
+    const LA = layoutSheet(a, 426, 216, 3);
+    const LB = layoutSheet(b, 426, 216, 3);
+    expect(LA.sheetW).toBe(480);
+    expect(LA.sheetH).toBe(680);
+    expect(LB.sheetW).toBe(480);
+    expect(LB.sheetH).toBe(680);
+    expect(LA.pages).toEqual(LB.pages);
+  });
+
+  it('keeps the 680x480 / 426x216 saddle case inside the sheet (the bug that spilled onto the text)', () => {
+    const dev = device('d2');
+    const result = calcImposition(426, 216, dev, paper(680, 480), 3)[0];
+    expect(result.cols).toBe(1);
+    expect(result.rows).toBe(3);
+    const L = layoutSheet(result, 426, 216, 3);
+    expect(L.pages).toHaveLength(3);
+    expect(L.overflow).toBe(false);
+    assertInsideSheet(L);
+  });
+
+  it('reports the same gaps as calcInterGaps, and steps the grid by them', () => {
+    const dev = device('d1');
+    const results = calcImposition(216, 303, dev, paper(320, 450), 3);
+    for (const r of results) {
+      const L = layoutSheet(r, 216, 303, 3);
+      const { gapH, gapV } = calcInterGaps(r, 216, 303, 3);
+      expect(L.gapH).toBeCloseTo(gapH, 6);
+      expect(L.gapV).toBeCloseTo(gapV, 6);
+      if (r.cols > 1) {
+        const xs = L.pages.filter(p => p.y === L.pages[0].y).map(p => p.x).sort((a, b) => a - b);
+        expect(xs[1] - xs[0]).toBeCloseTo(L.pageW + gapH, 6);
+      }
+    }
+  });
+
+  it('places productions inside the printable area, never in the device margins', () => {
+    const dev = device('d4'); // Canon varioPRINT — dynamic short margin
+    const results = calcImposition(216, 303, dev, paper(320, 488), 3);
+    for (const r of results) {
+      const L = layoutSheet(r, 216, 303, 3);
+      for (const p of L.pages) {
+        expect(p.x).toBeGreaterThanOrEqual(L.usable.x - 0.001);
+        expect(p.y).toBeGreaterThanOrEqual(L.usable.y - 0.001);
+        expect(p.x + p.w).toBeLessThanOrEqual(L.usable.x + L.usable.w + 0.001);
+        expect(p.y + p.h).toBeLessThanOrEqual(L.usable.y + L.usable.h + 0.001);
+      }
+    }
+  });
+
+  it('centres a lone production instead of butting it against the block edge', () => {
+    const dev = device('d1');
+    const r = calcImposition(300, 400, dev, paper(330, 480), 0)[0];
+    const L = layoutSheet(r, 300, 400, 0);
+    expect(L.pages).toHaveLength(1);
+    const leftGap = L.pages[0].x - L.block.x;
+    const rightGap = L.block.x + L.block.w - (L.pages[0].x + L.pages[0].w);
+    expect(leftGap).toBeCloseTo(rightGap, 6);
+  });
+
+  it('covers every real sheet size without drawing outside the sheet', () => {
+    const dev = device('d1');
+    let checked = 0;
+    for (const p of defaultPaperSizes) {
+      for (const r of calcImposition(216, 303, dev, p, 3)) {
+        assertInsideSheet(layoutSheet(r, 216, 303, 3));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('flags overflow rather than drawing outside when productions do not fit', () => {
+    const dev = device('d1');
+    const fake: ImpositionResult = {
+      device: dev,
+      paper: paper(320, 450),
+      cols: 4,
+      rows: 4,
+      orientation: 'portrait',
+      waste: 0,
+      totalPagesPerSheet: 16,
+      usedWidth: 0,
+      usedHeight: 0,
+      printableWidth: 0,
+      printableHeight: 0,
+    };
+    const L = layoutSheet(fake, 216, 303, 3);
+    expect(L.overflow).toBe(true);
+  });
+});
+
+describe('sheetMargins', () => {
+  it('splits the long axis into gripper and colour bar for offset presses', () => {
+    const kba = device('d5');
+    const m = sheetMargins(kba, 720);
+    expect(m.top).toBe(kba.gripperMargin);
+    expect(m.bottom).toBe(kba.colorBarMargin);
+    expect(m.left).toBe(m.right);
+  });
+});
+
+describe('layoutMixedSheet', () => {
+  it('keeps both zones inside the sheet and cuts between them', () => {
+    const dev = device('d1');
+    const mixed = calcMixedImposition(216, 303, dev, paper(488, 330), 3);
+    if (!mixed) return; // no mixed win for this combination
+    const L = layoutMixedSheet(mixed, 216, 303);
+    expect(L.sheetW).toBeLessThanOrEqual(L.sheetH);
+    for (const p of [...L.zoneA.pages, ...L.zoneB.pages]) {
+      expect(p.x).toBeGreaterThanOrEqual(-0.001);
+      expect(p.y).toBeGreaterThanOrEqual(-0.001);
+      expect(p.x + p.w).toBeLessThanOrEqual(L.sheetW + 0.001);
+      expect(p.y + p.h).toBeLessThanOrEqual(L.sheetH + 0.001);
+    }
+    const axis = L.cutAxis === 'x' ? 'x' : 'y';
+    const size = L.cutAxis === 'x' ? 'w' : 'h';
+    for (const p of L.zoneA.pages) expect(p[axis] + p[size]).toBeLessThanOrEqual(L.cutPos + 0.001);
+    for (const p of L.zoneB.pages) expect(p[axis]).toBeGreaterThanOrEqual(L.cutPos - 0.001);
+  });
+});
