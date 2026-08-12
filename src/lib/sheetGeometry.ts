@@ -51,8 +51,10 @@ export interface MixedZoneLayout {
   pageH: number;
   /** Extent of the zone along the cut axis (mm). */
   extent: number;
-  /** Clear distance from the sheet edge to this zone on the perpendicular axis. */
+  /** Absolute position of the zone's first production on the perpendicular axis. */
   edgeOther: number;
+  /** The outer band on that axis — the clear gap at both ends (mm). */
+  edgeOtherGap: number;
   /** Inter-production gaps actually drawn (mm). The axis the guillotine runs
    *  along is 0 — that zone is allocated exactly its content, and the slack
    *  lives at the sheet edges and in the cut gap instead. */
@@ -104,6 +106,26 @@ function distribute(count: number, page: number, span: number, gutter: number) {
   // Negative slack cannot be drawn honestly — butt the productions instead of
   // letting them overlap outside the sheet.
   return { start: 0, step: free >= 0 ? page + gap : page, gap, fits: free >= 0 };
+}
+
+/**
+ * Banded distribution — how the shop lays out mixed orientation (dk's spec).
+ *
+ * `N` productions split the slack into **2N units**: each production is centred
+ * in its own equal band, so both outer gaps are one unit and every gap between
+ * two productions is two. For 2 productions over 180 mm of slack that is
+ * 45 / 90 / 45; for 3 over 135 mm it is 22.5 / 45 / 45 / 22.5.
+ *
+ * It is the same rule the two zones already follow along the cut axis (2 zones
+ * → slack ÷ 4), applied inside a zone as well.
+ */
+export function bandDistribute(count: number, page: number, span: number) {
+  const free = span - count * page;
+  if (free < 0 || count < 1) {
+    return { edge: 0, step: page, gap: 0, fits: false };
+  }
+  const unit = free / (2 * count);
+  return { edge: unit, step: page + 2 * unit, gap: 2 * unit, fits: true };
 }
 
 export function layoutSheet(
@@ -216,16 +238,15 @@ export function layoutMixedSheet(
     e: ReturnType<typeof extentOf>,
     alongCut: number
   ): MixedZoneLayout => {
-    // Perpendicular axis: the zone spans the whole printable width, so its
-    // productions are spread across it — flush to the cut-mark-inset bounds
-    // with the leftover split evenly between them, a lone production centred.
-    // Along the cut axis there is nothing to spread: the zone is allocated
-    // exactly its content and the slack sits at the edges and in the cut gap.
-    // (Mixed is digital-only, so there is no production gutter to honour.)
+    // Perpendicular axis: the zone spans the whole printable width, and its
+    // productions are banded across it — outer gap g, inner gaps 2g. Along the
+    // cut axis there is nothing to spread: the zone is allocated exactly its
+    // content, and that slack already sits at the sheet edges and in the cut
+    // gap. (Mixed is digital-only, so there is no production gutter to honour.)
     const otherCount = cutAxis === 'x' ? zone.rows : zone.cols;
     const otherPage = cutAxis === 'x' ? e.pageH : e.pageW;
-    const d = distribute(otherCount, otherPage, otherUsable - 2 * cutMarks, 0);
-    const alongOther = otherStart + cutMarks + d.start;
+    const d = bandDistribute(otherCount, otherPage, otherUsable);
+    const alongOther = otherStart + d.edge;
 
     const originX = cutAxis === 'x' ? alongCut : alongOther;
     const originY = cutAxis === 'x' ? alongOther : alongCut;
@@ -244,9 +265,11 @@ export function layoutMixedSheet(
       pageH: e.pageH,
       extent: e.cut,
       edgeOther: alongOther,
-      gapH: cutAxis === 'x' ? 0 : Math.max(0, d.gap),
-      gapV: cutAxis === 'x' ? Math.max(0, d.gap) : 0,
-      tight: !d.fits,
+      edgeOtherGap: d.edge,
+      gapH: cutAxis === 'x' ? 0 : d.gap,
+      gapV: cutAxis === 'x' ? d.gap : 0,
+      // The outer band has to hold the cut-mark allowance.
+      tight: !d.fits || d.edge < cutMarks,
     };
   };
 

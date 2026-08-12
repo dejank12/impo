@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { layoutSheet, layoutMixedSheet, sheetMargins } from './sheetGeometry';
+import { layoutSheet, layoutMixedSheet, sheetMargins, bandDistribute } from './sheetGeometry';
 import { calcImposition, calcInterGaps, calcMixedImposition } from './calculations';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
 import { ImpositionResult, PaperSize, PrintDevice } from './types';
@@ -209,14 +209,46 @@ describe('layoutMixedSheet', () => {
       expect(zl.gapV).toBeGreaterThanOrEqual(0);
     }
 
-    // The spread axis honours the cut-mark allowance at both outside edges.
+    // The spread axis is banded: outer gap g at both ends, 2g between.
     const spread = L.cutAxis === 'x' ? 'y' : 'x';
     const size = L.cutAxis === 'x' ? 'h' : 'w';
     const start = L.cutAxis === 'x' ? L.usable.y : L.usable.x;
     const end = start + (L.cutAxis === 'x' ? L.usable.h : L.usable.w);
     for (const zl of [L.zoneA, L.zoneB]) {
-      expect(Math.min(...zl.pages.map(p => p[spread]))).toBeGreaterThanOrEqual(start + cutMarks - 0.001);
-      expect(Math.max(...zl.pages.map(p => p[spread] + p[size]))).toBeLessThanOrEqual(end - cutMarks + 0.001);
+      const lead = Math.min(...zl.pages.map(p => p[spread])) - start;
+      const trail = end - Math.max(...zl.pages.map(p => p[spread] + p[size]));
+      expect(lead).toBeCloseTo(zl.edgeOtherGap, 6);
+      expect(trail).toBeCloseTo(zl.edgeOtherGap, 6);
+      const inner = L.cutAxis === 'x' ? zl.gapV : zl.gapH;
+      if (inner > 0) expect(inner).toBeCloseTo(2 * zl.edgeOtherGap, 6);
+      expect(lead).toBeGreaterThanOrEqual(cutMarks - 0.001); // else `tight`
+      expect(zl.tight).toBe(false);
     }
+  });
+});
+
+describe('bandDistribute', () => {
+  // dk's worked example: two 285 mm productions and three 205 mm productions
+  // down a 750 mm sheet.
+  it('splits the slack into 2N units — one per outer edge, two between', () => {
+    const pair = bandDistribute(2, 285, 750);
+    expect(pair.edge).toBeCloseTo(45, 6);
+    expect(pair.gap).toBeCloseTo(90, 6);
+    expect(45 + 285 + 90 + 285 + 45).toBe(750);
+
+    const triple = bandDistribute(3, 205, 750);
+    expect(triple.edge).toBeCloseTo(22.5, 6);
+    expect(triple.gap).toBeCloseTo(45, 6);
+    expect(22.5 + 205 + 45 + 205 + 45 + 205 + 22.5).toBe(750);
+  });
+
+  it('centres a lone production and refuses to fake a fit', () => {
+    const one = bandDistribute(1, 200, 300);
+    expect(one.edge).toBeCloseTo(50, 6);
+    expect(one.gap).toBeCloseTo(100, 6); // unused for a single production
+
+    const tooBig = bandDistribute(3, 300, 500);
+    expect(tooBig.fits).toBe(false);
+    expect(tooBig.gap).toBe(0);
   });
 });

@@ -251,10 +251,17 @@ the sheet and over the report text. Productions sit per the model
 split evenly, a lone production centred. Mixed follows ImpoZilla's rule
 (its `src/lib/mixed.ts`): shared-axis slack ÷ 4, each zone allocated
 `content + 2g` and centred in it, so the assembly is centred with a 2g gap at
-the guillotine instead of both blocks jammed against opposite margins. Inside a
-zone, productions spread across the PERPENDICULAR axis (flush to the
-cut-mark-inset bounds, leftover split between them); along the cut axis they
-butt, because that zone is allocated exactly its content.
+the guillotine instead of both blocks jammed against opposite margins.
+
+Inside a zone the same rule applies across the PERPENDICULAR axis, generalised
+to N productions (`bandDistribute`, dk's spec 2026-08-12): **N productions split
+the slack into 2N units — one unit at each outer edge, two units between each
+pair.** 2 productions of 285 mm down 750 mm → 45 / 90 / 45; 3 of 205 mm →
+22.5 / 45 / 45 / 22.5. Along the cut axis productions butt, because that zone is
+allocated exactly its content and its slack is already at the edges and in the
+cut gap. The bands are measured over the PRINTABLE area, not the raw sheet, so
+nothing can land in a device margin — an edge distance quoted from the sheet
+edge is therefore `margin + unit`.
 
 ⚠️ The mixed renderers read their inter-production gaps from `layoutMixedSheet`,
 **not** from `calcMixedInterGaps` — that function bounds each zone by

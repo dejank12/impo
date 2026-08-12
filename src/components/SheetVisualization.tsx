@@ -190,15 +190,29 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
   // Room for the dimension lines: edge -> block -> block -> edge along the cut
   // axis, and edge -> block on the other one.
   const PAD_LEFT = 46;
-  const PAD_RIGHT = 46;
+  const PAD_RIGHT = 52;
   const PAD_TOP = 26;
-  const PAD_BOTTOM = 26;
+  const PAD_BOTTOM = 34;
   const sheetX = PAD_LEFT;
   const sheetY = PAD_TOP;
   const svgW = sw + PAD_LEFT + PAD_RIGHT;
   const svgH = sh + PAD_TOP + PAD_BOTTOM;
   const toSx = (mm: number) => sheetX + mm * scale;
   const toSy = (mm: number) => sheetY + mm * scale;
+
+  /** Spans to dimension across the spread axis: edge gap, the gap between two
+   *  productions (all inner gaps are equal), and the far edge gap. */
+  const spread = (zl: typeof a) => {
+    const axis = cutAxis === 'x' ? 'y' : 'x';
+    const size = cutAxis === 'x' ? 'h' : 'w';
+    const sheetEnd = cutAxis === 'x' ? L.sheetH : L.sheetW;
+    const page = cutAxis === 'x' ? zl.pageH : zl.pageW;
+    const starts = [...new Set(zl.pages.map(p => p[axis]))].sort((m, n) => m - n);
+    const spans = [{ from: 0, to: starts[0] }];
+    if (starts.length > 1) spans.push({ from: starts[0] + page, to: starts[1] });
+    spans.push({ from: starts[starts.length - 1] + page, to: sheetEnd });
+    return spans.filter(s => s.to - s.from > 0.05 && s.to > s.from);
+  };
 
   return (
     <div className="rounded-lg border bg-card p-4 space-y-3">
@@ -250,16 +264,21 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
               stroke="hsl(var(--destructive))" strokeWidth={1} strokeDasharray="4 3" />
           )}
 
-          {/* Dimensions the operator measures on the press sheet: sheet edge ->
-              first block -> gap between the two groups -> last block -> edge. */}
+          {/* Dimensions the operator measures on the press sheet. Along the cut
+              axis: sheet edge -> A -> gap between the groups -> B -> edge.
+              Across it, per zone: edge gap, gap between productions, edge gap. */}
           {cutAxis === 'x' ? (
             <>
               <Dim horizontal from={toSx(0)} to={toSx(L.edgeToA)} at={sheetY - 12} label={L.edgeToA} />
               <Dim horizontal from={toSx(L.cutPos - L.betweenZones / 2)} to={toSx(L.cutPos + L.betweenZones / 2)}
                 at={sheetY - 12} label={L.betweenZones} accent />
               <Dim horizontal from={toSx(L.sheetW - L.bToEdge)} to={toSx(L.sheetW)} at={sheetY - 12} label={L.bToEdge} />
-              <Dim from={toSy(0)} to={toSy(a.edgeOther)} at={sheetX - 6} label={a.edgeOther} />
-              <Dim from={toSy(0)} to={toSy(b.edgeOther)} at={sheetX + sw + 6} label={b.edgeOther} />
+              {spread(a).map((d, i) => (
+                <Dim key={`a${i}`} from={toSy(d.from)} to={toSy(d.to)} at={sheetX - 6} label={d.to - d.from} />
+              ))}
+              {spread(b).map((d, i) => (
+                <Dim key={`b${i}`} from={toSy(d.from)} to={toSy(d.to)} at={sheetX + sw + 12} label={d.to - d.from} />
+              ))}
             </>
           ) : (
             <>
@@ -267,8 +286,12 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
               <Dim from={toSy(L.cutPos - L.betweenZones / 2)} to={toSy(L.cutPos + L.betweenZones / 2)}
                 at={sheetX - 6} label={L.betweenZones} accent />
               <Dim from={toSy(L.sheetH - L.bToEdge)} to={toSy(L.sheetH)} at={sheetX - 6} label={L.bToEdge} />
-              <Dim horizontal from={toSx(0)} to={toSx(a.edgeOther)} at={sheetY - 12} label={a.edgeOther} />
-              <Dim horizontal from={toSx(0)} to={toSx(b.edgeOther)} at={sheetY + sh + 14} label={b.edgeOther} />
+              {spread(a).map((d, i) => (
+                <Dim key={`a${i}`} horizontal from={toSx(d.from)} to={toSx(d.to)} at={sheetY - 12} label={d.to - d.from} />
+              ))}
+              {spread(b).map((d, i) => (
+                <Dim key={`b${i}`} horizontal from={toSx(d.from)} to={toSx(d.to)} at={sheetY + sh + 20} label={d.to - d.from} />
+              ))}
             </>
           )}
         </svg>
