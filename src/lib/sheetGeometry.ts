@@ -154,7 +154,7 @@ export function layoutMixedSheet(
   wr: number,
   hr: number
 ): MixedSheetLayout {
-  const { paper, device, zoneA, zoneB, splitDirection, splitPosition } = result;
+  const { paper, device, zoneA, zoneB, splitDirection } = result;
   const sheetW = Math.min(paper.width, paper.height);
   const sheetH = Math.max(paper.width, paper.height);
   const m = sheetMargins(device, sheetW);
@@ -171,45 +171,54 @@ export function layoutMixedSheet(
   const startCut = cutAxis === 'x' ? m.left : m.top;
   const endCut = cutAxis === 'x' ? m.right : m.bottom;
   const sheetCut = cutAxis === 'x' ? sheetW : sheetH;
-  const startOther = cutAxis === 'x' ? m.top : m.left;
+  const extentOf = (zone: { cols: number; rows: number; orientation: 'portrait' | 'landscape' }) => {
+    const pageW = zone.orientation === 'portrait' ? wr : hr;
+    const pageH = zone.orientation === 'portrait' ? hr : wr;
+    return {
+      pageW,
+      pageH,
+      cut: cutAxis === 'x' ? zone.cols * pageW : zone.rows * pageH,
+      other: cutAxis === 'x' ? zone.rows * pageH : zone.cols * pageW,
+    };
+  };
+
+  const eA = extentOf(zoneA);
+  const eB = extentOf(zoneB);
+  const printableCut = sheetCut - startCut - endCut;
+  const otherUsable = cutAxis === 'x' ? usable.h : usable.w;
+  const otherStart = cutAxis === 'x' ? usable.y : usable.x;
+
+  // ImpoZilla's rule (its src/lib/mixed.ts): slack along the shared axis is
+  // divided by FOUR — each zone is allocated `content + 2g` and centred inside
+  // its allocation. The assembly therefore sits centred on the sheet with a 2g
+  // gap in the middle, instead of the two blocks being jammed against opposite
+  // margins with all the slack pooled between them.
+  const g = Math.max(0, (printableCut - eA.cut - eB.cut) / 4);
+  const slack = Math.max(0, printableCut - eA.cut - eB.cut);
 
   const layoutZone = (
     zone: { cols: number; rows: number; orientation: 'portrait' | 'landscape' },
-    isA: boolean
+    e: ReturnType<typeof extentOf>,
+    alongCut: number
   ): MixedZoneLayout => {
-    const pageW = zone.orientation === 'portrait' ? wr : hr;
-    const pageH = zone.orientation === 'portrait' ? hr : wr;
-    const totalW = zone.cols * pageW;
-    const totalH = zone.rows * pageH;
-
-    let originX: number;
-    let originY: number;
-    if (cutAxis === 'x') {
-      originX = isA ? startCut : sheetCut - endCut - totalW;
-      originY = startOther;
-    } else {
-      originY = isA ? startCut : sheetCut - endCut - totalH;
-      originX = startOther;
-    }
+    // Perpendicular axis: each production is centred on the sheet.
+    const alongOther = otherStart + (otherUsable - e.other) / 2;
+    const originX = cutAxis === 'x' ? alongCut : alongOther;
+    const originY = cutAxis === 'x' ? alongOther : alongCut;
 
     const pages: Rect[] = [];
     for (let c = 0; c < zone.cols; c++) {
       for (let r = 0; r < zone.rows; r++) {
-        pages.push({ x: originX + c * pageW, y: originY + r * pageH, w: pageW, h: pageH });
+        pages.push({ x: originX + c * e.pageW, y: originY + r * e.pageH, w: e.pageW, h: e.pageH });
       }
     }
-    return { pages, pageW, pageH, extent: cutAxis === 'x' ? totalW : totalH };
+    return { pages, pageW: e.pageW, pageH: e.pageH, extent: e.cut };
   };
 
-  const a = layoutZone(zoneA, true);
-  const b = layoutZone(zoneB, false);
-  const printableCut = sheetCut - startCut - endCut;
-  const slack = Math.max(0, printableCut - a.extent - b.extent);
-  // Keep the reported split position when it is inside the two blocks; otherwise
-  // fall back to the midpoint of the leftover space.
-  const cutPos = splitPosition > startCut + a.extent && splitPosition < sheetCut - endCut - b.extent
-    ? splitPosition
-    : startCut + a.extent + slack / 2;
+  const a = layoutZone(zoneA, eA, startCut + g);
+  const b = layoutZone(zoneB, eB, startCut + 3 * g + eA.cut);
+  // Guillotine runs down the middle of the 2g gap between the allocations.
+  const cutPos = startCut + eA.cut + 2 * g;
 
   return { sheetW, sheetH, usable, zoneA: a, zoneB: b, cutAxis, cutPos, slack };
 }

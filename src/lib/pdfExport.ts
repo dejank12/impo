@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from './types';
 import { OptimizationSuggestion, calcInterGaps, calcMixedInterGaps, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
 import { layoutSheet, layoutMixedSheet } from './sheetGeometry';
+import { installReportFont } from './pdfFont';
 import { Lang, TranslationKey, translations } from './translations';
 
 interface ExportData {
@@ -44,54 +45,6 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
   'spiral': 'spiral',
 };
 
-/**
- * Fold text to ASCII before it reaches jsPDF.
- *
- * jsPDF's built-in Helvetica can only encode **cp1252**. `š ž Š Ž` happen to live
- * there, but `č ć đ Č Ć Đ` do not — and when jsPDF meets an unencodable character
- * it silently re-encodes that whole string as UTF-16, which the cp1252 font then
- * draws as letter-blank-letter-blank with the diacritic dropped ("R a z m a k
- * i z m e  u  r e d o v a"). Half the Serbian report rendered as garbage that way.
- *
- * Folding everything — not just the unencodable characters — keeps the report
- * visually consistent instead of mixing correct `montaže` with broken `Uređaj`.
- * If true diacritics are ever wanted, embed a Unicode TTF (addFileToVFS +
- * addFont, normal/bold/italic) and make this function the identity.
- */
-const ASCII_FOLD: Record<string, string> = {
-  // Serbian / Croatian Latin
-  'č':'c','ć':'c','đ':'dj','š':'s','ž':'z',
-  'Č':'C','Ć':'C','Đ':'Dj','Š':'S','Ž':'Z',
-  // Serbian Cyrillic
-  'А':'A','Б':'B','В':'V','Г':'G','Д':'D',
-  'Ђ':'Dj','Е':'E','Ж':'Z','З':'Z','И':'I',
-  'Ј':'J','К':'K','Л':'L','Љ':'Lj','М':'M',
-  'Н':'N','Њ':'Nj','О':'O','П':'P','Р':'R',
-  'С':'S','Т':'T','Ћ':'C','У':'U','Ф':'F',
-  'Х':'H','Ц':'C','Ч':'C','Џ':'Dz','Ш':'S',
-  'а':'a','б':'b','в':'v','г':'g','д':'d',
-  'ђ':'dj','е':'e','ж':'z','з':'z','и':'i',
-  'ј':'j','к':'k','л':'l','љ':'lj','м':'m',
-  'н':'n','њ':'nj','о':'o','п':'p','р':'r',
-  'с':'s','т':'t','ћ':'c','у':'u','ф':'f',
-  'х':'h','ц':'c','ч':'c','џ':'dz','ш':'s',
-  // Typography that sneaks in from file names
-  '–':'-','—':'-','’':"'",'‘':"'",'“':'"','”':'"','…':'...','×':'x','·':'-',
-};
-
-/** Code points above Latin-1 that cp1252 — and therefore Helvetica — can encode. */
-const CP1252_EXTRA = new Set('€‚ƒ„†‡ˆ‰‹Œ•˜™›œŸ'.split(''));
-
-export function pdfSafe(str: string): string {
-  return str
-    .split('')
-    .map(c => ASCII_FOLD[c] ?? c)
-    // Anything still outside cp1252 (a Greek or Cyrillic file name, CJK, emoji)
-    // would trip the same UTF-16 fallback — replace it rather than corrupt the line.
-    .map(c => (c.codePointAt(0)! > 0xff && !CP1252_EXTRA.has(c) ? '?' : c))
-    .join('');
-}
-
 function formatSuggestion(s: OptimizationSuggestion, t: (k: TranslationKey) => string): string {
   const totalDelta = Math.max(Math.abs(s.bleedDelta), Math.abs(s.cutMarksDelta));
   const prefix =
@@ -102,7 +55,7 @@ function formatSuggestion(s: OptimizationSuggestion, t: (k: TranslationKey) => s
   return s.layout === 'mixed' ? `${base} ${t('sugMixedSuffix')}` : base;
 }
 
-export function exportResultsPdf(data: ExportData) {
+export async function exportResultsPdf(data: ExportData) {
   const lang = data.lang;
   const t = (k: TranslationKey) => (translations[lang][k] ?? translations.en[k] ?? k) as string;
   const settings = data.coverSettings;
@@ -116,9 +69,14 @@ export function exportResultsPdf(data: ExportData) {
   const bottomLimit = pageH - margin - 6; // leave room for the page footer
   let y = margin;
 
-  /** Single funnel for page text — everything is ASCII-folded. See pdfSafe(). */
+  // Embedded Unicode font so Serbian reads properly; falls back to Helvetica
+  // with ASCII-folded text if the font chunk cannot be loaded. See pdfFont.ts.
+  const font = await installReportFont(doc);
+  const setFont = (style: 'normal' | 'bold' | 'italic') => doc.setFont(font.family, style);
+
+  /** Single funnel for page text — everything goes through the font's encoder. */
   const drawText = (s: string, x: number, yy: number, opts?: Parameters<typeof doc.text>[3]) =>
-    doc.text(pdfSafe(s), x, yy, opts);
+    doc.text(font.text(s), x, yy, opts);
 
   const checkPage = (needed: number) => {
     if (y + needed > bottomLimit) {
@@ -129,12 +87,12 @@ export function exportResultsPdf(data: ExportData) {
 
   // Title
   doc.setFontSize(18);
-  doc.setFont('helvetica', 'bold');
+  setFont('bold');
   drawText(t('pdfReportTitle'), margin, y);
   y += 10;
 
   doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
+  setFont('normal');
   doc.setTextColor(120);
   drawText(`${t('pdfGenerated')}: ${new Date().toLocaleString()}`, margin, y);
   y += 4;
@@ -145,7 +103,7 @@ export function exportResultsPdf(data: ExportData) {
   const sectionTitle = (title: string) => {
     checkPage(20);
     doc.setFontSize(12);
-    doc.setFont('helvetica', 'bold');
+    setFont('bold');
     doc.setTextColor(40, 80, 160);
     drawText(title, margin, y);
     y += 1;
@@ -159,9 +117,9 @@ export function exportResultsPdf(data: ExportData) {
   const labelValue = (label: string, value: string) => {
     checkPage(7);
     doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
+    setFont('bold');
     drawText(`${label}:`, margin, y);
-    doc.setFont('helvetica', 'normal');
+    setFont('normal');
     drawText(value, margin + 55, y);
     y += 5;
   };
@@ -181,7 +139,7 @@ export function exportResultsPdf(data: ExportData) {
   sectionTitle(t('pdfSecBlock'));
 
   doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
+  setFont('normal');
 
   const w = data.pdfWidth;
   const h = data.pdfHeight;
@@ -246,7 +204,7 @@ export function exportResultsPdf(data: ExportData) {
     labelValue(t('pdfRealCoverSize'), `${data.wrCover.toFixed(1)} x ${data.hrCover.toFixed(1)} mm`);
 
     doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
+    setFont('normal');
     checkPage(6);
     const Rt = data.spineThickness?.toFixed(1) || '0';
     drawText(`Rt = (pages / 2) x paper_thickness = (${data.pdfPages} / 2) x ${data.paper.thickness} = ${Rt} mm`, margin, y);
@@ -326,7 +284,7 @@ export function exportResultsPdf(data: ExportData) {
   /** Caption lines placed to the right of a sheet drawing. */
   const vizNotes = (lines: string[], x: number, top: number) => {
     doc.setFontSize(7);
-    doc.setFont('helvetica', 'normal');
+    setFont('normal');
     doc.setTextColor(110);
     let ny = top + 3;
     for (const line of lines) {
@@ -445,11 +403,11 @@ export function exportResultsPdf(data: ExportData) {
     y += 2;
 
     doc.setFontSize(9);
-    doc.setFont('helvetica', 'italic');
+    setFont('italic');
     checkPage(6);
     drawText(t('pdfFitCalculation'), margin, y);
     y += 5;
-    doc.setFont('helvetica', 'normal');
+    setFont('normal');
 
     const pwLabel = result.orientation === 'portrait' ? wr : hr;
     const phLabel = result.orientation === 'portrait' ? hr : wr;
@@ -464,12 +422,12 @@ export function exportResultsPdf(data: ExportData) {
     if (suggestions.length > 0) {
       checkPage(10 + suggestions.length * 5);
       doc.setFontSize(9);
-      doc.setFont('helvetica', 'bold');
+      setFont('bold');
       doc.setTextColor(40, 120, 40);
       drawText(t('pdfOptimizationTips'), margin, y);
       doc.setTextColor(0);
       y += 5;
-      doc.setFont('helvetica', 'normal');
+      setFont('normal');
       for (const s of suggestions) {
         checkPage(6);
         drawText(`• ${formatSuggestion(s, t)} -> ${s.pagesPerSheet} ${t('perSheet')} (${s.waste}% ${t('waste')})`, margin + 3, y);
@@ -493,9 +451,9 @@ export function exportResultsPdf(data: ExportData) {
 
     if (data.singleCheckBlock) {
       y += 2;
-      doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10); setFont('bold');
       checkPage(8); drawText(`${t('block')}:`, margin, y); y += 5;
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      setFont('normal'); doc.setFontSize(9);
       labelValue(t('pdfLayout'), `${data.singleCheckBlock.cols} x ${data.singleCheckBlock.rows} = ${data.singleCheckBlock.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
       labelValue(t('pdfOrientation'), data.singleCheckBlock.orientation === 'portrait' ? t('portrait') : t('landscape'));
       labelValue(t('pdfWaste'), `${data.singleCheckBlock.waste}%`);
@@ -508,9 +466,9 @@ export function exportResultsPdf(data: ExportData) {
     }
     if (data.singleCheckCover) {
       y += 2;
-      doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10); setFont('bold');
       checkPage(8); drawText(`${t('cover')}:`, margin, y); y += 5;
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      setFont('normal'); doc.setFontSize(9);
       labelValue(t('pdfLayout'), `${data.singleCheckCover.cols} x ${data.singleCheckCover.rows} = ${data.singleCheckCover.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
       labelValue(t('pdfOrientation'), data.singleCheckCover.orientation === 'portrait' ? t('portrait') : t('landscape'));
       labelValue(t('pdfWaste'), `${data.singleCheckCover.waste}%`);
@@ -559,7 +517,7 @@ export function exportResultsPdf(data: ExportData) {
   for (let p = 1; p <= total; p++) {
     doc.setPage(p);
     doc.setFontSize(7);
-    doc.setFont('helvetica', 'normal');
+    setFont('normal');
     doc.setTextColor(140);
     drawText('Imposinator - Hasta la vista, waste.', margin, pageH - margin + 2);
     drawText(`${t('pdfPageLabel')} ${p} / ${total}`, pageW - margin, pageH - margin + 2, { align: 'right' });

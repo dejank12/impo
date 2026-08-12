@@ -9,7 +9,7 @@ second tab that measures **ink coverage** from the actual PDF.
 Tagline baked into the reports: *"Hasta la vista, waste."*
 
 It is a **calculator, not an imposer.** It does not produce imposed print-ready PDFs — that is
-**ImpoZilla**'s job (`C:\Users\dejan.kojic\Desktop\imposer-app`, the Kodak Preps replacement).
+**ImpoZilla**'s job (`C:\Users\kdeja\Desktop\ImpoZilla_app\imposer-app`, the Kodak Preps replacement).
 Do not confuse the two.
 
 ## Lovable sync — READ THIS FIRST
@@ -40,9 +40,16 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 82 tests — MUST stay green
+npm test         # vitest, 102 tests — MUST stay green
 npm run lint
 ```
+
+The repo lives at `C:\Users\kdeja\Desktop\lovable-apps\imposinator-git`.
+⚠️ **Never put it under a path containing a space.** It sat in `…\lovable apps\…`
+for a while and Vite 5.4 could not load a single module from there — the dev
+server came up, served raw untransformed TSX, and the page stayed blank with
+`Failed to load url /src/main.tsx`. Build and tests were unaffected, which is
+why it went unnoticed. Renaming the folder fixed it.
 
 `.claude/launch.json` is configured for the browser preview pane (`imposinator`, port 8080).
 
@@ -63,8 +70,11 @@ src/
     ui/                    # stock shadcn — don't hand-edit
   lib/
     calculations.ts        # 709 lines — THE CALC CORE
+    sheetGeometry.ts       # sheet/printable/page rects in mm — screen + PDF share it
     inkAnalysis.ts         # MuPDF CMYK pixel analysis
     pdfExport.ts           # jsPDF imposition report (localized)
+    pdfFont.ts             # embedded-font install + text encoding for both reports
+    reportFont.ts          # GENERATED: Liberation Sans subset, base64 (lazy chunk)
     colorWhispererExport.ts# pdf-lib color/BW split + jsPDF analysis report
     pdfBoxParser.ts        # library-free raw-byte TrimBox/CropBox/MediaBox scan
     apfillImport.ts        # APFill .xls ink-coverage import (SheetJS)
@@ -216,8 +226,35 @@ jsPDF's Helvetica can't render Cyrillic — hence `transliterate()` in `pdfExpor
 - **Fiery** — the analysis report emits a paste-ready insertion string (`afterBwPage/insertCount/, …`).
 - "Color Whisperer" is **not** an external app; it's this app's second tab.
 
+## PDF reports — font and geometry
+
+**Text.** jsPDF's built-in Helvetica encodes **cp1252 only**. `š ž Š Ž` live there;
+`č ć đ Č Ć Đ` do not — and jsPDF silently re-encodes any string containing them as
+UTF-16, which the cp1252 font draws as letter-blank-letter with the diacritic
+dropped (`R a z m a k  i z m e  u  r e d o v a`). Both reports therefore embed
+**Liberation Sans** (OFL, ships inside `pdfjs-dist`, metric-compatible with
+Helvetica so nothing reflows), subset to Latin-1 + Serbian Latin by
+`scripts/build-report-font.py` into the generated `reportFont.ts`. That module is
+~210 kB of base64, so `installReportFont()` **dynamic-imports** it — its own
+chunk, downloaded only on export. If the chunk fails, the report still renders
+with Helvetica and ASCII-folded text (`pdfSafe`). Cyrillic is not embedded:
+`toLatin()` transliterates it first. Never call `doc.text()` directly — go
+through the report's `drawText`, or the fold/transliteration is bypassed.
+
+**Geometry.** `sheetGeometry.ts` owns every sheet drawing, on screen and in the
+PDF. `calcImposition` reasons about the sheet as `min(w,h) × max(w,h)` with
+columns along the SHORT side (`orientation` describes the PAGE, not the sheet),
+so the sheet is always drawn short-side-horizontal. Drawing a 680×480 stock
+680 wide while gridding a 480×680 sheet is what used to push productions off
+the sheet and over the report text. Productions sit per the model
+`calcInterGaps` reports: flush to the cut-mark-inset block with the leftover
+split evenly, a lone production centred. Mixed follows ImpoZilla's rule
+(its `src/lib/mixed.ts`): shared-axis slack ÷ 4, each zone allocated
+`content + 2g` and centred in it, so the assembly is centred with a 2g gap at
+the guillotine instead of both blocks jammed against opposite margins.
+
 ## Tests
-`npm test` = 82 passing. `calculations.test.ts` is the real one (78, incl. a 12×5 signature
+`npm test` = 102 passing. `calculations.test.ts` is the real one (84, incl. a 12×5 signature
 accounting matrix). It fuzzes degenerate inputs (0, negative, NaN, Infinity) and asserts
 invariants: integer cols/rows ≥ 1, `total === cols*rows`, `0 ≤ waste ≤ 100`, offset dims are
 powers of two, page conservation in signature splits, `defaultFlapWidth(148) === 75`.
@@ -247,7 +284,8 @@ ink-analysis changes need manual verification with a real PDF.
 - State which files changed and whether a rebuild is needed.
 
 ## Sibling projects
-`C:\Users\dejan.kojic\Desktop\` — `rk-bundle` (RK calc-engine clone, quoting),
-`WO-app-dev` (Orderzilla, work orders), `imposer-app` (**ImpoZilla**, the real imposer).
+`C:\Users\kdeja\Desktop\` — `RK-prenos-2026-08-07\rk-bundle` (RK calc-engine clone,
+quoting), `WO-app-dev` (Orderzilla, work orders), `ImpoZilla_app\imposer-app`
+(**ImpoZilla**, the real imposer).
 Intended chain: RK clone (quote) → WO app (work order) → ImpoZilla (impose for press).
 Imposinator is the estimating-side calculator that feeds the decision.

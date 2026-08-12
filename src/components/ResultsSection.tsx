@@ -76,7 +76,8 @@ const ResultsSection = ({
   };
 
   const exportPdf = () => {
-    exportResultsPdf({
+    // async only because the embedded report font is loaded on demand
+    void exportResultsPdf({
       pdfWidth: wpdf,
       pdfHeight: hpdf,
       pdfPages,

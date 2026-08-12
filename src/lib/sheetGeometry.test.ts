@@ -139,8 +139,10 @@ describe('sheetMargins', () => {
 describe('layoutMixedSheet', () => {
   it('keeps both zones inside the sheet and cuts between them', () => {
     const dev = device('d1');
-    const mixed = calcMixedImposition(216, 303, dev, paper(488, 330), 3);
-    if (!mixed) return; // no mixed win for this combination
+    // d1 + 610x860 is a combination where mixed actually beats single-orientation.
+    const mixed = calcMixedImposition(216, 303, dev, paper(610, 860), 3);
+    expect(mixed).not.toBeNull();
+    if (!mixed) return;
     const L = layoutMixedSheet(mixed, 216, 303);
     expect(L.sheetW).toBeLessThanOrEqual(L.sheetH);
     for (const p of [...L.zoneA.pages, ...L.zoneB.pages]) {
@@ -153,5 +155,33 @@ describe('layoutMixedSheet', () => {
     const size = L.cutAxis === 'x' ? 'w' : 'h';
     for (const p of L.zoneA.pages) expect(p[axis] + p[size]).toBeLessThanOrEqual(L.cutPos + 0.001);
     for (const p of L.zoneB.pages) expect(p[axis]).toBeGreaterThanOrEqual(L.cutPos - 0.001);
+  });
+
+  it('centres the assembly instead of jamming both zones against the margins', () => {
+    const dev = device('d1');
+    const mixed = calcMixedImposition(216, 303, dev, paper(610, 860), 3);
+    expect(mixed).not.toBeNull();
+    if (!mixed) return;
+    const L = layoutMixedSheet(mixed, 216, 303);
+    const axis = L.cutAxis === 'x' ? 'x' : 'y';
+    const size = L.cutAxis === 'x' ? 'w' : 'h';
+    const all = [...L.zoneA.pages, ...L.zoneB.pages];
+    const first = Math.min(...all.map(p => p[axis]));
+    const last = Math.max(...all.map(p => p[axis] + p[size]));
+    const start = L.cutAxis === 'x' ? L.usable.x : L.usable.y;
+    const end = start + (L.cutAxis === 'x' ? L.usable.w : L.usable.h);
+    // Equal air before the first production and after the last one.
+    expect(first - start).toBeCloseTo(end - last, 6);
+
+    // ...and each zone centred on the perpendicular axis too.
+    const oAxis = L.cutAxis === 'x' ? 'y' : 'x';
+    const oSize = L.cutAxis === 'x' ? 'h' : 'w';
+    const oStart = L.cutAxis === 'x' ? L.usable.y : L.usable.x;
+    const oEnd = oStart + (L.cutAxis === 'x' ? L.usable.h : L.usable.w);
+    for (const zone of [L.zoneA, L.zoneB]) {
+      const top = Math.min(...zone.pages.map(p => p[oAxis]));
+      const bottom = Math.max(...zone.pages.map(p => p[oAxis] + p[oSize]));
+      expect(top - oStart).toBeCloseTo(oEnd - bottom, 6);
+    }
   });
 });

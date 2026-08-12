@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import jsPDF from 'jspdf';
+import { installReportFont } from './pdfFont';
 import { SheetColorResult, BindingType } from './types';
 
 export function downloadBlob(data: Uint8Array | ArrayBuffer, filename: string, mime = 'application/pdf') {
@@ -75,6 +76,8 @@ export async function exportAnalysisPdf(data: AnalysisData) {
   ]);
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  // Serbian file names reach this report; see pdfFont.ts for why that matters.
+  const font = await installReportFont(doc);
   const W = doc.internal.pageSize.getWidth();
   const margin = 15;
   const contentW = W - margin * 2;
@@ -86,8 +89,8 @@ export async function exportAnalysisPdf(data: AnalysisData) {
       y = margin;
     }
     doc.setFontSize(fontSize);
-    doc.setFont('helvetica', bold ? 'bold' : 'normal');
-    const lines = doc.splitTextToSize(text, contentW);
+    doc.setFont(font.family, bold ? 'bold' : 'normal');
+    const lines = doc.splitTextToSize(font.text(text), contentW);
     doc.text(lines, margin, y);
     y += lines.length * fontSize * 0.4 + 2;
   };
@@ -153,10 +156,10 @@ export async function exportAnalysisPdf(data: AnalysisData) {
       try { doc.addImage(imposinatorLogo, 'PNG', margin, footerY - 3, 8, 8); } catch {}
     }
     doc.setFontSize(7);
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(font.family, 'bold');
     doc.setTextColor(80);
     doc.text('BiroGraf Imposinator', margin + 10, footerY + 1);
-    doc.setFont('helvetica', 'italic');
+    doc.setFont(font.family, 'italic');
     doc.setFontSize(6);
     doc.text('Hasta la vista, waste.', margin + 10, footerY + 4);
     // Right: BiroGraf logo
