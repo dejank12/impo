@@ -115,6 +115,54 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0 }:
 
 // --- Mixed orientation visualization ---
 
+/**
+ * A dimension line with end ticks and a millimetre label — the distances an
+ * operator actually measures on the press sheet. Replaces the bare "3mm" that
+ * used to float in the corner with nothing pointing at it.
+ */
+const Dim = ({
+  from,
+  to,
+  at,
+  label,
+  horizontal = false,
+  accent = false,
+}: {
+  from: number;
+  to: number;
+  at: number;
+  label: number;
+  horizontal?: boolean;
+  accent?: boolean;
+}) => {
+  const color = accent ? 'hsl(var(--destructive))' : 'hsl(var(--muted-foreground))';
+  const mid = (from + to) / 2;
+  const text = `${label.toFixed(1)} mm`;
+  const stroke = { stroke: color, strokeWidth: 0.75 };
+  const font = { fontSize: 8.5, fill: color, fontFamily: 'ui-monospace, monospace' } as const;
+
+  if (horizontal) {
+    return (
+      <g>
+        <line x1={from} y1={at} x2={to} y2={at} {...stroke} />
+        <line x1={from} y1={at - 3} x2={from} y2={at + 3} {...stroke} />
+        <line x1={to} y1={at - 3} x2={to} y2={at + 3} {...stroke} />
+        <text x={mid} y={at - 4} textAnchor="middle" {...font}>{text}</text>
+      </g>
+    );
+  }
+  return (
+    <g>
+      <line x1={at} y1={from} x2={at} y2={to} {...stroke} />
+      <line x1={at - 3} y1={from} x2={at + 3} y2={from} {...stroke} />
+      <line x1={at - 3} y1={to} x2={at + 3} y2={to} {...stroke} />
+      <text x={at - 4} y={mid} textAnchor="middle" transform={`rotate(-90 ${at - 4} ${mid})`} {...font}>
+        {text}
+      </text>
+    </g>
+  );
+};
+
 interface MixedSheetVisualizationProps {
   result: MixedImpositionResult;
   wr: number;
@@ -125,15 +173,13 @@ interface MixedSheetVisualizationProps {
 
 export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }: MixedSheetVisualizationProps) => {
   const { t } = useLanguage();
-  const { paper, zoneA, zoneB, splitDirection, splitPosition, waste, totalPagesPerSheet, device } = result;
+  const { paper, zoneA, zoneB, splitDirection, waste, totalPagesPerSheet, device } = result;
 
   // Geometry (short side horizontal — see sheetGeometry.ts).
   const L = layoutMixedSheet(result, wr, hr);
-  const { cutAxis, cutPos: cutPosMm, slack: slackMm } = L;
+  const { cutAxis, cutPos: cutPosMm } = L;
   const a = L.zoneA;
   const b = L.zoneB;
-  const mTop = L.usable.y;
-  const mBottom = L.sheetH - (L.usable.y + L.usable.h);
 
   // --- Render scale ---
   const maxW = 300;
@@ -141,10 +187,12 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
   const scale = Math.min(maxW / L.sheetW, maxH / L.sheetH);
   const sw = L.sheetW * scale;
   const sh = L.sheetH * scale;
-  const PAD_LEFT = 36;
-  const PAD_RIGHT = 8;
-  const PAD_TOP = 14;
-  const PAD_BOTTOM = 14;
+  // Room for the dimension lines: edge -> block -> block -> edge along the cut
+  // axis, and edge -> block on the other one.
+  const PAD_LEFT = 46;
+  const PAD_RIGHT = 46;
+  const PAD_TOP = 26;
+  const PAD_BOTTOM = 26;
   const sheetX = PAD_LEFT;
   const sheetY = PAD_TOP;
   const svgW = sw + PAD_LEFT + PAD_RIGHT;
@@ -202,28 +250,27 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
               stroke="hsl(var(--destructive))" strokeWidth={1} strokeDasharray="4 3" />
           )}
 
-          {/* Corner margin labels */}
-          <text x={sheetX - 4} y={toSy(mTop) + 4} textAnchor="end"
-            fill="hsl(var(--muted-foreground))" fontSize={9} fontFamily="ui-monospace, monospace">
-            {mTop}mm
-          </text>
-          <text x={sheetX - 4} y={toSy(L.sheetH - mBottom) + 4} textAnchor="end"
-            fill="hsl(var(--muted-foreground))" fontSize={9} fontFamily="ui-monospace, monospace">
-            {mBottom}mm
-          </text>
-
-          {/* Slack label */}
-          {slackMm > 0.5 && (cutAxis === 'y' ? (
-            <text x={sheetX - 4} y={toSy(cutPosMm) + 4} textAnchor="end"
-              fill="hsl(var(--destructive))" fontSize={9} fontFamily="ui-monospace, monospace">
-              {slackMm.toFixed(1)}mm
-            </text>
+          {/* Dimensions the operator measures on the press sheet: sheet edge ->
+              first block -> gap between the two groups -> last block -> edge. */}
+          {cutAxis === 'x' ? (
+            <>
+              <Dim horizontal from={toSx(0)} to={toSx(L.edgeToA)} at={sheetY - 12} label={L.edgeToA} />
+              <Dim horizontal from={toSx(L.cutPos - L.betweenZones / 2)} to={toSx(L.cutPos + L.betweenZones / 2)}
+                at={sheetY - 12} label={L.betweenZones} accent />
+              <Dim horizontal from={toSx(L.sheetW - L.bToEdge)} to={toSx(L.sheetW)} at={sheetY - 12} label={L.bToEdge} />
+              <Dim from={toSy(0)} to={toSy(a.edgeOther)} at={sheetX - 6} label={a.edgeOther} />
+              <Dim from={toSy(0)} to={toSy(b.edgeOther)} at={sheetX + sw + 6} label={b.edgeOther} />
+            </>
           ) : (
-            <text x={toSx(cutPosMm)} y={sheetY - 3} textAnchor="middle"
-              fill="hsl(var(--destructive))" fontSize={9} fontFamily="ui-monospace, monospace">
-              {slackMm.toFixed(1)}mm
-            </text>
-          ))}
+            <>
+              <Dim from={toSy(0)} to={toSy(L.edgeToA)} at={sheetX - 6} label={L.edgeToA} />
+              <Dim from={toSy(L.cutPos - L.betweenZones / 2)} to={toSy(L.cutPos + L.betweenZones / 2)}
+                at={sheetX - 6} label={L.betweenZones} accent />
+              <Dim from={toSy(L.sheetH - L.bToEdge)} to={toSy(L.sheetH)} at={sheetX - 6} label={L.bToEdge} />
+              <Dim horizontal from={toSx(0)} to={toSx(a.edgeOther)} at={sheetY - 12} label={a.edgeOther} />
+              <Dim horizontal from={toSx(0)} to={toSx(b.edgeOther)} at={sheetY + sh + 14} label={b.edgeOther} />
+            </>
+          )}
         </svg>
       </div>
 
@@ -238,10 +285,19 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
           {t('perSheetLabel')} <span className="text-foreground font-semibold">{totalPagesPerSheet}</span>
         </div>
         <div className="text-muted-foreground">
-          {t('split')} <span className="text-foreground font-semibold">{splitDirection === 'horizontal' ? t('horizontal') : t('vertical')} @ {splitPosition.toFixed(1)}mm</span>
+          {t('split')} <span className="text-foreground font-semibold">{splitDirection === 'horizontal' ? t('horizontal') : t('vertical')} @ {cutPosMm.toFixed(1)}mm</span>
         </div>
         <div className="text-muted-foreground">
           {t('sheet')} <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
+        </div>
+        <div className="text-muted-foreground">
+          {t('vizEdgeToA')}: <span className="text-foreground font-semibold">{L.edgeToA.toFixed(1)} {t('gapUnit')}</span>
+        </div>
+        <div className="text-muted-foreground">
+          {t('vizBetweenZones')}: <span className="text-foreground font-semibold">{L.betweenZones.toFixed(1)} {t('gapUnit')}</span>
+        </div>
+        <div className="text-muted-foreground">
+          {t('vizBToEdge')}: <span className="text-foreground font-semibold">{L.bToEdge.toFixed(1)} {t('gapUnit')}</span>
         </div>
         {(() => {
           const gaps = calcMixedInterGaps(result, wr, hr, cutMarks);

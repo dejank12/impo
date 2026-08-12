@@ -51,6 +51,8 @@ export interface MixedZoneLayout {
   pageH: number;
   /** Extent of the zone along the cut axis (mm). */
   extent: number;
+  /** Clear distance from the sheet edge to this zone on the perpendicular axis. */
+  edgeOther: number;
 }
 
 export interface MixedSheetLayout {
@@ -65,6 +67,11 @@ export interface MixedSheetLayout {
   cutPos: number;
   /** Unused space left along the cut axis (mm). */
   slack: number;
+  /** Clear distances along the cut axis, sheet edge → A → B → sheet edge (mm).
+   *  These are what the operator measures on the press sheet. */
+  edgeToA: number;
+  betweenZones: number;
+  bToEdge: number;
 }
 
 /** Per-edge device margins (mm), mapped onto the short-horizontal sheet. */
@@ -212,7 +219,7 @@ export function layoutMixedSheet(
         pages.push({ x: originX + c * e.pageW, y: originY + r * e.pageH, w: e.pageW, h: e.pageH });
       }
     }
-    return { pages, pageW: e.pageW, pageH: e.pageH, extent: e.cut };
+    return { pages, pageW: e.pageW, pageH: e.pageH, extent: e.cut, edgeOther: alongOther };
   };
 
   const a = layoutZone(zoneA, eA, startCut + g);
@@ -220,5 +227,17 @@ export function layoutMixedSheet(
   // Guillotine runs down the middle of the 2g gap between the allocations.
   const cutPos = startCut + eA.cut + 2 * g;
 
-  return { sheetW, sheetH, usable, zoneA: a, zoneB: b, cutAxis, cutPos, slack };
+  return {
+    sheetW,
+    sheetH,
+    usable,
+    zoneA: a,
+    zoneB: b,
+    cutAxis,
+    cutPos,
+    slack,
+    edgeToA: startCut + g,
+    betweenZones: 2 * g,
+    bToEdge: sheetCut - (startCut + 3 * g + eA.cut + eB.cut),
+  };
 }
