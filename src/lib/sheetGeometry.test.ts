@@ -173,7 +173,8 @@ describe('layoutMixedSheet', () => {
     // Equal air before the first production and after the last one.
     expect(first - start).toBeCloseTo(end - last, 6);
 
-    // ...and each zone centred on the perpendicular axis too.
+    // ...and each zone symmetric on the perpendicular axis, whether its
+    // productions are spread across the sheet or a lone one is centred.
     const oAxis = L.cutAxis === 'x' ? 'y' : 'x';
     const oSize = L.cutAxis === 'x' ? 'h' : 'w';
     const oStart = L.cutAxis === 'x' ? L.usable.y : L.usable.x;
@@ -182,6 +183,40 @@ describe('layoutMixedSheet', () => {
       const top = Math.min(...zone.pages.map(p => p[oAxis]));
       const bottom = Math.max(...zone.pages.map(p => p[oAxis] + p[oSize]));
       expect(top - oStart).toBeCloseTo(oEnd - bottom, 6);
+    }
+  });
+
+  it('spreads productions inside a zone so the drawn gap is the reported gap', () => {
+    const dev = device('d2');
+    const cutMarks = 3;
+    const mixed = calcMixedImposition(110, 216, dev, paper(560, 400), cutMarks);
+    expect(mixed).not.toBeNull();
+    if (!mixed) return;
+    const L = layoutMixedSheet(mixed, 110, 216, cutMarks);
+
+    for (const [zone, zl] of [[mixed.zoneA, L.zoneA], [mixed.zoneB, L.zoneB]] as const) {
+      // Whatever gap is reported is the gap between the rectangles drawn.
+      if (zone.cols > 1) {
+        const xs = [...new Set(zl.pages.map(p => +p.x.toFixed(6)))].sort((m, n) => m - n);
+        expect(xs[1] - (xs[0] + zl.pageW)).toBeCloseTo(zl.gapH, 6);
+      }
+      if (zone.rows > 1) {
+        const ys = [...new Set(zl.pages.map(p => +p.y.toFixed(6)))].sort((m, n) => m - n);
+        expect(ys[1] - (ys[0] + zl.pageH)).toBeCloseTo(zl.gapV, 6);
+      }
+      // A gap is never reported as a negative distance.
+      expect(zl.gapH).toBeGreaterThanOrEqual(0);
+      expect(zl.gapV).toBeGreaterThanOrEqual(0);
+    }
+
+    // The spread axis honours the cut-mark allowance at both outside edges.
+    const spread = L.cutAxis === 'x' ? 'y' : 'x';
+    const size = L.cutAxis === 'x' ? 'h' : 'w';
+    const start = L.cutAxis === 'x' ? L.usable.y : L.usable.x;
+    const end = start + (L.cutAxis === 'x' ? L.usable.h : L.usable.w);
+    for (const zl of [L.zoneA, L.zoneB]) {
+      expect(Math.min(...zl.pages.map(p => p[spread]))).toBeGreaterThanOrEqual(start + cutMarks - 0.001);
+      expect(Math.max(...zl.pages.map(p => p[spread] + p[size]))).toBeLessThanOrEqual(end - cutMarks + 0.001);
     }
   });
 });

@@ -53,6 +53,13 @@ export interface MixedZoneLayout {
   extent: number;
   /** Clear distance from the sheet edge to this zone on the perpendicular axis. */
   edgeOther: number;
+  /** Inter-production gaps actually drawn (mm). The axis the guillotine runs
+   *  along is 0 — that zone is allocated exactly its content, and the slack
+   *  lives at the sheet edges and in the cut gap instead. */
+  gapH: number;
+  gapV: number;
+  /** The cut-mark allowance does not fit around this zone. */
+  tight: boolean;
 }
 
 export interface MixedSheetLayout {
@@ -159,7 +166,8 @@ export function layoutSheet(
 export function layoutMixedSheet(
   result: MixedImpositionResult,
   wr: number,
-  hr: number
+  hr: number,
+  cutMarks = 0
 ): MixedSheetLayout {
   const { paper, device, zoneA, zoneB, splitDirection } = result;
   const sheetW = Math.min(paper.width, paper.height);
@@ -208,18 +216,38 @@ export function layoutMixedSheet(
     e: ReturnType<typeof extentOf>,
     alongCut: number
   ): MixedZoneLayout => {
-    // Perpendicular axis: each production is centred on the sheet.
-    const alongOther = otherStart + (otherUsable - e.other) / 2;
+    // Perpendicular axis: the zone spans the whole printable width, so its
+    // productions are spread across it — flush to the cut-mark-inset bounds
+    // with the leftover split evenly between them, a lone production centred.
+    // Along the cut axis there is nothing to spread: the zone is allocated
+    // exactly its content and the slack sits at the edges and in the cut gap.
+    // (Mixed is digital-only, so there is no production gutter to honour.)
+    const otherCount = cutAxis === 'x' ? zone.rows : zone.cols;
+    const otherPage = cutAxis === 'x' ? e.pageH : e.pageW;
+    const d = distribute(otherCount, otherPage, otherUsable - 2 * cutMarks, 0);
+    const alongOther = otherStart + cutMarks + d.start;
+
     const originX = cutAxis === 'x' ? alongCut : alongOther;
     const originY = cutAxis === 'x' ? alongOther : alongCut;
+    const stepX = cutAxis === 'x' ? e.pageW : d.step;
+    const stepY = cutAxis === 'x' ? d.step : e.pageH;
 
     const pages: Rect[] = [];
     for (let c = 0; c < zone.cols; c++) {
       for (let r = 0; r < zone.rows; r++) {
-        pages.push({ x: originX + c * e.pageW, y: originY + r * e.pageH, w: e.pageW, h: e.pageH });
+        pages.push({ x: originX + c * stepX, y: originY + r * stepY, w: e.pageW, h: e.pageH });
       }
     }
-    return { pages, pageW: e.pageW, pageH: e.pageH, extent: e.cut, edgeOther: alongOther };
+    return {
+      pages,
+      pageW: e.pageW,
+      pageH: e.pageH,
+      extent: e.cut,
+      edgeOther: alongOther,
+      gapH: cutAxis === 'x' ? 0 : Math.max(0, d.gap),
+      gapV: cutAxis === 'x' ? Math.max(0, d.gap) : 0,
+      tight: !d.fits,
+    };
   };
 
   const a = layoutZone(zoneA, eA, startCut + g);

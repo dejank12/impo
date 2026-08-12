@@ -1,5 +1,5 @@
 import { ImpositionResult, MixedImpositionResult } from '@/lib/types';
-import { calcInterGaps, calcMixedInterGaps } from '@/lib/calculations';
+import { calcInterGaps } from '@/lib/calculations';
 import { layoutSheet, layoutMixedSheet } from '@/lib/sheetGeometry';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -176,7 +176,7 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
   const { paper, zoneA, zoneB, splitDirection, waste, totalPagesPerSheet, device } = result;
 
   // Geometry (short side horizontal — see sheetGeometry.ts).
-  const L = layoutMixedSheet(result, wr, hr);
+  const L = layoutMixedSheet(result, wr, hr, cutMarks);
   const { cutAxis, cutPos: cutPosMm } = L;
   const a = L.zoneA;
   const b = L.zoneB;
@@ -299,31 +299,25 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
         <div className="text-muted-foreground">
           {t('vizBToEdge')}: <span className="text-foreground font-semibold">{L.bToEdge.toFixed(1)} {t('gapUnit')}</span>
         </div>
-        {(() => {
-          const gaps = calcMixedInterGaps(result, wr, hr, cutMarks);
+        {/* Gaps come from the layout that was just drawn, not from a separate
+            calculation — the picture and the number are the same thing. */}
+        {([[zoneA, a, t('zoneA')], [zoneB, b, t('zoneB')]] as const).flatMap(([zone, zl, name]) => {
           const rows: JSX.Element[] = [];
-          if (zoneA.cols > 1) rows.push(
-            <div key="ah" className="text-muted-foreground">
-              {t('zoneA')} {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{gaps.zoneA.gapH.toFixed(1)} {t('gapUnit')}</span>
+          if (zone.cols > 1) rows.push(
+            <div key={`${name}-h`} className="text-muted-foreground">
+              {name} {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{zl.gapH.toFixed(1)} {t('gapUnit')}</span>
             </div>
           );
-          if (zoneA.rows > 1) rows.push(
-            <div key="av" className="text-muted-foreground">
-              {t('zoneA')} {t('gapBetweenRows')} <span className="text-foreground font-semibold">{gaps.zoneA.gapV.toFixed(1)} {t('gapUnit')}</span>
-            </div>
-          );
-          if (zoneB.cols > 1) rows.push(
-            <div key="bh" className="text-muted-foreground">
-              {t('zoneB')} {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{gaps.zoneB.gapH.toFixed(1)} {t('gapUnit')}</span>
-            </div>
-          );
-          if (zoneB.rows > 1) rows.push(
-            <div key="bv" className="text-muted-foreground">
-              {t('zoneB')} {t('gapBetweenRows')} <span className="text-foreground font-semibold">{gaps.zoneB.gapV.toFixed(1)} {t('gapUnit')}</span>
+          if (zone.rows > 1) rows.push(
+            <div key={`${name}-v`} className="text-muted-foreground">
+              {name} {t('gapBetweenRows')} <span className="text-foreground font-semibold">{zl.gapV.toFixed(1)} {t('gapUnit')}</span>
             </div>
           );
           return rows;
-        })()}
+        })}
+        {(a.tight || b.tight) && (
+          <div className="col-span-2 text-warning">{t('vizCutMarksTight')}</div>
+        )}
       </div>
     </div>
   );

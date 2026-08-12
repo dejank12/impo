@@ -251,7 +251,19 @@ the sheet and over the report text. Productions sit per the model
 split evenly, a lone production centred. Mixed follows ImpoZilla's rule
 (its `src/lib/mixed.ts`): shared-axis slack ÷ 4, each zone allocated
 `content + 2g` and centred in it, so the assembly is centred with a 2g gap at
-the guillotine instead of both blocks jammed against opposite margins.
+the guillotine instead of both blocks jammed against opposite margins. Inside a
+zone, productions spread across the PERPENDICULAR axis (flush to the
+cut-mark-inset bounds, leftover split between them); along the cut axis they
+butt, because that zone is allocated exactly its content.
+
+⚠️ The mixed renderers read their inter-production gaps from `layoutMixedSheet`,
+**not** from `calcMixedInterGaps` — that function bounds each zone by
+`splitPosition`, which the centred layout no longer matches, and it happily
+reports a negative "gap" when the cut-mark allowance does not fit (a `-6.0 mm`
+gap was on screen next to a drawing whose rows were touching). The layout
+reports 0 there and raises `tight`, which the UI and the report show as a
+warning. `calcMixedInterGaps` is still exported and unchanged; nothing renders
+from it.
 
 ## Tests
 `npm test` = 102 passing. `calculations.test.ts` is the real one (84, incl. a 12×5 signature

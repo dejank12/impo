@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from './types';
-import { OptimizationSuggestion, calcInterGaps, calcMixedInterGaps, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
+import { OptimizationSuggestion, calcInterGaps, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
 import { layoutSheet, layoutMixedSheet } from './sheetGeometry';
 import { installReportFont } from './pdfFont';
 import { Lang, TranslationKey, translations } from './translations';
@@ -339,7 +339,7 @@ export async function exportResultsPdf(data: ExportData) {
   };
 
   const drawMixedSheetViz = (mixed: MixedImpositionResult, wr: number, hr: number) => {
-    const L = layoutMixedSheet(mixed, wr, hr);
+    const L = layoutMixedSheet(mixed, wr, hr, data.cutMarks);
     const scale = Math.min(VIZ_BOX / L.sheetW, VIZ_BOX / L.sheetH);
     const sw = L.sheetW * scale;
     const sh = L.sheetH * scale;
@@ -498,15 +498,20 @@ export async function exportResultsPdf(data: ExportData) {
     {
       const wr = mixed === data.mixedBlockResult ? data.wrBlock : (data.wrCover ?? data.wrBlock);
       const hr = mixed === data.mixedBlockResult ? data.hrBlock : (data.hrCover ?? data.hrBlock);
-      const gaps = calcMixedInterGaps(mixed, wr, hr, data.cutMarks);
-      if (mixed.zoneA.cols > 1) labelValue(t('pdfZoneACols'), `${gaps.zoneA.gapH.toFixed(1)} mm`);
-      if (mixed.zoneA.rows > 1) labelValue(t('pdfZoneARows'), `${gaps.zoneA.gapV.toFixed(1)} mm`);
-      if (mixed.zoneB.cols > 1) labelValue(t('pdfZoneBCols'), `${gaps.zoneB.gapH.toFixed(1)} mm`);
-      if (mixed.zoneB.rows > 1) labelValue(t('pdfZoneBRows'), `${gaps.zoneB.gapV.toFixed(1)} mm`);
-    }
-    {
-      const wr = mixed === data.mixedBlockResult ? data.wrBlock : (data.wrCover ?? data.wrBlock);
-      const hr = mixed === data.mixedBlockResult ? data.hrBlock : (data.hrCover ?? data.hrBlock);
+      // Gaps are read off the layout that gets drawn below, so the numbers and
+      // the picture cannot disagree.
+      const L = layoutMixedSheet(mixed, wr, hr, data.cutMarks);
+      if (mixed.zoneA.cols > 1) labelValue(t('pdfZoneACols'), `${L.zoneA.gapH.toFixed(1)} mm`);
+      if (mixed.zoneA.rows > 1) labelValue(t('pdfZoneARows'), `${L.zoneA.gapV.toFixed(1)} mm`);
+      if (mixed.zoneB.cols > 1) labelValue(t('pdfZoneBCols'), `${L.zoneB.gapH.toFixed(1)} mm`);
+      if (mixed.zoneB.rows > 1) labelValue(t('pdfZoneBRows'), `${L.zoneB.gapV.toFixed(1)} mm`);
+      if (L.zoneA.tight || L.zoneB.tight) {
+        doc.setTextColor(180, 80, 0);
+        checkPage(6);
+        drawText(t('vizCutMarksTight'), margin, y);
+        doc.setTextColor(0);
+        y += 5;
+      }
       drawMixedSheetViz(mixed, wr, hr);
     }
     y += 4;
