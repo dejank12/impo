@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode } from 'react';
-import { Upload, FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check } from 'lucide-react';
+import { FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -24,6 +24,7 @@ import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
 import { useLanguage } from '@/contexts/LanguageContext';
+import FileDropZone from './FileDropZone';
 
 const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color" page is flagged as a K-only candidate
 const APFILL_BORDERLINE_MAX_CMY_PERCENT = 0.5; // APFill: any nonzero CMY = color; if max CMY ≤ this %, also flag borderline
@@ -47,6 +48,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  // Reading a big PDF takes seconds; the drop zone shows this while it runs.
+  const [importing, setImporting] = useState<'pdf' | 'xls' | null>(null);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [pageResults, setPageResults] = useState<PageColorResult[] | null>(null);
   const [sheetResults, setSheetResults] = useState<SheetColorResult[] | null>(null);
@@ -69,7 +72,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [productionsN, setProductionsN] = useState<number>(1);
   const [userEditedN, setUserEditedN] = useState(false);
 
-  const fileRef = useRef<HTMLInputElement>(null);
   const apfillRef = useRef<HTMLInputElement>(null);
   const [apfillOverride, setApfillOverride] = useState<CmykOverride | null>(null);
   const [apfillFileName, setApfillFileName] = useState<string>('');
@@ -209,7 +211,20 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     };
   }, [apfillOverride, apfillDims]);
 
+  /** A drop can be either input — route it by extension. */
+  const handleDropped = (file: File) =>
+    file.name.toLowerCase().endsWith('.pdf') ? handleFile(file) : handleApfillFile(file);
+
   const handleFile = async (file: File) => {
+    setImporting('pdf');
+    try {
+      await readPdf(file);
+    } finally {
+      setImporting(null);
+    }
+  };
+
+  const readPdf = async (file: File) => {
     const arrayBuffer = await file.arrayBuffer();
     const cs = detectColorSpace(arrayBuffer.slice(0));
     setColorSpace(cs);
@@ -224,6 +239,12 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       .then(setRgbBlendGroup)
       .catch(() => setRgbBlendGroup(false));
 
+    // Raw box scan FIRST: pdf.js takes ownership of the buffer handed to
+    // getDocument and detaches it, after which extractPageBox sees zero bytes
+    // and silently falls back to page.view. That is why this tab reported a
+    // 166 x 246 MediaBox for a file whose TrimBox is 160 x 240.
+    const rawBox = extractPageBox(arrayBuffer.slice(0));
+
     // Get page count + page-1 dimensions via pdfjs (pts → mm)
     const pdfjsLib = await import('pdfjs-dist');
     const workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
@@ -234,7 +255,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       const ptToMm = 0.352778;
       let dims: { w: number; h: number };
       let boxSource: 'TrimBox' | 'CropBox' | 'MediaBox' | 'page.view';
-      const rawBox = extractPageBox(arrayBuffer);
       if (rawBox) {
         const w = Math.abs(rawBox.values[2] - rawBox.values[0]) * ptToMm;
         const h = Math.abs(rawBox.values[3] - rawBox.values[1]) * ptToMm;
@@ -263,6 +283,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
   const handleApfillFile = async (file: File) => {
     setApfillError('');
+    setImporting('xls');
     try {
       const buf = await file.arrayBuffer();
       const { cmyk, dims } = parseApfillXls(buf);
@@ -281,6 +302,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setApfillOverride(null);
       setApfillDims(null);
       setApfillFileName('');
+    } finally {
+      setImporting(null);
     }
   };
 
@@ -548,18 +571,15 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       {/* Step — PDF Upload */}
       <section className="space-y-3">
         <StepHeader number={step++} title={t('uploadPdf')} />
-        <div className="flex flex-wrap gap-3">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".pdf"
-            className="hidden"
-            onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])}
-          />
-          <Button onClick={() => fileRef.current?.click()} className="gap-2">
-            <Upload className="h-4 w-4" />
-            {t('importPdf')}
-          </Button>
+        <FileDropZone
+          onFile={handleDropped}
+          accept=".pdf,.xls,.xlsx"
+          extensions={['pdf', 'xls', 'xlsx']}
+          busy={importing !== null}
+          busyLabel={importing === 'xls' ? t('readingXlsBusy') : t('readingPdfBusy')}
+          title={t('dropPdfOrXlsTitle')}
+          hint={t('dropPdfHint')}
+        >
           <input
             ref={apfillRef}
             type="file"
@@ -569,6 +589,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
           />
           <Button
             variant="outline"
+            size="sm"
             onClick={() => apfillRef.current?.click()}
             className="gap-2"
             title="Optional: import APFill .xls for authoritative CMYK values"
@@ -598,7 +619,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               </button>
             </div>
           )}
-        </div>
+        </FileDropZone>
         {apfillError && (
           <Alert className="border-amber-500/50 bg-amber-500/5">
             <AlertTriangle className="h-4 w-4 text-amber-500" />

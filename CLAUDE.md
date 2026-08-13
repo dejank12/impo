@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 102 tests — MUST stay green
+npm test         # vitest, 105 tests — MUST stay green
 npm run lint
 ```
 
@@ -64,6 +64,7 @@ src/
   pages/Index.tsx          # 869 lines — the whole Imposition tab + app shell
   components/
     InkCoveragePage.tsx    # the Color Whisperer tab (lazy-loaded)
+    FileDropZone.tsx       # drop target + file picker + "working" state (both tabs)
     PdfImport.tsx  DeviceSelector.tsx  PaperSelector.tsx  CoverSection.tsx
     ResultsSection.tsx  SheetVisualization.tsx  SignatureSection.tsx
     SinglePaperCheck.tsx  SuggestionsList.tsx  BindingSelector.tsx
@@ -187,6 +188,12 @@ Consequences worth remembering:
 `pdfBoxParser.ts` is **deliberately library-free** (raw `latin1` regex scan) because pdf.js's
 `pageDict` API is unreliable for TrimBox. It skips degenerate boxes (<5 mm / >5000 mm) — a
 real-world guard against `[0 0 0 0]` placeholders.
+
+⚠️ **Scan the box BEFORE calling `getDocument`.** pdf.js takes ownership of the ArrayBuffer it
+is handed and detaches it; `extractPageBox` then reads zero bytes and silently falls back to
+`page.view`. The Color Whisperer tab reported a 166 x 246 MediaBox for a file whose TrimBox is
+160 x 240 for exactly that reason (fixed 2026-08-13). Pass `arrayBuffer.slice(0)` to anything
+that consumes the buffer, and never rely on the original after pdf.js has seen it.
 
 ## Real shop data (`defaultData.ts`)
 6 real machines: **Ricoh Pro C9500** (`d1`, color), **Ricoh Pro 8200S** (`d1b`, mono),

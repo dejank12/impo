@@ -1,11 +1,12 @@
-import { useState, useRef } from 'react';
-import { Upload, FileText, Edit3 } from 'lucide-react';
+import { useState } from 'react';
+import { FileText, Edit3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { PdfInfo } from '@/lib/types';
 import { extractPageBox, extractAllBoxes } from '@/lib/pdfBoxParser';
 import { useLanguage } from '@/contexts/LanguageContext';
+import FileDropZone from './FileDropZone';
 
 interface PdfImportProps {
   pdfInfo: PdfInfo | null;
@@ -17,7 +18,6 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
   const [loading, setLoading] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manual, setManual] = useState<PdfInfo>({ width: 176, height: 250, pages: 100 });
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const isSaneSide = (v: number) => Number.isFinite(v) && v >= 5 && v <= 5000;
   const clampSide = (raw: unknown, fallback: number) => {
@@ -122,21 +122,17 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-3">
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".pdf"
-          className="hidden"
-          onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])}
-        />
-        <Button onClick={() => fileRef.current?.click()} disabled={loading} className="gap-2">
-          <Upload className="h-4 w-4" />
-          {loading ? t('readingPdf') : t('importPdf')}
-        </Button>
-
+      <FileDropZone
+        onFile={handleFile}
+        accept=".pdf"
+        extensions={['pdf']}
+        busy={loading}
+        busyLabel={t('readingPdfBusy')}
+        title={t('dropPdfTitle')}
+        hint={t('dropPdfHint')}
+      >
         <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-          <Button variant="outline" className="gap-2" onClick={openManual}>
+          <Button variant="outline" size="sm" className="gap-2" onClick={openManual}>
             <Edit3 className="h-4 w-4" />
             {t('enterManually')}
           </Button>
@@ -161,7 +157,7 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
             <Button onClick={applyManual} className="mt-4">{t('apply')}</Button>
           </DialogContent>
         </Dialog>
-      </div>
+      </FileDropZone>
 
       {pdfInfo && (
         <div className="rounded-lg border bg-card p-4">
