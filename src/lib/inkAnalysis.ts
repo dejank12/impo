@@ -31,6 +31,33 @@ export function detectColorSpace(data: ArrayBuffer): DetectedColorSpace {
 // ---- Tunables -------------------------------------------------------------
 
 /** Render DPI for MuPDF CMYK pixmap. 150 matches APFill's default. */
+/**
+ * Hand the main thread back to the browser between pages.
+ *
+ * Every MuPDF render is synchronous WASM. Without a yield the whole analysis
+ * runs as ONE task: React never paints, so the progress the caller wires up
+ * stays frozen and the button keeps reading "Analyze ink coverage" until the
+ * very end. Measured on an 84-page job (700 x 500 mm pages): 6.1 seconds of
+ * completely dead UI, no spinner, no page counter.
+ *
+ * MessageChannel rather than setTimeout(0): a hidden tab clamps timers to
+ * ~1/s, so switching away mid-run would starve the analysis to one page per
+ * second. A channel message is a macrotask that is not throttled that way.
+ */
+export function yieldToBrowser(): Promise<void> {
+  if (typeof MessageChannel === 'undefined') {
+    return new Promise(resolve => setTimeout(resolve, 0));
+  }
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(0);
+  });
+}
+
 const RENDER_DPI = 150;
 /** Per-pixel CMY ink threshold (out of 255). ~2% — ignores anti-aliasing noise. */
 const PIXEL_CMY_THRESHOLD = 5;
@@ -259,6 +286,9 @@ export async function analyzePdfColors(
 
   for (let i = 0; i < numPages; i++) {
     onProgress?.(i + 1, numPages);
+    // Let that progress reach the screen before this page's renders block the
+    // thread again — see yieldToBrowser().
+    await yieldToBrowser();
     const page = doc.loadPage(i);
 
     let result: PageColorResult;

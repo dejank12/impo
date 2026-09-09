@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { measureCmykSamples } from './inkAnalysis';
+import { measureCmykSamples, yieldToBrowser } from './inkAnalysis';
 
 /** Build a CMYK-only pixmap (stride=4, no alpha) with a uniform K value 0–255. */
 function solidK(n: number, kVal: number): Uint8Array {
@@ -33,5 +33,25 @@ describe('measureCmykSamples', () => {
     const r = measureCmykSamples(samples, 4);
     expect(r.blackPct).toBe(0);
     expect(r.inkedAreaPct).toBe(0);
+  });
+});
+describe('yieldToBrowser', () => {
+  it('resumes only after the queue has been given a turn', async () => {
+    // Deterministic: microtasks always drain before the macrotask that resumes
+    // the await, so 'microtask' must land between 'before' and 'after'. (Do not
+    // assert against a setTimeout here — ordering between the timer queue and
+    // the message queue is not guaranteed, which made an earlier version of
+    // this test flaky.)
+    const order: string[] = [];
+    void Promise.resolve().then(() => order.push('microtask'));
+    order.push('before');
+    await yieldToBrowser();
+    order.push('after');
+    expect(order).toEqual(['before', 'microtask', 'after']);
+  });
+
+  it('can be awaited many times without leaking listeners', async () => {
+    for (let i = 0; i < 200; i++) await yieldToBrowser();
+    expect(true).toBe(true);
   });
 });

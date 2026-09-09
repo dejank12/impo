@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 105 tests — MUST stay green
+npm test         # vitest, 107 tests — MUST stay green
 npm run lint
 ```
 
@@ -118,6 +118,17 @@ A staleness banner (`:754`) compares `lastCalcParams` to current inputs.
 
 ## Ink analysis (Color Whisperer tab)
 - Renders with **MuPDF WASM** (`import('mupdf')`, lazy) at **150 DPI**. Not pdf.js.
+- ⚠️ **Every MuPDF render is synchronous WASM, so the page loop MUST yield.**
+  `analyzePdfColors` awaits `yieldToBrowser()` once per page. Without it the whole
+  analysis is one task: React never paints, the progress bar stays frozen and the
+  button keeps reading "Analyze ink coverage" until the end — measured 6.1 s of
+  dead UI on an 84-page job, and minutes on a real image-heavy book. Use
+  `yieldToBrowser` (MessageChannel), **not `setTimeout(0)`**: a hidden tab clamps
+  timers to ~1/s, which would starve the run to one page per second when dk
+  switches tabs. Same helper is awaited before the pdf-lib COLOR/BW split so its
+  spinner paints. For the same reason the elapsed/ETA readout derives from the
+  per-page progress timestamp, not from an interval — a timer-only clock froze at
+  0:06 during a run that took 17 s.
 - **Ghostscript `inkcov` was tried and rejected** — black generation/UCR inflated K ~4× on
   RGB-source pages. Do not reintroduce the gs path.
 

@@ -16,7 +16,7 @@ import PaperSelector from '@/components/PaperSelector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
-import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, type CmykOverride } from '@/lib/inkAnalysis';
+import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
 import { extractPageBox } from '@/lib/pdfBoxParser';
@@ -50,7 +50,13 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [analyzing, setAnalyzing] = useState(false);
   // Reading a big PDF takes seconds; the drop zone shows this while it runs.
   const [importing, setImporting] = useState<'pdf' | 'xls' | null>(null);
-  const [progress, setProgress] = useState({ current: 0, total: 0 });
+  // A long analysis needs to say how long it has been going and how much is
+  // left, not just spin. `clock` ticks so elapsed keeps moving between pages.
+  const [analyzeStart, setAnalyzeStart] = useState(0);
+  const [clock, setClock] = useState(0);
+  // Exports copy pages / build a report and can take seconds on a big book.
+  const [exporting, setExporting] = useState<'color' | 'bw' | 'report' | null>(null);
+  const [progress, setProgress] = useState({ current: 0, total: 0, at: 0 });
   const [pageResults, setPageResults] = useState<PageColorResult[] | null>(null);
   const [sheetResults, setSheetResults] = useState<SheetColorResult[] | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
@@ -214,6 +220,28 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   /** A drop can be either input — route it by extension. */
   const handleDropped = (file: File) =>
     file.name.toLowerCase().endsWith('.pdf') ? handleFile(file) : handleApfillFile(file);
+
+  useEffect(() => {
+    if (!analyzing) return;
+    const iv = setInterval(() => setClock(Date.now()), 250);
+    return () => clearInterval(iv);
+  }, [analyzing]);
+
+  const mmss = (ms: number) => {
+    const total = Math.max(0, Math.round(ms / 1000));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  };
+  // Elapsed is driven by the work (each page reports its own timestamp), with
+  // the interval only smoothing the seconds in between: a hidden tab throttles
+  // timers to ~1/s or worse, and a timer-only clock froze at 0:06 during a run
+  // that really took 17 s.
+  const elapsedMs = analyzing && analyzeStart
+    ? Math.max(0, Math.max(clock, progress.at) - analyzeStart)
+    : 0;
+  const donePages = progress.current > 0 ? progress.current - 1 : 0; // current page is in flight
+  const msPerPage = donePages > 0 ? elapsedMs / donePages : 0;
+  const remainingMs = msPerPage > 0 ? msPerPage * Math.max(0, progress.total - donePages) : 0;
+  const pctDone = progress.total > 0 ? Math.round((donePages / progress.total) * 100) : 0;
 
   const handleFile = async (file: File) => {
     setImporting('pdf');
@@ -379,11 +407,13 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     }
     if (!pdfData) return;
     setAnalyzing(true);
-    setProgress({ current: 0, total: pdfPages });
+    setProgress({ current: 0, total: pdfPages, at: Date.now() });
+    setAnalyzeStart(Date.now());
+    setClock(Date.now());
     try {
       const results = await analyzePdfColors(
         pdfData.slice(0),
-        (current, total) => setProgress({ current, total }),
+        (current, total) => setProgress({ current, total, at: Date.now() }),
         apfillOverride ?? undefined,
       );
       setPageResults(results);
@@ -883,7 +913,16 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               )}
             </Button>
             {analyzing && (
-              <Progress value={(progress.current / Math.max(progress.total, 1)) * 100} className="mt-3" />
+              <div className="mt-3 space-y-1.5">
+                <Progress value={pctDone} />
+                <div className="flex flex-wrap justify-between gap-x-4 text-xs font-mono text-muted-foreground">
+                  <span>
+                    {pctDone}% · {t('analyzeElapsed')} {mmss(elapsedMs)}
+                    {remainingMs > 0 && <> · ~{mmss(remainingMs)} {t('analyzeRemaining')}</>}
+                  </span>
+                  <span>{t('analyzeKeepOpen')}</span>
+                </div>
+              </div>
             )}
             {apfillOnly && !pageResults && (
               <div className="mt-2 text-xs text-muted-foreground italic">
@@ -972,14 +1011,25 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     if (!pdfData || !sheetResults) return;
                     const colorPageNums = sheetResults.filter(s => s.isColor).flatMap(s => s.pages).sort((a, b) => a - b);
                     if (colorPageNums.length === 0) return;
-                    const { colorPdf } = await splitPdfByColor(pdfData.slice(0), colorPageNums, []);
-                    downloadBlob(colorPdf, pdfFileName.replace(/\.pdf$/i, '') + '_COLOR.pdf');
+                    setExporting('color');
+                    try {
+                      // let the spinner paint before pdf-lib blocks the thread
+                      await yieldToBrowser();
+                      const { colorPdf } = await splitPdfByColor(pdfData.slice(0), colorPageNums, []);
+                      downloadBlob(colorPdf, pdfFileName.replace(/\.pdf$/i, '') + '_COLOR.pdf');
+                    } finally {
+                      setExporting(null);
+                    }
                   }}
-                  disabled={colorSheets.length === 0 || !pdfData}
+                  disabled={colorSheets.length === 0 || !pdfData || exporting !== null}
                   title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
                 >
-                  <Download className="h-4 w-4" />
-                  {t('colorPdfBtn')} ({colorSheets.length} {t('sheets')})
+                  {exporting === 'color'
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : <Download className="h-4 w-4" />}
+                  {exporting === 'color'
+                    ? t('exportPreparing')
+                    : `${t('colorPdfBtn')} (${colorSheets.length} ${t('sheets')})`}
                 </Button>
                 <Button
                   variant="outline"
@@ -988,20 +1038,33 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     if (!pdfData || !sheetResults) return;
                     const bwPageNums = sheetResults.filter(s => !s.isColor).flatMap(s => s.pages).sort((a, b) => a - b);
                     if (bwPageNums.length === 0) return;
-                    const { bwPdf } = await splitPdfByColor(pdfData.slice(0), [], bwPageNums);
-                    downloadBlob(bwPdf, pdfFileName.replace(/\.pdf$/i, '') + '_BW.pdf');
+                    setExporting('bw');
+                    try {
+                      await yieldToBrowser();
+                      const { bwPdf } = await splitPdfByColor(pdfData.slice(0), [], bwPageNums);
+                      downloadBlob(bwPdf, pdfFileName.replace(/\.pdf$/i, '') + '_BW.pdf');
+                    } finally {
+                      setExporting(null);
+                    }
                   }}
-                  disabled={kSheets.length === 0 || !pdfData}
+                  disabled={kSheets.length === 0 || !pdfData || exporting !== null}
                   title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
                 >
-                  <Download className="h-4 w-4" />
-                  {t('bwPdfBtn')} ({kSheets.length} {t('sheets')})
+                  {exporting === 'bw'
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : <Download className="h-4 w-4" />}
+                  {exporting === 'bw'
+                    ? t('exportPreparing')
+                    : `${t('bwPdfBtn')} (${kSheets.length} ${t('sheets')})`}
                 </Button>
                 <Button
                   variant="outline"
                   className="gap-2 bg-blue-600 text-white hover:bg-blue-700 border-blue-600"
                   onClick={async () => {
                     if (!sheetResults || !pageResults) return;
+                    setExporting('report');
+                    try {
+                    await yieldToBrowser();
                     await exportAnalysisPdf({
                       fileName: pdfFileName || apfillFileName,
                       totalPages: effectivePageCount,
@@ -1018,10 +1081,16 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       insertionGuide,
                       insertionString: insertionGuide.map(e => `${e.afterBwPage}/${e.insertCount}/`).join(', '),
                     });
+                    } finally {
+                      setExporting(null);
+                    }
                   }}
+                  disabled={exporting !== null}
                 >
-                  <FileDown className="h-4 w-4" />
-                  {t('exportAnalysisPdf')}
+                  {exporting === 'report'
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : <FileDown className="h-4 w-4" />}
+                  {exporting === 'report' ? t('exportPreparing') : t('exportAnalysisPdf')}
                 </Button>
               </div>
               <div className="space-y-3">
