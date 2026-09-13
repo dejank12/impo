@@ -25,6 +25,7 @@ import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
 import { useLanguage } from '@/contexts/LanguageContext';
 import FileDropZone from './FileDropZone';
+import { configurePdfjsWorker } from '@/lib/pdfWorker';
 
 const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color" page is flagged as a K-only candidate
 const APFILL_BORDERLINE_MAX_CMY_PERCENT = 0.5; // APFill: any nonzero CMY = color; if max CMY ≤ this %, also flag borderline
@@ -275,8 +276,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
     // Get page count + page-1 dimensions via pdfjs (pts → mm)
     const pdfjsLib = await import('pdfjs-dist');
-    const workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
-    pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
+    await configurePdfjsWorker(pdfjsLib);
     const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     setPdfPages(doc.numPages);
     try {

@@ -1,4 +1,5 @@
 import { BindingType, PageColorResult, SheetColorResult, DetectedColorSpace, ColorDetectionSource } from './types';
+import { loadMupdf } from './mupdfLoader';
 
 /** Optional per-page CMYK override (e.g. imported from APFill .xls). Values 0–100. */
 export type CmykOverride = Map<number, { C: number; M: number; Y: number; K: number }>;
@@ -242,13 +243,6 @@ export async function detectRgbBlendingGroup(data: ArrayBuffer): Promise<boolean
 
 // ---- MuPDF lazy loader ----------------------------------------------------
 
-let mupdfPromise: Promise<typeof import('mupdf')> | null = null;
-function loadMupdf() {
-  if (!mupdfPromise) {
-    mupdfPromise = import('mupdf');
-  }
-  return mupdfPromise;
-}
 
 // ---- Public API -----------------------------------------------------------
 

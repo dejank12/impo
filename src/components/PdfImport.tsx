@@ -7,6 +7,7 @@ import { PdfInfo } from '@/lib/types';
 import { extractPageBox, extractAllBoxes } from '@/lib/pdfBoxParser';
 import { useLanguage } from '@/contexts/LanguageContext';
 import FileDropZone from './FileDropZone';
+import { configurePdfjsWorker } from '@/lib/pdfWorker';
 
 interface PdfImportProps {
   pdfInfo: PdfInfo | null;
@@ -35,8 +36,7 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
     setLoading(true);
     try {
       const pdfjsLib = await import('pdfjs-dist');
-      const workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
+      await configurePdfjsWorker(pdfjsLib);
 
       const arrayBuffer = await file.arrayBuffer();
 

@@ -1,4 +1,6 @@
 import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
+import imposinatorLogo from '@/assets/imposinator_logo.png';
+import birografLogo from '@/assets/birograf_logo.png';
 import { Calculator, Droplets, Globe, Info, User, Plus, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -373,7 +375,7 @@ const Index = () => {
         <div className="container max-w-4xl py-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <img src="/imposinator_logo.png" alt="Imposinator" className="h-10 w-auto" />
+              <img src={imposinatorLogo} alt="Imposinator" className="h-10 w-auto" />
               <div>
                 <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator</h1>
                 <p className="text-sm text-muted-foreground italic">{t('tagline')}</p>
@@ -859,7 +861,7 @@ const Index = () => {
       </main>
       <footer className="border-t bg-card mt-8">
         <div className="container max-w-4xl py-6 flex items-center justify-center">
-          <img src="/birograf_logo.png" alt="BiroGraf" className="h-10 w-auto" />
+          <img src={birografLogo} alt="BiroGraf" className="h-10 w-auto" />
         </div>
       </footer>
     </div>

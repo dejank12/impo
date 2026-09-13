@@ -1,6 +1,8 @@
 import { PDFDocument } from 'pdf-lib';
 import jsPDF from 'jspdf';
 import { installReportFont } from './pdfFont';
+import imposinatorLogoUrl from '@/assets/imposinator_logo.png';
+import birografLogoUrl from '@/assets/birograf_logo.png';
 import { SheetColorResult, BindingType } from './types';
 
 export function downloadBlob(data: Uint8Array | ArrayBuffer, filename: string, mime = 'application/pdf') {
@@ -71,8 +73,8 @@ async function loadImageAsBase64(url: string): Promise<string> {
 
 export async function exportAnalysisPdf(data: AnalysisData) {
   const [imposinatorLogo, birografLogo] = await Promise.all([
-    loadImageAsBase64('/imposinator_logo.png').catch(() => ''),
-    loadImageAsBase64('/birograf_logo.png').catch(() => ''),
+    loadImageAsBase64(imposinatorLogoUrl).catch(() => ''),
+    loadImageAsBase64(birografLogoUrl).catch(() => ''),
   ]);
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });

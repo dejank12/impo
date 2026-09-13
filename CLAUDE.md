@@ -53,6 +53,36 @@ why it went unnoticed. Renaming the folder fixed it.
 
 `.claude/launch.json` is configured for the browser preview pane (`imposinator`, port 8080).
 
+### Portable single-file build (`npm run build:local`)
+Like ImpoZilla_latest.html: ONE self-contained `dist-local/index.html` (~18 MB), copied
+to `Desktop\Imposinator_app\Imposinator_latest.html` plus a dated, sha-stamped copy in
+`Imposinator_versions\`. Double-click, no server, works offline (Google Fonts falls back
+to system fonts). Config is `vite.config.local.ts`; the default `vite.config.ts` that dev
+and Lovable use is untouched.
+
+`file://` refuses fetch/XHR and cannot load a sibling worker file, so everything the app
+would normally fetch is embedded, and the two fetch-based loaders are swapped by alias for
+their `.local.ts` twins (`mupdfLoader`, `pdfWorker` — keep each pair's exports identical):
+- **MuPDF WASM (10 MB → 13 MB base64)** lives in an inline `<head>` script that sets
+  `globalThis.$libmupdf_wasm_Module = { wasmBinary }` — the hook MuPDF's wrapper passes to
+  Emscripten. It MUST be a classic head script, not app code: with every dynamic import
+  inlined into one chunk, `import('mupdf')` is no longer lazy and mupdf.js's top-level
+  `await` runs at page load, before any app code could set the global. (First attempt set
+  it from `loadMupdf()` → "both async and sync fetching of the wasm failed" at startup.)
+  Consequence: the WASM compiles on every launch, Imposition tab included.
+- **pdf.js worker** source is embedded (`virtual:pdfjs-worker-source`) and started from a
+  Blob URL via `GlobalWorkerOptions.workerPort`.
+- **Images** are imported modules (`src/assets/`), never `/public` paths — on `file://`
+  `/x.png` means the drive root. `assetsInlineLimit` inlines them; `.wasm` is excluded so
+  the glue's own `new URL("mupdf-wasm.wasm")` copy is not embedded a second time (that
+  alone was 13 MB of dead weight: 31 MB instead of 18). `useRecommendedBuildConfig:false`
+  on the singlefile plugin, or it forces "inline everything" back on.
+
+Verified by serving `dist-local/` and driving it: both tabs work, the only network
+requests are Google Fonts and the injected test PDF. The Browser pane cannot open `file://`
+itself, so the `file://`-origin specifics (localStorage persistence, blob module worker)
+rest on Chromium behaviour dk already relies on daily with ImpoZilla_latest.html.
+
 Vite config carries load-bearing MuPDF-WASM settings — do not "clean up":
 `optimizeDeps.exclude: ["mupdf"]`, `build.target: esnext`, `rollupOptions.external: ["fs","node:fs"]`.
 
@@ -73,6 +103,8 @@ src/
     calculations.ts        # 709 lines — THE CALC CORE
     sheetGeometry.ts       # sheet/printable/page rects in mm — screen + PDF share it
     inkAnalysis.ts         # MuPDF CMYK pixel analysis
+    mupdfLoader.ts         # import('mupdf'); .local.ts twin = embedded WASM (portable build)
+    pdfWorker.ts           # pdf.js worker by URL; .local.ts twin = embedded Blob worker
     pdfExport.ts           # jsPDF imposition report (localized)
     pdfFont.ts             # embedded-font install + text encoding for both reports
     reportFont.ts          # GENERATED: Liberation Sans subset, base64 (lazy chunk)
@@ -82,7 +114,9 @@ src/
     defaultData.ts         # REAL Birograf fleet + 79 real paper stocks
     types.ts  translations.ts (en/sr, 393 keys each)
   contexts/                # LanguageContext, ProfileContext (+ split hook files)
+  assets/                  # logos as imported modules (NOT /public — file:// safe)
 ```
+`vite.config.local.ts` — the portable single-file build (see above).
 Routes are trivial: `/` → Index, `*` → NotFound. One page, two tabs.
 
 ## Domain essentials
