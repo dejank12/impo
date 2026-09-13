@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 107 tests — MUST stay green
+npm test         # vitest, 111 tests — MUST stay green
 npm run lint
 ```
 
@@ -77,6 +77,11 @@ their `.local.ts` twins (`mupdfLoader`, `pdfWorker` — keep each pair's exports
   the glue's own `new URL("mupdf-wasm.wasm")` copy is not embedded a second time (that
   alone was 13 MB of dead weight: 31 MB instead of 18). `useRecommendedBuildConfig:false`
   on the singlefile plugin, or it forces "inline everything" back on.
+
+- **Router**: `App.tsx` picks `HashRouter` when `location.protocol === "file:"`. Opened
+  from disk, BrowserRouter sees the pathname `/C:/Users/.../Imposinator_latest.html`, matches
+  only `*`, and the shop got "404 — Oops! Page not found" on launch (2026-09-13). Pinned by
+  `src/App.routing.test.tsx`, which puts jsdom at exactly such a URL.
 
 Verified by serving `dist-local/` and driving it: both tabs work, the only network
 requests are Google Fonts and the injected test PDF. The Browser pane cannot open `file://`
