@@ -70,8 +70,14 @@ their `.local.ts` twins (`mupdfLoader`, `pdfWorker` — keep each pair's exports
   `await` runs at page load, before any app code could set the global. (First attempt set
   it from `loadMupdf()` → "both async and sync fetching of the wasm failed" at startup.)
   Consequence: the WASM compiles on every launch, Imposition tab included.
-- **pdf.js worker** source is embedded (`virtual:pdfjs-worker-source`) and started from a
-  Blob URL via `GlobalWorkerOptions.workerPort`.
+- **pdf.js runs on the main thread — no worker.** `pdfWorker.local.ts` imports the worker
+  module into the bundle and sets `globalThis.pdfjsWorker`, pdf.js's documented hook for
+  that ("Setting up fake worker" in the console is expected). The first portable build
+  started a Blob module worker and handed it over as `workerPort`; opened from disk the
+  worker never answered, and pdf.js only falls back to the main thread for a worker IT
+  created — so `getDocument()` hung and the drop zone showed "Reading the PDF…" forever on
+  a 144 kB file (2026-09-13). Imposinator only needs page counts and boxes from pdf.js;
+  MuPDF does the rendering. Verified: import with zero `Worker` constructions.
 - **Images** are imported modules (`src/assets/`), never `/public` paths — on `file://`
   `/x.png` means the drive root. `assetsInlineLimit` inlines them; `.wasm` is excluded so
   the glue's own `new URL("mupdf-wasm.wasm")` copy is not embedded a second time (that
@@ -109,7 +115,7 @@ src/
     sheetGeometry.ts       # sheet/printable/page rects in mm — screen + PDF share it
     inkAnalysis.ts         # MuPDF CMYK pixel analysis
     mupdfLoader.ts         # import('mupdf'); .local.ts twin = embedded WASM (portable build)
-    pdfWorker.ts           # pdf.js worker by URL; .local.ts twin = embedded Blob worker
+    pdfWorker.ts           # pdf.js worker by URL; .local.ts twin = main-thread pdf.js (no worker)
     pdfExport.ts           # jsPDF imposition report (localized)
     pdfFont.ts             # embedded-font install + text encoding for both reports
     reportFont.ts          # GENERATED: Liberation Sans subset, base64 (lazy chunk)

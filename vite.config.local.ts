@@ -13,7 +13,7 @@ import path from "path";
  * `file://` refuses fetch/XHR and cannot load a sibling worker file, so
  * everything the app would normally fetch is embedded here:
  *   - MuPDF's 10 MB WASM as base64  → inline <head> script (see embedBinaries)
- *   - the pdf.js worker's source     → `virtual:pdfjs-worker-source`
+ *   - pdf.js runs on the main thread  → pdfWorker.local.ts (no worker at all)
  *   - every image                    → data: URL (assetsInlineLimit)
  * and the loaders that consume them are swapped for their `.local.ts` twins.
  * The default `vite.config.ts` (dev server, Lovable) is untouched by this file.
@@ -22,18 +22,8 @@ import path from "path";
  */
 
 const embedBinaries = (): Plugin => {
-  const WORKER = "virtual:pdfjs-worker-source";
   return {
     name: "imposinator-embed-binaries",
-    resolveId(id) {
-      if (id === WORKER) return "\0" + id;
-    },
-    load(id) {
-      if (id === "\0" + WORKER) {
-        const src = readFileSync(path.join(process.cwd(), "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"), "utf8");
-        return `export default ${JSON.stringify(src)};`;
-      }
-    },
     // The WASM cannot travel inside the module bundle: with every dynamic
     // import inlined into one chunk, `import('mupdf')` is no longer lazy and
     // mupdf.js's top-level `await libmupdf_wasm(globalThis.$libmupdf_wasm_Module)`
