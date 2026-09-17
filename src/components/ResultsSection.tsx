@@ -1,5 +1,6 @@
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
-import { OptimizationSuggestion, NextPow2Tip, SinglesAlternative, PERFECT_SPINE_GAP_MM, productionShape } from '@/lib/calculations';
+import { OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, productionShape } from '@/lib/calculations';
+import WhiteMarginOffer from './WhiteMarginOffer';
 import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Download, FileText, AlertTriangle, Layers, Lightbulb } from 'lucide-react';
@@ -34,6 +35,9 @@ interface ResultsSectionProps {
   singleCheckDeviceName?: string;
   singleCheckPaperName?: string;
   singlesAlt?: SinglesAlternative | null;
+  pdfData?: ArrayBuffer | null;
+  marginRelief?: MarginRelief | null;
+  onApplyRelief?: (relief: MarginRelief | null) => void;
   mixedBlockResult?: MixedImpositionResult | null;
   mixedCoverResult?: MixedImpositionResult | null;
   coverSettings?: CoverSettings;
@@ -51,7 +55,8 @@ const ResultsSection = ({
   blockSuggestions = [], coverSuggestions = [],
   pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName,
   singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName,
-  singlesAlt = null, mixedBlockResult, mixedCoverResult, coverSettings,
+  singlesAlt = null, pdfData = null, marginRelief = null, onApplyRelief,
+  mixedBlockResult, mixedCoverResult, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
@@ -217,6 +222,27 @@ const ResultsSection = ({
               shape={productionShape(binding)}
             />
           </div>
+          {marginRelief && (
+            <div className="rounded-md bg-muted/50 px-3 py-2 text-xs font-mono text-muted-foreground">
+              {t('whiteMarginActive')
+                .replace('{short}', marginRelief.short.toFixed(1))
+                .replace('{long}', marginRelief.long.toFixed(1))}
+            </div>
+          )}
+          {onApplyRelief && bestBlock.device.kind !== 'offset' && (
+            <WhiteMarginOffer
+              pdfData={pdfData}
+              trimW={wpdf}
+              trimH={hpdf}
+              bleed={bleed}
+              cutMarks={cutMarks}
+              wr={wrBlock}
+              hr={hrBlock}
+              best={bestBlock}
+              relief={marginRelief}
+              onApply={onApplyRelief}
+            />
+          )}
           <SuggestionsList suggestions={blockSuggestions} />
         </div>
       )}

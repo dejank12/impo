@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 120 tests — MUST stay green
+npm test         # vitest, 132 tests — MUST stay green
 npm run lint
 ```
 
@@ -112,6 +112,7 @@ src/
     ui/                    # stock shadcn — don't hand-edit
   lib/
     calculations.ts        # 709 lines — THE CALC CORE
+    whiteMargins.ts        # rendered-ink margins per page + the relief plan
     sheetGeometry.ts       # sheet/printable/page rects in mm — screen + PDF share it
                            #   `productionShape` says what one slot holds; the preview
                            #   draws the pages inside it (splitProduction in the component)
@@ -171,6 +172,27 @@ it strictly wins (112 of 689 real device × sheet × trim combinations at the ti
 — e.g. Indigo 580×430 with A6: 8 pages paired, 10 singly). Never chosen automatically: the
 shop gives up the shared gutter, every page needs its own cut, and the spine takes full
 bleed.
+
+**Packing into the machine margin** — `whiteMargins.ts` + `MarginRelief` on
+`calcImposition`. A digital press's margin is an IMAGING limit, not a transport one: if
+every page is white there, the outer productions may hang over it. Relief is capped by the
+device's own margin, and is **never applied to offset** — the gripper really does hold the
+sheet. It costs the outer crop marks on those edges; dk: acceptable, "let's make it harder
+for the guillotine guys".
+
+⚠️ **Measure by RENDERING, never by walking the content stream.** ImpoZilla's `edgeScan.ts`
+boxes everything *painted* (its own header: "it errs towards reporting"), so an invisible
+white rectangle left by a normaliser counts as ink and the page reports zero margin — the
+false positives dk kept hitting. `inkBounds` looks at rendered pixels at 36 DPI: white on
+white puts no ink down. A test plants a full-page white rectangle and asserts it reads as
+blank. (Not measured, and fine here: spot varnish or a white ink plate.)
+
+**One bad page must not veto the gain.** Every page has to fit every slot, so the governing
+white margin is the WORST page — one artefact page would otherwise cost a whole column.
+`planMarginRelief` walks outwards (0 offenders, then 1, then 2…) and stops at the first
+count that actually buys a better layout, then names the offending pages so the operator
+can open them. `classifyBasis` refuses to offer anything when the PDF page is neither the
+trim nor trim + bleed: the ink could not be placed against the trim edge honestly.
 
 **Spine** = `(pages / 2) × paperThickness` (`calcSpineThickness`, `:39`).
 **`defaultFlapWidth(w)`** (`:60`) = 50 % of block width snapped to nearest 5 mm.

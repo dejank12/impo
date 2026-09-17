@@ -210,6 +210,19 @@ function tryFit(
   return { cols, rows, usedW: cols * pw, usedH: rows * ph };
 }
 
+/**
+ * Millimetres the outer productions may cross into the press's non-printable
+ * margin, per axis. A digital press's margin is an IMAGING limit, not a
+ * transport one: if every page is white there, nothing is lost by hanging the
+ * production over it. Earned only from a white-margin scan (see whiteMargins.ts),
+ * and it costs the outer crop marks on those edges — the shop cuts to measure
+ * there. Never applied to offset: the gripper really does hold the sheet.
+ */
+export interface MarginRelief {
+  short: number;
+  long: number;
+}
+
 export function getEffectiveShortMargin(device: PrintDevice, shortSide: number): number {
   if (device.maxPrintableWidth != null && device.minShortSideMargin != null) {
     return Math.max(device.minShortSideMargin, (shortSide - device.maxPrintableWidth) / 2);
@@ -426,7 +439,8 @@ export function calcImposition(
   hr: number,
   device: PrintDevice,
   paper: PaperSize,
-  cutMarks: number
+  cutMarks: number,
+  relief?: MarginRelief
 ): ImpositionResult[] {
   // Offset hard limits — reject sheets that exceed press max.
   if (device.kind === 'offset') {
@@ -437,8 +451,13 @@ export function calcImposition(
   const lw = Math.max(paper.width, paper.height);
 
   const effectiveShortMargin = getEffectiveShortMargin(device, sw);
-  const printableW = sw - 2 * effectiveShortMargin - 2 * cutMarks;
-  const printableH = lw - getLongAxisMargin(device) - 2 * cutMarks;
+  // Relief lets the outer productions hang over the machine margin — one
+  // allowance per outside edge. Offset keeps its gripper, always.
+  const r = device.kind === 'offset' ? { short: 0, long: 0 } : (relief ?? { short: 0, long: 0 });
+  const shortSlack = Math.min(r.short, effectiveShortMargin);
+  const longSlack = Math.min(r.long, getLongAxisMargin(device) / 2);
+  const printableW = sw - 2 * (effectiveShortMargin - shortSlack) - 2 * cutMarks;
+  const printableH = lw - (getLongAxisMargin(device) - 2 * longSlack) - 2 * cutMarks;
   const gutter = getGutter(device);
 
   if (printableW <= 0 || printableH <= 0) return [];

@@ -12,9 +12,11 @@ import { configurePdfjsWorker } from '@/lib/pdfWorker';
 interface PdfImportProps {
   pdfInfo: PdfInfo | null;
   onChange: (info: PdfInfo) => void;
+  /** The bytes, kept so the white-margin scan can render the pages later. */
+  onData?: (data: ArrayBuffer | null) => void;
 }
 
-const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
+const PdfImport = ({ pdfInfo, onChange, onData }: PdfImportProps) => {
   const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -39,6 +41,8 @@ const PdfImport = ({ pdfInfo, onChange }: PdfImportProps) => {
       await configurePdfjsWorker(pdfjsLib);
 
       const arrayBuffer = await file.arrayBuffer();
+      // Keep a copy: pdf.js detaches the buffer it is given (see CLAUDE.md).
+      onData?.(arrayBuffer.slice(0));
 
       // 1) Try raw byte parsing for TrimBox → CropBox → MediaBox
       const rawBox = extractPageBox(arrayBuffer);

@@ -20,7 +20,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcRealDimensions, calcPerfectSinglesAlternative, SinglesAlternative, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
+import { calcRealDimensions, calcPerfectSinglesAlternative, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
@@ -215,6 +215,11 @@ const Index = () => {
   const [runSize, setRunSize] = useState(500);
   const [mixedBlockResult, setMixedBlockResult] = useState<MixedImpositionResult | null>(null);
   const [singlesAlt, setSinglesAlt] = useState<SinglesAlternative | null>(null);
+  // The PDF's bytes, kept only so the white-margin scan can render pages.
+  const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
+  // Earned by a white-margin scan: how far outer productions may cross into
+  // the press's non-printable margin. Null = normal margins.
+  const [marginRelief, setMarginRelief] = useState<MarginRelief | null>(null);
   const [mixedCoverResult, setMixedCoverResult] = useState<MixedImpositionResult | null>(null);
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
@@ -282,9 +287,9 @@ const Index = () => {
     for (const dev of selectedDev) {
       const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
       for (const paper of devPapers) {
-        allBlockResults.push(...calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks));
+        allBlockResults.push(...calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks, marginRelief ?? undefined));
         if (coverEnabled && realCover) {
-          allCoverResults.push(...calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, dev, paper, cutMarks));
+          allCoverResults.push(...calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, dev, paper, cutMarks, marginRelief ?? undefined));
         }
       }
     }
@@ -517,7 +522,7 @@ const Index = () => {
         {/* Step — PDF Import */}
         <section className="space-y-3">
           <StepHeader number={step++} title={t('bookPdf')} />
-          <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} />
+          <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} onData={d => { setPdfData(d); setMarginRelief(null); }} />
         </section>
 
         {!pdfInfo && (
@@ -813,6 +818,9 @@ const Index = () => {
               singleCheckDeviceName={singleCheckResults?.deviceName}
               singleCheckPaperName={singleCheckResults?.paperName}
               singlesAlt={singlesAlt}
+              pdfData={pdfData}
+              marginRelief={marginRelief}
+              onApplyRelief={setMarginRelief}
               mixedBlockResult={mixedBlockResult}
               mixedCoverResult={mixedCoverResult}
               coverSettings={coverSettings}
