@@ -30,8 +30,18 @@ function buildStamp(): string {
     sha = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
     // A build from a dirty tree is NOT the commit it names — say so, or the
     // stamp quietly lies about what is in the file.
-    const dirty = execSync("git status --porcelain", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-    if (dirty) sha += "+";
+    //
+    // `git status --porcelain` is the wrong check here: with core.autocrlf=true
+    // it reports every freshly-rewritten file as modified until something
+    // refreshes the stat cache, so a build straight after a commit was stamped
+    // dirty when the tree was clean. Refresh first, then ask about tracked
+    // files only (an untracked scratch file is not in the bundle).
+    try { execSync("git update-index -q --refresh", { stdio: "ignore" }); } catch { /* nothing to refresh */ }
+    try {
+      execSync("git diff-index --quiet HEAD --", { stdio: "ignore" });
+    } catch {
+      sha += "+"; // diff-index exits non-zero when tracked files differ
+    }
   } catch { /* not a checkout (Lovable's container, a ZIP download) */ }
   return `${new Date().toISOString().slice(0, 10)} ${sha}`;
 }
