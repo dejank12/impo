@@ -255,11 +255,24 @@ const ResultsSection = ({
               {t('singlesAltLead')
                 .replace('{singles}', String(singlesAlt.pagesSingles))
                 .replace('{paired}', String(singlesAlt.pagesPaired))
-                .replace('{gain}', String(singlesAlt.pagesSingles - singlesAlt.pagesPaired))}
+                .replace('{gain}', String(singlesAlt.pagesSingles - singlesAlt.pagesPaired))
+                .replace('{sheet}', singlesAlt.result.paper.name)}
             </div>
             <div className="text-muted-foreground">
               {t('singlesAltWhy').replace('{gap}', String(PERFECT_SPINE_GAP_MM))}
             </div>
+            {(singlesAlt.cutMarksNeeded != null || singlesAlt.bleedNeeded != null) && (
+              <div className="font-medium">
+                {t('singlesNeedsSettings').replace('{settings}', [
+                  singlesAlt.cutMarksNeeded != null
+                    ? t('singlesSettingCut').replace('{v}', String(singlesAlt.cutMarksNeeded)).replace('{now}', String(cutMarks))
+                    : null,
+                  singlesAlt.bleedNeeded != null
+                    ? t('singlesSettingBleed').replace('{v}', String(singlesAlt.bleedNeeded)).replace('{now}', String(bleed))
+                    : null,
+                ].filter(Boolean).join(' · '))}
+              </div>
+            )}
             {singlesAlt.needsMargin && (
               <div className="flex gap-2 text-amber-600 dark:text-amber-400">
                 <AlertTriangle className="h-4 w-4 shrink-0" />

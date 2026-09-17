@@ -536,8 +536,14 @@ describe('singles are searched across every sheet, not just the winning one', ()
     expect(opt!.whiteNeeded).toBeCloseTo(6.2, 1);
   });
 
-  it('cut marks at 3 mm cost the third column — 528 + 6 > 530', () => {
-    expect(run(3, 3).opt).toBeNull();   // the app's default settings
+  it('cut marks at 3 mm cost the third column — but the offer now says so', () => {
+    // 528 mm of production and 530 mm of sheet leaves 1 mm a side, so 3 mm
+    // marks do not fit. Rather than going quiet (which is what it used to do
+    // at the app's own defaults), the offer names the marks it needs.
+    const fromDefaults = run(3, 3).opt!;
+    expect(fromDefaults).not.toBeNull();
+    expect(fromDefaults.pagesSingles).toBe(9);
+    expect(fromDefaults.cutMarksNeeded).toBe(1);
     expect(run(3, 0).opt).not.toBeNull();
     expect(run(2, 3).opt).not.toBeNull();
   });
@@ -618,4 +624,57 @@ describe('singles are searched across every sheet, not just the winning one', ()
     const opt = calcSinglesOptions(pdf, 3, paired, 0, undefined, { devices: [dev], papers: [wide, sheets[1]] });
     if (opt && !opt.needsMargin) expect(opt.needsMargin).toBe(false);
   });
+});
+
+describe('the alternative names the settings it assumes', () => {
+  const dev = applyDeviceMode(defaultDevices.find(d => d.id === 'd2')!, 'duplex');
+  const papers = defaultPaperSizes.filter(p => p.deviceId === 'd2');
+  const pdf: PdfInfo = { width: 170, height: 240, pages: 84 };
+  const run = (bleed: number, cutMarks: number) => {
+    const d = calcRealDimensions(pdf, bleed, 'perfect');
+    const paired = getBestResults(papers.flatMap(p => calcImposition(d.wr, d.hr, dev, p, cutMarks)))[0];
+    return calcSinglesOptions(pdf, bleed, paired, cutMarks, undefined, { devices: [dev], papers });
+  };
+
+  it('reaches the nine-up from the app defaults by naming the cut marks', () => {
+    // bleed 3 / cut 3 is what the app starts with, and 528 + 6 > 530 — the
+    // layout was simply unreachable before, and the app said nothing.
+    const opt = run(3, 3)!;
+    expect(opt).not.toBeNull();
+    expect(opt.pagesSingles).toBe(9);
+    expect(opt.result.cols).toBe(3);
+    // Cut marks are the cheap lever, so that is what it asks for — and only
+    // as far as it must: 528 + 2 x 1 = 530 fits the sheet exactly, so 1 mm of
+    // marks survives rather than being thrown away.
+    expect(opt.cutMarksNeeded).toBe(1);
+    expect(opt.bleedNeeded).toBeUndefined();
+    expect(opt.needsMargin).toBe(true);
+    expect(opt.whiteNeeded).toBeGreaterThan(0);
+  });
+
+  it('asks for nothing it does not need', () => {
+    const opt = run(2, 0)!;
+    expect(opt.pagesSingles).toBe(9);
+    expect(opt.cutMarksNeeded).toBeUndefined();
+    expect(opt.bleedNeeded).toBeUndefined();
+  });
+
+  it('never trims the bleed by more than a millimetre', () => {
+    for (const b of [1, 2, 3, 4]) {
+      const opt = run(b, 3);
+      if (opt?.bleedNeeded != null) expect(b - opt.bleedNeeded).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+it('never quotes more relief than the press has to give', () => {
+  const dev = applyDeviceMode(defaultDevices.find(d => d.id === 'd2')!, 'duplex');
+  const papers = defaultPaperSizes.filter(p => p.deviceId === 'd2');
+  const pdf: PdfInfo = { width: 170, height: 240, pages: 84 };
+  const d = calcRealDimensions(pdf, 3, 'perfect');
+  const paired = getBestResults(papers.flatMap(p => calcImposition(d.wr, d.hr, dev, p, 3)))[0];
+  const opt = calcSinglesOptions(pdf, 3, paired, 3, undefined, { devices: [dev], papers })!;
+  const max = maxMarginRelief(opt.result.device, opt.result.paper);
+  expect(opt.reliefNeeded!.short).toBeLessThanOrEqual(max.short);
+  expect(opt.reliefNeeded!.long).toBeLessThanOrEqual(max.long);
 });

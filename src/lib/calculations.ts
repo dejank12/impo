@@ -525,6 +525,12 @@ export interface SinglesAlternative {
    *  not loaded — or no PDF at all, when the job was typed in by hand. */
   reliefNeeded?: MarginRelief;
   whiteNeeded?: number;
+  /** Settings this layout assumes, present only when they differ from the ones
+   *  in force. Cut marks are a marks decision and swing freely; bleed is a
+   *  print-safety one, so it is only ever trimmed by 1 mm here — deeper cuts
+   *  belong to the optimisation tips, which own that trade. */
+  bleedNeeded?: number;
+  cutMarksNeeded?: number;
   /** Pages per sheet face — this is the comparison that matters, not productions. */
   pagesSingles: number;
   pagesPaired: number;
@@ -914,23 +920,26 @@ export function calcSinglesOptions(
   search?: { devices: PrintDevice[]; papers: PaperSize[] }
 ): SinglesAlternative | null {
   if (!paired) return null;
-  const wr = pdf.width + 2 * bleed;
-  const hr = pdf.height + 2 * bleed;
   const pagesPaired = paired.totalPagesPerSheet * pagesPerProduction('perfect');
 
-  // Every sheet in play, or just the paired winner's when no list was given.
   const pairs: { device: PrintDevice; paper: PaperSize }[] = search
     ? search.devices.flatMap(d => search.papers.filter(p => p.deviceId === d.id).map(p => ({ device: d, paper: p })))
     : [{ device: paired.device, paper: paired.paper }];
 
-  let best: SinglesAlternative | null = null;
+  type Cand = SinglesAlternative & { changes: number };
+  let best: Cand | null = null;
+
   const consider = (
     device: PrintDevice,
     paper: PaperSize,
+    useBleed: number,
+    useCut: number,
     used: MarginRelief | undefined,
     conditional: boolean
   ) => {
-    const res = calcImposition(wr, hr, device, paper, cutMarks, used);
+    const wr = pdf.width + 2 * useBleed;
+    const hr = pdf.height + 2 * useBleed;
+    const res = calcImposition(wr, hr, device, paper, useCut, used);
     if (res.length === 0) return;
     const top = res.reduce((a, b) =>
       b.totalPagesPerSheet > a.totalPagesPerSheet ||
@@ -938,43 +947,74 @@ export function calcSinglesOptions(
     );
     const pagesSingles = top.totalPagesPerSheet * pagesPerProduction('free-bind');
     if (pagesSingles <= pagesPaired) return;
-    // More pages wins; between equals, prefer the unconditional one, then waste.
-    if (
+    const changes = (useBleed !== bleed ? 1 : 0) + (useCut !== cutMarks ? 1 : 0);
+    const cand: Cand = {
+      result: top, pagesSingles, pagesPaired, wr, hr, needsMargin: conditional, changes,
+      bleedNeeded: useBleed !== bleed ? useBleed : undefined,
+      cutMarksNeeded: useCut !== cutMarks ? useCut : undefined,
+    };
+    // More pages first — that is the point. Then the cheapest way to get them:
+    // no machine margin needed, then fewest settings touched, then less waste.
+    const better =
       !best ||
-      pagesSingles > best.pagesSingles ||
-      (pagesSingles === best.pagesSingles && best.needsMargin && !conditional) ||
-      (pagesSingles === best.pagesSingles && best.needsMargin === conditional && top.waste < best.result.waste)
-    ) {
-      best = { result: top, pagesSingles, pagesPaired, wr, hr, needsMargin: conditional };
-    }
+      cand.pagesSingles > best.pagesSingles ||
+      (cand.pagesSingles === best.pagesSingles &&
+        (Number(cand.needsMargin) - Number(best.needsMargin) < 0 ||
+          (cand.needsMargin === best.needsMargin &&
+            (cand.changes < best.changes ||
+              (cand.changes === best.changes && cand.result.waste < best.result.waste)))));
+    if (better) best = cand;
   };
 
-  // First on the margins in force — an unconditional win needs no scan at all.
-  for (const { device, paper } of pairs) consider(device, paper, relief, false);
-  if (best) return best;
-
-  // Then on what the press could give back.
-  for (const { device, paper } of pairs) {
-    const max = maxMarginRelief(device, paper);
-    if (max.short === 0 && max.long === 0) continue;
-    consider(device, paper, max, true);
+  // Settings worth trying: the ones in force first, then cut marks down to 0
+  // and at most 1 mm off the bleed.
+  const cuts = Array.from({ length: cutMarks + 1 }, (_, i) => cutMarks - i);
+  const bleeds = bleed >= 1 ? [bleed, bleed - 1] : [bleed];
+  for (const useBleed of bleeds) {
+    for (const useCut of cuts) {
+      for (const { device, paper } of pairs) consider(device, paper, useBleed, useCut, relief, false);
+    }
+  }
+  for (const useBleed of bleeds) {
+    for (const useCut of cuts) {
+      for (const { device, paper } of pairs) {
+        const max = maxMarginRelief(device, paper);
+        if (max.short === 0 && max.long === 0) continue;
+        consider(device, paper, useBleed, useCut, max, true);
+      }
+    }
   }
   if (!best) return null;
 
+  const winner: Cand = best;
+  if (!winner.needsMargin) {
+    const { changes: _drop, ...plain } = winner;
+    return plain;
+  }
+
   // Quote the least margin that does the job, not the whole margin — the
   // difference is the white each page has to carry.
-  const winner = best as SinglesAlternative;
+  const useBleed = winner.bleedNeeded ?? bleed;
+  const useCut = winner.cutMarksNeeded ?? cutMarks;
   const max = maxMarginRelief(winner.result.device, winner.result.paper);
   let needed = max;
   for (let f = 0.05; f <= 1.0001; f += 0.05) {
     const trial = { short: max.short * f, long: max.long * f };
-    const res = calcImposition(wr, hr, winner.result.device, winner.result.paper, cutMarks, trial);
+    const res = calcImposition(winner.wr, winner.hr, winner.result.device, winner.result.paper, useCut, trial);
     const got = res.length ? Math.max(...res.map(r => r.totalPagesPerSheet)) : 0;
     if (got >= winner.result.totalPagesPerSheet) {
-      needed = { short: Math.ceil(trial.short * 10) / 10, long: Math.ceil(trial.long * 10) / 10 };
+      // Round up to a tenth for a readable number, but never past the margin
+      // itself — f reaching 1.0000000000000002 once quoted 11.1 mm of an 11 mm
+      // margin, a figure the press cannot give.
+      needed = {
+        short: Math.min(max.short, Math.ceil(trial.short * 10) / 10),
+        long: Math.min(max.long, Math.ceil(trial.long * 10) / 10),
+      };
       break;
     }
   }
-  const whiteNeeded = Math.max(0, Math.max(needed.short, needed.long) - bleed + 1);
-  return { ...winner, reliefNeeded: needed, whiteNeeded: Math.round(whiteNeeded * 10) / 10 };
+  const whiteNeeded = Math.max(0, Math.max(needed.short, needed.long) - useBleed + 1);
+  const { changes: _drop, ...plain } = winner;
+  return { ...plain, reliefNeeded: needed, whiteNeeded: Math.round(whiteNeeded * 10) / 10 };
 }
+

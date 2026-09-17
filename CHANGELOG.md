@@ -8,6 +8,18 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v1.03 — 2026-09-17
+
+- **The alternative says what it would take.** It now also tries cut marks down
+  to 0 and one millimetre off the bleed, so a layout that is out of reach at the
+  current settings is offered with its conditions attached instead of staying
+  invisible. 170 × 240 at the app's own defaults (3 mm bleed, 3 mm marks) now
+  reads: *9 pages per sheet instead of 8 on 749 × 530 — needs cut marks 1 mm
+  (now 3), and every page needs at least 9 mm of white at its edges.* Cut marks
+  are asked for only as far as they must go — 1 mm survives rather than 0.
+- The lead line names the sheet, which is not always the one the paired layout
+  won on, and the quoted relief can no longer exceed the margin the press has.
+
 ## v1.02 — 2026-09-17
 
 - **Perfect binding always weighs singles, across every sheet.** It used to ask
