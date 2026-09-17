@@ -8,6 +8,14 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v1.01 — 2026-09-17
+
+- **The singles alternative now sees the margin relief.** Applying a relief and
+  then asking whether singles beat pairs compared the two on different margins,
+  so the alternative lost a comparison it wins. 170 × 240 on a 750 × 530 Indigo
+  sheet is exactly that job: 8 pages paired either way, 9 as 3 × 3 singles, but
+  only once the machine margin is given back.
+
 ## v1.0 — 2026-09-17
 
 First numbered release. Everything before this shipped unnumbered, straight from

@@ -392,3 +392,46 @@ describe('perfect binding — pairs and the singles alternative', () => {
     }
   });
 });
+
+describe('the 170x240 on 750x530 case (dk, 2026-09-17)', () => {
+  const dev = defaultDevices.find(d => d.id === 'd2')!; // HP Indigo, images 11 mm in
+  const paper: PaperSize = { id: 'p', deviceId: 'd2', name: '750 x 530', width: 750, height: 530 };
+  const pdf: PdfInfo = { width: 170, height: 240, pages: 84 };
+  const pairedAt = (relief?: { short: number; long: number }) => {
+    const d = calcRealDimensions(pdf, 3, 'perfect');
+    return getBestResults(calcImposition(d.wr, d.hr, dev, paper, 0, relief))[0];
+  };
+
+  it('nine-up does not fit the printable area, which is why it is not offered', () => {
+    // 3 x 176 = 528 mm of production against 530 - 2x11 = 508 mm the press images
+    const alt = calcPerfectSinglesAlternative(pdf, 3, pairedAt(), 0);
+    expect(alt).toBeNull();
+    const singles = calcImposition(176, 246, dev, paper, 0);
+    expect(Math.max(...singles.map(r => r.cols))).toBeLessThan(3);
+  });
+
+  it('give the machine margin back and it is 3x3 — the alternative must see that relief', () => {
+    const relief = { short: 11, long: 3 };
+    const paired = pairedAt(relief);
+    expect(paired.totalPagesPerSheet * 2).toBe(8); // pairs gain nothing from it
+
+    const alt = calcPerfectSinglesAlternative(pdf, 3, paired, 0, relief);
+    expect(alt).not.toBeNull();
+    expect(alt!.result.cols).toBe(3);
+    expect(alt!.result.rows).toBe(3);
+    expect(alt!.pagesSingles).toBe(9);
+    expect(alt!.pagesPaired).toBe(8);
+
+    // and without passing the relief through it silently loses — the bug.
+    expect(calcPerfectSinglesAlternative(pdf, 3, paired, 0)).toBeNull();
+  });
+
+  it('cut marks cost the third column at 3 mm bleed, but not at 2 mm', () => {
+    const relief = { short: 11, long: 3 };
+    const colsAt = (bleed: number, cutMarks: number) =>
+      Math.max(...calcImposition(170 + 2 * bleed, 240 + 2 * bleed, dev, paper, cutMarks, relief).map(r => r.cols));
+    expect(colsAt(3, 0)).toBe(3);
+    expect(colsAt(3, 3)).toBe(2); // 528 + 6 > 530
+    expect(colsAt(2, 3)).toBe(3); // 522 + 6 fits
+  });
+});

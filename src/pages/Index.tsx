@@ -299,7 +299,7 @@ const Index = () => {
     // the same pages fit better laid out singly. Offered, never chosen for him.
     setSinglesAlt(
       binding === 'perfect'
-        ? calcPerfectSinglesAlternative(pdfInfo, bleed, sortedBlock[0] ?? null, cutMarks)
+        ? calcPerfectSinglesAlternative(pdfInfo, bleed, sortedBlock[0] ?? null, cutMarks, marginRelief ?? undefined)
         : null
     );
     const sortedCover = getBestResults(allCoverResults);

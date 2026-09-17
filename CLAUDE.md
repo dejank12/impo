@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 132 tests — MUST stay green
+npm test         # vitest, 135 tests — MUST stay green
 npm run lint
 ```
 

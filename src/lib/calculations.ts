@@ -525,12 +525,17 @@ export function calcPerfectSinglesAlternative(
   pdf: PdfInfo,
   bleed: number,
   paired: ImpositionResult | null,
-  cutMarks: number
+  cutMarks: number,
+  relief?: MarginRelief
 ): SinglesAlternative | null {
   if (!paired) return null;
   const wr = pdf.width + 2 * bleed;
   const hr = pdf.height + 2 * bleed;
-  const singles = calcImposition(wr, hr, paired.device, paired.paper, cutMarks);
+  // The same relief the paired result was computed under — otherwise singles
+  // are measured on margins the job is no longer using and lose a comparison
+  // they win. 170x240 on 750x530 is exactly that: 8 pages paired either way,
+  // 9 as singles, but only once the machine margin is given back.
+  const singles = calcImposition(wr, hr, paired.device, paired.paper, cutMarks, relief);
   if (singles.length === 0) return null;
 
   const best = singles.reduce((a, b) =>
