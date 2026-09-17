@@ -53,10 +53,23 @@ why it went unnoticed. Renaming the folder fixed it.
 
 `.claude/launch.json` is configured for the browser preview pane (`imposinator`, port 8080).
 
+### Version
+`src/version.ts` holds `APP_VERSION`, the same arrangement ImpoZilla uses: **bump it on
+every meaningful change and add a CHANGELOG.md entry**. It drives the badge in the header
+and the archived portable build (`Imposinator_v<version>.html`).
+
+Next to it, `BUILD_STAMP` (date + short commit) is injected by both Vite configs and shown
+when hovering the badge. The version alone cannot answer "am I running the newest one" —
+a stale portable file carries the same version number as a fresh build, which is exactly
+how a Desktop copy sat four days and two features behind without anyone noticing. The
+stamp is `dev` under the dev server and falls back to `nogit` where git is unavailable
+(Lovable's container, a ZIP download), never failing the build.
+
 ### Portable single-file build (`npm run build:local`)
 Like ImpoZilla_latest.html: ONE self-contained `dist-local/index.html` (~18 MB), copied
-to `Desktop\Imposinator_app\Imposinator_latest.html` plus a dated, sha-stamped copy in
-`Imposinator_versions\`. Double-click, no server, works offline (Google Fonts falls back
+to `Desktop\Imposinator_app\Imposinator_latest.html` plus a versioned copy in
+`Imposinator_versions\Imposinator_v<APP_VERSION>.html` (same naming as ImpoZilla, so a
+rebuild of the same version overwrites its archive on purpose). Double-click, no server, works offline (Google Fonts falls back
 to system fonts). Config is `vite.config.local.ts`; the default `vite.config.ts` that dev
 and Lovable use is untouched.
 

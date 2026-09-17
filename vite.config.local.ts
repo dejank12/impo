@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { homedir } from "node:os";
 import path from "path";
+import { APP_VERSION } from "./src/version";
 
 /**
  * Portable build — ONE self-contained HTML file the shop can copy anywhere and
@@ -20,6 +21,20 @@ import path from "path";
  *
  * Expect ~16 MB: the WASM alone is 13 MB once base64-encoded.
  */
+
+// Date + commit the bundle was built from, so a portable file can say which
+// build it is. Never fail the build over a missing git.
+function buildStamp(): string {
+  let sha = "nogit";
+  try {
+    sha = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    // A build from a dirty tree is NOT the commit it names — say so, or the
+    // stamp quietly lies about what is in the file.
+    const dirty = execSync("git status --porcelain", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    if (dirty) sha += "+";
+  } catch { /* not a checkout (Lovable's container, a ZIP download) */ }
+  return `${new Date().toISOString().slice(0, 10)} ${sha}`;
+}
 
 const embedBinaries = (): Plugin => {
   return {
@@ -52,12 +67,9 @@ const copyToDesktop = (): Plugin => ({
     const src = path.join(process.cwd(), "dist-local", "index.html");
     const appDir = path.join(homedir(), "Desktop", "Imposinator_app");
     const versionsDir = path.join(appDir, "Imposinator_versions");
-    let sha = "nogit";
-    try { sha = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { /* fine */ }
-    const stamp = new Date().toISOString().slice(0, 10);
     const targets = [
       path.join(appDir, "Imposinator_latest.html"),
-      path.join(versionsDir, `Imposinator_${stamp}_${sha}.html`),
+      path.join(versionsDir, `Imposinator_v${APP_VERSION}.html`),
     ];
     try { mkdirSync(versionsDir, { recursive: true }); } catch (e) { console.warn("Could not create versions folder:", e); }
     for (const dst of targets) {
@@ -69,6 +81,7 @@ const copyToDesktop = (): Plugin => ({
 });
 
 export default defineConfig({
+  define: { __BUILD_STAMP__: JSON.stringify(buildStamp()) },
   base: "./",
   plugins: [react(), embedBinaries(), // useRecommendedBuildConfig would force assetsInlineLimit back to "everything"
     // (that is what embedded the WASM twice); its other settings are set below.

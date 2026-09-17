@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import imposinatorLogo from '@/assets/imposinator_logo.png';
+import { APP_VERSION, BUILD_STAMP } from '@/version';
 import birografLogo from '@/assets/birograf_logo.png';
 import { Calculator, Droplets, Globe, Info, User, Plus, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -390,7 +391,15 @@ const Index = () => {
             <div className="flex items-center gap-3">
               <img src={imposinatorLogo} alt="Imposinator" className="h-10 w-auto" />
               <div>
-                <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator</h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator</h1>
+                  <span
+                    className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                    title={`${t('appVersion')} · ${t('builtOn')} ${BUILD_STAMP}`}
+                  >
+                    v{APP_VERSION}
+                  </span>
+                </div>
                 <p className="text-sm text-muted-foreground italic">{t('tagline')}</p>
               </div>
             </div>
