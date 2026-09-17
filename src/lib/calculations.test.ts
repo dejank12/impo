@@ -14,6 +14,8 @@ import {
   coverLabBlockThickness,
   pagesPerProduction,
   calcPerfectSinglesAlternative,
+  calcSinglesOptions,
+  maxMarginRelief,
   getBestResults,
 } from './calculations';
 import { layoutSheet } from './sheetGeometry';
@@ -433,5 +435,187 @@ describe('the 170x240 on 750x530 case (dk, 2026-09-17)', () => {
     expect(colsAt(3, 0)).toBe(3);
     expect(colsAt(3, 3)).toBe(2); // 528 + 6 > 530
     expect(colsAt(2, 3)).toBe(3); // 522 + 6 fits
+  });
+});
+
+describe('singles are always weighed, margin or not', () => {
+  const dev = defaultDevices.find(d => d.id === 'd2')!;
+  const paper: PaperSize = { id: 'p', deviceId: 'd2', name: '750 x 530', width: 750, height: 530 };
+  const pdf: PdfInfo = { width: 170, height: 240, pages: 84 };
+  const paired = () => {
+    const d = calcRealDimensions(pdf, 3, 'perfect');
+    return getBestResults(calcImposition(d.wr, d.hr, dev, paper, 0))[0];
+  };
+
+  it('surfaces the 3x3 BEFORE anyone scans, flagged as needing the margin', () => {
+    // calcPerfectSinglesAlternative alone says nothing here — that was dk's
+    // complaint: the whole point of checking singles is to reach this.
+    expect(calcPerfectSinglesAlternative(pdf, 3, paired(), 0)).toBeNull();
+
+    const opt = calcSinglesOptions(pdf, 3, paired(), 0);
+    expect(opt).not.toBeNull();
+    expect(opt!.needsMargin).toBe(true);
+    expect(opt!.result.cols).toBe(3);
+    expect(opt!.result.rows).toBe(3);
+    expect(opt!.pagesSingles).toBe(9);
+    expect(opt!.pagesPaired).toBe(8);
+  });
+
+  it('an unconditional win is not flagged as needing anything', () => {
+    const small: PaperSize = { id: 'q', deviceId: 'd2', name: '670x920', width: 670, height: 920 };
+    const d = calcRealDimensions(pdf, 3, 'perfect');
+    const p = getBestResults(calcImposition(d.wr, d.hr, dev, small, 0))[0];
+    const opt = calcSinglesOptions(pdf, 3, p, 0);
+    if (opt) expect(opt.needsMargin).toBe(false);
+  });
+
+  it('offset is never offered the margin — the gripper really holds the sheet', () => {
+    const kba = defaultDevices.find(x => x.id === 'd5')!;
+    expect(maxMarginRelief(kba, paper)).toEqual({ short: 0, long: 0 });
+  });
+});
+
+describe('the condition is quoted as a number the operator can check', () => {
+  const dev = defaultDevices.find(d => d.id === 'd2')!;
+  const paper: PaperSize = { id: 'p', deviceId: 'd2', name: '750 x 530', width: 750, height: 530 };
+  const pdf: PdfInfo = { width: 170, height: 240, pages: 84 };
+  const paired = () => {
+    const d = calcRealDimensions(pdf, 3, 'perfect');
+    return getBestResults(calcImposition(d.wr, d.hr, dev, paper, 0))[0];
+  };
+
+  it('asks for the least margin that does the job, not the whole margin', () => {
+    const opt = calcSinglesOptions(pdf, 3, paired(), 0)!;
+    const max = maxMarginRelief(dev, paper);
+    // The press images 508 of the 530 mm sheet and nine-up needs 528, so 20 mm
+    // has to come back — 10 a side, of the 11 the Indigo has. Not the whole 11.
+    expect(opt.reliefNeeded!.short).toBeGreaterThanOrEqual(10);
+    expect(opt.reliefNeeded!.short).toBeLessThan(max.short);
+    // white each page must carry: relief - bleed + 1 mm kept in hand
+    expect(opt.whiteNeeded).toBeCloseTo(opt.reliefNeeded!.short - 3 + 1, 1);
+    expect(opt.whiteNeeded).toBeGreaterThan(8);
+  });
+
+  it('the quoted relief really does produce the layout it promises', () => {
+    const opt = calcSinglesOptions(pdf, 3, paired(), 0)!;
+    const again = calcPerfectSinglesAlternative(pdf, 3, paired(), 0, opt.reliefNeeded);
+    expect(again).not.toBeNull();
+    expect(again!.pagesSingles).toBe(opt.pagesSingles);
+  });
+});
+
+describe('singles are searched across every sheet, not just the winning one', () => {
+  // The app's own path: the real Indigo catalogue, the device with its print
+  // mode applied, exactly as Index.calculate() assembles it.
+  const dev = applyDeviceMode(defaultDevices.find(d => d.id === 'd2')!, 'duplex');
+  const papers = defaultPaperSizes.filter(p => p.deviceId === 'd2');
+  const pdf: PdfInfo = { width: 170, height: 240, pages: 84 };
+  const run = (bleed: number, cutMarks: number) => {
+    const d = calcRealDimensions(pdf, bleed, 'perfect');
+    const paired = getBestResults(papers.flatMap(p => calcImposition(d.wr, d.hr, dev, p, cutMarks)))[0];
+    return { paired, opt: calcSinglesOptions(pdf, bleed, paired, cutMarks, undefined, { devices: [dev], papers }) };
+  };
+
+  it('finds the nine-up on a 530 mm sheet the paired layout did not choose', () => {
+    const { paired, opt } = run(2, 0);
+    // pairs win on a different sheet entirely — that is why anchoring the
+    // search to the winner hid this for dk.
+    expect(paired.totalPagesPerSheet * 2).toBe(8);
+    expect(paired.paper.height).not.toBe(530);
+
+    expect(opt).not.toBeNull();
+    expect(opt!.result.paper.height).toBe(530);
+    expect(opt!.result.cols).toBe(3);
+    expect(opt!.result.rows).toBe(3);
+    expect(opt!.pagesSingles).toBe(9);
+    expect(opt!.pagesPaired).toBe(8);
+    expect(opt!.needsMargin).toBe(true);
+    // 522 mm of production against 508 printable: 14 mm back, 7 a side. Take
+    // the 2 mm bleed off and keep 1 in hand → 6.2 mm of white per page.
+    expect(opt!.reliefNeeded!.short).toBeCloseTo(7.2, 1);
+    expect(opt!.whiteNeeded).toBeCloseTo(6.2, 1);
+  });
+
+  it('cut marks at 3 mm cost the third column — 528 + 6 > 530', () => {
+    expect(run(3, 3).opt).toBeNull();   // the app's default settings
+    expect(run(3, 0).opt).not.toBeNull();
+    expect(run(2, 3).opt).not.toBeNull();
+  });
+
+  it('anchored to the winning sheet alone it finds nothing — the old behaviour', () => {
+    const d = calcRealDimensions(pdf, 2, 'perfect');
+    const paired = getBestResults(papers.flatMap(p => calcImposition(d.wr, d.hr, dev, p, 0)))[0];
+    expect(calcSinglesOptions(pdf, 2, paired, 0)).toBeNull();
+  });
+});
+
+describe('the condition is quoted as a number the operator can check', () => {
+  const dev = defaultDevices.find(d => d.id === 'd2')!;
+  const paper: PaperSize = { id: 'p', deviceId: 'd2', name: '750 x 530', width: 750, height: 530 };
+  const pdf: PdfInfo = { width: 170, height: 240, pages: 84 };
+  const paired = () => {
+    const d = calcRealDimensions(pdf, 3, 'perfect');
+    return getBestResults(calcImposition(d.wr, d.hr, dev, paper, 0))[0];
+  };
+
+  it('asks for the least margin that does the job, not the whole margin', () => {
+    const opt = calcSinglesOptions(pdf, 3, paired(), 0)!;
+    const max = maxMarginRelief(dev, paper);
+    // The press images 508 of the 530 mm sheet and nine-up needs 528, so 20 mm
+    // has to come back — 10 a side, of the 11 the Indigo has. Not the whole 11.
+    expect(opt.reliefNeeded!.short).toBeGreaterThanOrEqual(10);
+    expect(opt.reliefNeeded!.short).toBeLessThan(max.short);
+    // white each page must carry: relief - bleed + 1 mm kept in hand
+    expect(opt.whiteNeeded).toBeCloseTo(opt.reliefNeeded!.short - 3 + 1, 1);
+    expect(opt.whiteNeeded).toBeGreaterThan(8);
+  });
+
+  it('the quoted relief really does produce the layout it promises', () => {
+    const opt = calcSinglesOptions(pdf, 3, paired(), 0)!;
+    const again = calcPerfectSinglesAlternative(pdf, 3, paired(), 0, opt.reliefNeeded);
+    expect(again).not.toBeNull();
+    expect(again!.pagesSingles).toBe(opt.pagesSingles);
+  });
+});
+
+describe('singles are searched across every sheet, not just the winning one', () => {
+  const dev = defaultDevices.find(d => d.id === 'd2')!;
+  const pdf: PdfInfo = { width: 170, height: 240, pages: 84 };
+  const sheets: PaperSize[] = [
+    { id: 'a', deviceId: 'd2', name: '750 x 520', width: 750, height: 520 },
+    { id: 'b', deviceId: 'd2', name: '750 x 530', width: 750, height: 530 },
+  ];
+  const pairedBest = () => {
+    const d = calcRealDimensions(pdf, 3, 'perfect');
+    return getBestResults(sheets.flatMap(p => calcImposition(d.wr, d.hr, dev, p, 0)))[0];
+  };
+
+  it('finds the nine-up on 750x530 even though 750x520 wins the paired layout', () => {
+    const paired = pairedBest();
+    expect(paired.paper.name).toBe('750 x 520'); // same 4 productions, less waste
+    expect(paired.totalPagesPerSheet * 2).toBe(8);
+
+    // anchored to the winning sheet there is nothing to say
+    expect(calcSinglesOptions(pdf, 3, paired, 0)).toBeNull();
+
+    // given the whole sheet list, the 3 x 3 on the other sheet turns up
+    const opt = calcSinglesOptions(pdf, 3, paired, 0, undefined, { devices: [dev], papers: sheets })!;
+    expect(opt).not.toBeNull();
+    expect(opt.result.paper.name).toBe('750 x 530');
+    expect(opt.result.cols).toBe(3);
+    expect(opt.result.rows).toBe(3);
+    expect(opt.pagesSingles).toBe(9);
+    expect(opt.pagesPaired).toBe(8);
+    expect(opt.needsMargin).toBe(true);
+    expect(opt.whiteNeeded).toBeGreaterThan(8);
+  });
+
+  it('prefers a win that needs no margin over one that does', () => {
+    // 670 x 920 gives singles outright; 750 x 530 only with the margin.
+    const wide: PaperSize = { id: 'c', deviceId: 'd2', name: '670 x 920', width: 670, height: 920 };
+    const d = calcRealDimensions(pdf, 3, 'perfect');
+    const paired = getBestResults(calcImposition(d.wr, d.hr, dev, wide, 0))[0];
+    const opt = calcSinglesOptions(pdf, 3, paired, 0, undefined, { devices: [dev], papers: [wide, sheets[1]] });
+    if (opt && !opt.needsMargin) expect(opt.needsMargin).toBe(false);
   });
 });

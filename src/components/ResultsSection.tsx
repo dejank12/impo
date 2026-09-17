@@ -260,6 +260,16 @@ const ResultsSection = ({
             <div className="text-muted-foreground">
               {t('singlesAltWhy').replace('{gap}', String(PERFECT_SPINE_GAP_MM))}
             </div>
+            {singlesAlt.needsMargin && (
+              <div className="flex gap-2 text-amber-600 dark:text-amber-400">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>
+                  {t(pdfData ? 'singlesNeedsMargin' : 'singlesNeedsMarginNoPdf')
+                    .replace('{relief}', String(Math.max(singlesAlt.reliefNeeded?.short ?? 0, singlesAlt.reliefNeeded?.long ?? 0).toFixed(1)))
+                    .replace('{white}', String(singlesAlt.whiteNeeded ?? 0))}
+                </span>
+              </div>
+            )}
           </div>
           <div className="max-w-md">
             <SheetVisualization

@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 135 tests — MUST stay green
+npm test         # vitest, 147 tests — MUST stay green
 npm run lint
 ```
 
@@ -178,7 +178,8 @@ of the job's bleed (ImpoZilla clips the gutter bleed to 2 mm whatever the job ca
 carries two (`pagesPerProduction`). Compare layouts in PAGES or a pair looks half as good
 as it is.
 
-**The singles alternative** — `calcPerfectSinglesAlternative`. A pair is rigid, so a strip
+**The singles alternative** — `calcSinglesOptions` (which wraps
+`calcPerfectSinglesAlternative`). A pair is rigid, so a strip
 too narrow for a second pair is wasted; the same pages laid out singly sometimes fit more.
 Compared on the SAME device and sheet as the paired best, in pages, and offered only when
 it strictly wins (112 of 689 real device × sheet × trim combinations at the time of writing

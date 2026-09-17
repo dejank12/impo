@@ -21,7 +21,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcRealDimensions, calcPerfectSinglesAlternative, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
+import { calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
@@ -299,7 +299,7 @@ const Index = () => {
     // the same pages fit better laid out singly. Offered, never chosen for him.
     setSinglesAlt(
       binding === 'perfect'
-        ? calcPerfectSinglesAlternative(pdfInfo, bleed, sortedBlock[0] ?? null, cutMarks, marginRelief ?? undefined)
+        ? calcSinglesOptions(pdfInfo, bleed, sortedBlock[0] ?? null, cutMarks, marginRelief ?? undefined, { devices: selectedDev, papers: paperSizes })
         : null
     );
     const sortedCover = getBestResults(allCoverResults);

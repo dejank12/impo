@@ -2,7 +2,7 @@
 // uses. Bump it on every meaningful change and add a matching CHANGELOG.md
 // entry. It drives (a) the badge in the app header and (b) the versioned
 // portable build on the Desktop (Imposinator_v<APP_VERSION>.html).
-export const APP_VERSION = '1.01';
+export const APP_VERSION = '1.02';
 
 /**
  * When this bundle was built, and from which commit. Injected by both Vite

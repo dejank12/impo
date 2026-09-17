@@ -498,9 +498,33 @@ export function calcImposition(
   return results;
 }
 
+/**
+ * The most a device could ever give back on a given sheet: its whole margin.
+ * Used to ask "what WOULD singles do if the pages turn out to be white at the
+ * edges" before anyone has scanned anything — the answer is what makes the
+ * scan worth running.
+ */
+export function maxMarginRelief(device: PrintDevice, paper: PaperSize): MarginRelief {
+  if (device.kind === 'offset') return { short: 0, long: 0 }; // the gripper is real
+  const sw = Math.min(paper.width, paper.height);
+  return {
+    short: getEffectiveShortMargin(device, sw),
+    long: getLongAxisMargin(device) / 2,
+  };
+}
+
 /** A perfect-bound job laid out as single pages instead of pairs. */
 export interface SinglesAlternative {
   result: ImpositionResult;
+  /** True when this layout only exists because the outer productions were
+   *  allowed into the machine margin — i.e. it is conditional on the pages
+   *  being white at the edges. */
+  needsMargin: boolean;
+  /** The least margin this layout actually needs, and the white margin every
+   *  page must therefore carry. Stated so the operator can check a PDF that is
+   *  not loaded — or no PDF at all, when the job was typed in by hand. */
+  reliefNeeded?: MarginRelief;
+  whiteNeeded?: number;
   /** Pages per sheet face — this is the comparison that matters, not productions. */
   pagesSingles: number;
   pagesPaired: number;
@@ -545,7 +569,7 @@ export function calcPerfectSinglesAlternative(
   const pagesSingles = best.totalPagesPerSheet * pagesPerProduction('free-bind');
   const pagesPaired = paired.totalPagesPerSheet * pagesPerProduction('perfect');
   if (pagesSingles <= pagesPaired) return null;
-  return { result: best, pagesSingles, pagesPaired, wr, hr };
+  return { result: best, pagesSingles, pagesPaired, wr, hr, needsMargin: false };
 }
 
 export function calcMixedImposition(
@@ -864,4 +888,93 @@ export function calcSignatureSplit(
   }
 
   return result;
+}
+
+/**
+ * Always ask whether perfect binding would do better as single pages — across
+ * EVERY sheet on offer, not merely the one the paired layout happened to win
+ * on, and on the margins the press could give back as well as the ones in force.
+ *
+ * Both halves matter, and dk's job needs both: 170 x 240 perfect-bound picks
+ * 750 x 520 as the paired best (same 4 productions as 750 x 530, less waste),
+ * while the nine-up that beats it — 3 x 3 singles, 9 pages against 8 — only
+ * exists on 750 x 530 and only once the machine margin is given back. Anchored
+ * to the winning sheet and to today's margins, the app had nothing to say.
+ *
+ * The margin answer is conditional: the pages must be white at their edges,
+ * which a scan establishes and `whiteNeeded` states as a number the operator
+ * can check by eye on a PDF that is not even loaded.
+ */
+export function calcSinglesOptions(
+  pdf: PdfInfo,
+  bleed: number,
+  paired: ImpositionResult | null,
+  cutMarks: number,
+  relief?: MarginRelief,
+  search?: { devices: PrintDevice[]; papers: PaperSize[] }
+): SinglesAlternative | null {
+  if (!paired) return null;
+  const wr = pdf.width + 2 * bleed;
+  const hr = pdf.height + 2 * bleed;
+  const pagesPaired = paired.totalPagesPerSheet * pagesPerProduction('perfect');
+
+  // Every sheet in play, or just the paired winner's when no list was given.
+  const pairs: { device: PrintDevice; paper: PaperSize }[] = search
+    ? search.devices.flatMap(d => search.papers.filter(p => p.deviceId === d.id).map(p => ({ device: d, paper: p })))
+    : [{ device: paired.device, paper: paired.paper }];
+
+  let best: SinglesAlternative | null = null;
+  const consider = (
+    device: PrintDevice,
+    paper: PaperSize,
+    used: MarginRelief | undefined,
+    conditional: boolean
+  ) => {
+    const res = calcImposition(wr, hr, device, paper, cutMarks, used);
+    if (res.length === 0) return;
+    const top = res.reduce((a, b) =>
+      b.totalPagesPerSheet > a.totalPagesPerSheet ||
+      (b.totalPagesPerSheet === a.totalPagesPerSheet && b.waste < a.waste) ? b : a
+    );
+    const pagesSingles = top.totalPagesPerSheet * pagesPerProduction('free-bind');
+    if (pagesSingles <= pagesPaired) return;
+    // More pages wins; between equals, prefer the unconditional one, then waste.
+    if (
+      !best ||
+      pagesSingles > best.pagesSingles ||
+      (pagesSingles === best.pagesSingles && best.needsMargin && !conditional) ||
+      (pagesSingles === best.pagesSingles && best.needsMargin === conditional && top.waste < best.result.waste)
+    ) {
+      best = { result: top, pagesSingles, pagesPaired, wr, hr, needsMargin: conditional };
+    }
+  };
+
+  // First on the margins in force — an unconditional win needs no scan at all.
+  for (const { device, paper } of pairs) consider(device, paper, relief, false);
+  if (best) return best;
+
+  // Then on what the press could give back.
+  for (const { device, paper } of pairs) {
+    const max = maxMarginRelief(device, paper);
+    if (max.short === 0 && max.long === 0) continue;
+    consider(device, paper, max, true);
+  }
+  if (!best) return null;
+
+  // Quote the least margin that does the job, not the whole margin — the
+  // difference is the white each page has to carry.
+  const winner = best as SinglesAlternative;
+  const max = maxMarginRelief(winner.result.device, winner.result.paper);
+  let needed = max;
+  for (let f = 0.05; f <= 1.0001; f += 0.05) {
+    const trial = { short: max.short * f, long: max.long * f };
+    const res = calcImposition(wr, hr, winner.result.device, winner.result.paper, cutMarks, trial);
+    const got = res.length ? Math.max(...res.map(r => r.totalPagesPerSheet)) : 0;
+    if (got >= winner.result.totalPagesPerSheet) {
+      needed = { short: Math.ceil(trial.short * 10) / 10, long: Math.ceil(trial.long * 10) / 10 };
+      break;
+    }
+  }
+  const whiteNeeded = Math.max(0, Math.max(needed.short, needed.long) - bleed + 1);
+  return { ...winner, reliefNeeded: needed, whiteNeeded: Math.round(whiteNeeded * 10) / 10 };
 }

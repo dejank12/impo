@@ -8,6 +8,19 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v1.02 — 2026-09-17
+
+- **Perfect binding always weighs singles, across every sheet.** It used to ask
+  only about the sheet the paired layout had already won on, and only on the
+  margins in force. Both limits hid real work: 170 × 240 picks 750 × 520 for
+  pairs (8 pages), while the 3 × 3 that beats it — 9 pages — lives on a 530 mm
+  sheet and needs the machine margin. The app now searches all sheets, tries the
+  margin the press could give back, and says what it found.
+- **The condition is a number you can check.** When a layout needs the margin,
+  the card quotes the least margin it actually needs and the white each page
+  must carry (6.2 mm for that job at 2 mm bleed) — stated whether or not a PDF
+  is loaded, so a job typed in by hand still gets the answer.
+
 ## v1.01 — 2026-09-17
 
 - **The singles alternative now sees the margin relief.** Applying a relief and
