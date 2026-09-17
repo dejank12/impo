@@ -16,6 +16,54 @@ export function resolveDeviceMode(device: PrintDevice, jobMode: DeviceMode): Dev
   return device.defaultMode ?? 'duplex';
 }
 
+/**
+ * Perfect binding is imposed in PAIRS: two pages side by side, one turned 180°,
+ * spine edge facing spine edge with 2 mm of bleed each — 4 mm trim-to-trim.
+ * That is ImpoZilla's rule (`pairGapMm('perfect') = 4`, gutter bleed 2), and it
+ * is fixed: the gutter bleed is clipped to 2 mm whatever the job's bleed is, so
+ * a 5 mm bleed job still pairs at 4 mm.
+ */
+export const PERFECT_SPINE_GAP_MM = 4;
+
+/** Pages carried by one production of this binding — a pair/spread holds 2. */
+export function pagesPerProduction(binding: BindingType): number {
+  switch (binding) {
+    case 'perfect':
+    case 'perfect-sawing':
+    case 'hardcover':
+    case 'saddle-stitch':
+      return 2;
+    case 'free-bind':
+    case 'spiral':
+      return 1;
+  }
+}
+
+/**
+ * What one production looks like inside — what the preview has to draw.
+ * `pair` is perfect binding's two pages spine-to-spine with the second turned
+ * 180°; `spread` is a sheet that folds down the middle (saddle, sawing,
+ * hardcover) so both pages read the same way up.
+ */
+export type ProductionShape =
+  | { kind: 'single' }
+  | { kind: 'pair'; gapMm: number }
+  | { kind: 'spread' };
+
+export function productionShape(binding: BindingType): ProductionShape {
+  switch (binding) {
+    case 'perfect':
+      return { kind: 'pair', gapMm: PERFECT_SPINE_GAP_MM };
+    case 'perfect-sawing':
+    case 'hardcover':
+    case 'saddle-stitch':
+      return { kind: 'spread' };
+    case 'free-bind':
+    case 'spiral':
+      return { kind: 'single' };
+  }
+}
+
 export function calcRealDimensions(
   pdf: PdfInfo,
   bleed: number,
@@ -24,6 +72,8 @@ export function calcRealDimensions(
   const { width: w, height: h } = pdf;
   switch (binding) {
     case 'perfect':
+      // Pair: outer edges get the job's bleed, the spine gap is fixed.
+      return { wr: 2 * w + PERFECT_SPINE_GAP_MM + 2 * bleed, hr: h + 2 * bleed };
     case 'free-bind':
     case 'spiral':
       return { wr: w + 2 * bleed, hr: h + 2 * bleed };
@@ -427,6 +477,51 @@ export function calcImposition(
   }
 
   return results;
+}
+
+/** A perfect-bound job laid out as single pages instead of pairs. */
+export interface SinglesAlternative {
+  result: ImpositionResult;
+  /** Pages per sheet face — this is the comparison that matters, not productions. */
+  pagesSingles: number;
+  pagesPaired: number;
+  /** Production size used for the singles layout (one page + bleed). */
+  wr: number;
+  hr: number;
+}
+
+/**
+ * Perfect binding pairs two pages into one rigid production, so a strip of sheet
+ * too narrow for another pair is wasted. The same pages laid out singly can
+ * therefore fit MORE pages on the very same sheet — three singles where only one
+ * pair fits. The shop gives up the shared spine gutter (every page needs its own
+ * cut, and the spine takes the full bleed) in exchange for paper.
+ *
+ * Compared on the SAME device and sheet as the paired result, in PAGES: a pair
+ * production carries two pages, a single carries one. Comparing productions —
+ * or comparing across different sheet sizes — would be meaningless.
+ * Returns null unless singles genuinely win.
+ */
+export function calcPerfectSinglesAlternative(
+  pdf: PdfInfo,
+  bleed: number,
+  paired: ImpositionResult | null,
+  cutMarks: number
+): SinglesAlternative | null {
+  if (!paired) return null;
+  const wr = pdf.width + 2 * bleed;
+  const hr = pdf.height + 2 * bleed;
+  const singles = calcImposition(wr, hr, paired.device, paired.paper, cutMarks);
+  if (singles.length === 0) return null;
+
+  const best = singles.reduce((a, b) =>
+    b.totalPagesPerSheet > a.totalPagesPerSheet ||
+    (b.totalPagesPerSheet === a.totalPagesPerSheet && b.waste < a.waste) ? b : a
+  );
+  const pagesSingles = best.totalPagesPerSheet * pagesPerProduction('free-bind');
+  const pagesPaired = paired.totalPagesPerSheet * pagesPerProduction('perfect');
+  if (pagesSingles <= pagesPaired) return null;
+  return { result: best, pagesSingles, pagesPaired, wr, hr };
 }
 
 export function calcMixedImposition(

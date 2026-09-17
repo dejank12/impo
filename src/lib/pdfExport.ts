@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from './types';
-import { OptimizationSuggestion, calcInterGaps, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
+import { OptimizationSuggestion, calcInterGaps, PERFECT_SPINE_GAP_MM, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
 import { layoutSheet, layoutMixedSheet } from './sheetGeometry';
 import { installReportFont } from './pdfFont';
 import { Lang, TranslationKey, translations } from './translations';
@@ -147,6 +147,9 @@ export async function exportResultsPdf(data: ExportData) {
   const blockLines: string[] = [];
   switch (data.binding) {
     case 'perfect':
+      blockLines.push(`Wr = 2 x Wpdf + ${PERFECT_SPINE_GAP_MM} + 2 x bleed = 2 x ${w} + ${PERFECT_SPINE_GAP_MM} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`);
+      blockLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`);
+      break;
     case 'free-bind':
     case 'spiral':
       blockLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`);

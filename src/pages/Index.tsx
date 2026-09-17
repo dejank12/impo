@@ -20,7 +20,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcRealDimensions, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
+import { calcRealDimensions, calcPerfectSinglesAlternative, SinglesAlternative, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
@@ -214,6 +214,7 @@ const Index = () => {
   const [mixedOrientations, setMixedOrientations] = useState(false);
   const [runSize, setRunSize] = useState(500);
   const [mixedBlockResult, setMixedBlockResult] = useState<MixedImpositionResult | null>(null);
+  const [singlesAlt, setSinglesAlt] = useState<SinglesAlternative | null>(null);
   const [mixedCoverResult, setMixedCoverResult] = useState<MixedImpositionResult | null>(null);
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
@@ -288,6 +289,13 @@ const Index = () => {
       }
     }
     const sortedBlock = getBestResults(allBlockResults);
+    // Perfect binding pairs two pages into one rigid production; on some sheets
+    // the same pages fit better laid out singly. Offered, never chosen for him.
+    setSinglesAlt(
+      binding === 'perfect'
+        ? calcPerfectSinglesAlternative(pdfInfo, bleed, sortedBlock[0] ?? null, cutMarks)
+        : null
+    );
     const sortedCover = getBestResults(allCoverResults);
     setBlockResults(sortedBlock);
     setCoverResults(sortedCover);
@@ -804,6 +812,7 @@ const Index = () => {
               singleCheckCover={singleCheckResults?.coverResult}
               singleCheckDeviceName={singleCheckResults?.deviceName}
               singleCheckPaperName={singleCheckResults?.paperName}
+              singlesAlt={singlesAlt}
               mixedBlockResult={mixedBlockResult}
               mixedCoverResult={mixedCoverResult}
               coverSettings={coverSettings}

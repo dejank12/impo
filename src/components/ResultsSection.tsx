@@ -1,5 +1,5 @@
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
-import { OptimizationSuggestion, NextPow2Tip } from '@/lib/calculations';
+import { OptimizationSuggestion, NextPow2Tip, SinglesAlternative, PERFECT_SPINE_GAP_MM, productionShape } from '@/lib/calculations';
 import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Download, FileText, AlertTriangle, Layers, Lightbulb } from 'lucide-react';
@@ -33,6 +33,7 @@ interface ResultsSectionProps {
   singleCheckCover?: ImpositionResult | null;
   singleCheckDeviceName?: string;
   singleCheckPaperName?: string;
+  singlesAlt?: SinglesAlternative | null;
   mixedBlockResult?: MixedImpositionResult | null;
   mixedCoverResult?: MixedImpositionResult | null;
   coverSettings?: CoverSettings;
@@ -50,7 +51,7 @@ const ResultsSection = ({
   blockSuggestions = [], coverSuggestions = [],
   pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName,
   singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName,
-  mixedBlockResult, mixedCoverResult, coverSettings,
+  singlesAlt = null, mixedBlockResult, mixedCoverResult, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
@@ -213,9 +214,39 @@ const ResultsSection = ({
               hpdf={hpdf}
               label={t('best')}
               cutMarks={cutMarks}
+              shape={productionShape(binding)}
             />
           </div>
           <SuggestionsList suggestions={blockSuggestions} />
+        </div>
+      )}
+
+      {singlesAlt && (
+        <div className="space-y-3">
+          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('singlesAltTitle')}</h4>
+          <div className="rounded-md border border-primary/40 bg-primary/5 p-3 text-sm space-y-1">
+            <div className="font-medium">
+              {t('singlesAltLead')
+                .replace('{singles}', String(singlesAlt.pagesSingles))
+                .replace('{paired}', String(singlesAlt.pagesPaired))
+                .replace('{gain}', String(singlesAlt.pagesSingles - singlesAlt.pagesPaired))}
+            </div>
+            <div className="text-muted-foreground">
+              {t('singlesAltWhy').replace('{gap}', String(PERFECT_SPINE_GAP_MM))}
+            </div>
+          </div>
+          <div className="max-w-md">
+            <SheetVisualization
+              result={singlesAlt.result}
+              wr={singlesAlt.wr}
+              hr={singlesAlt.hr}
+              wpdf={wpdf}
+              hpdf={hpdf}
+              label={t('singlesAltTitle')}
+              cutMarks={cutMarks}
+              shape={{ kind: 'single' }}
+            />
+          </div>
         </div>
       )}
 

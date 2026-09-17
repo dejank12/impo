@@ -1,5 +1,5 @@
 import { ImpositionResult, MixedImpositionResult } from '@/lib/types';
-import { calcInterGaps } from '@/lib/calculations';
+import { calcInterGaps, type ProductionShape } from '@/lib/calculations';
 import { layoutSheet, layoutMixedSheet } from '@/lib/sheetGeometry';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -11,9 +11,49 @@ interface SheetVisualizationProps {
   hpdf?: number;
   label?: string;
   cutMarks?: number;
+  /** What one production holds; drives the page split drawn inside each slot. */
+  shape?: ProductionShape;
 }
 
-const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0 }: SheetVisualizationProps) => {
+/**
+ * Trim rectangles inside one production, in mm relative to the production's
+ * own top-left. The production box is the BLEED box — the trim sits inset by
+ * whatever bleed the job carries, which is why a slot is bigger than the page.
+ * `across` is the axis the pages sit side by side on before rotation.
+ */
+export function splitProduction(
+  shape: ProductionShape,
+  w: number,
+  h: number,
+  pageW: number | undefined,
+  pageH: number | undefined,
+  landscape: boolean
+): { x: number; y: number; w: number; h: number; turned: boolean }[] {
+  // Without the PDF's trim size there is nothing honest to draw inside.
+  if (!pageW || !pageH) return [];
+  // Work in the production's OWN frame (w x h) — pages always sit side by side
+  // along its width — then rotate into the drawn frame for a landscape slot.
+  const count = shape.kind === 'single' ? 1 : 2;
+  const gap = shape.kind === 'pair' ? shape.gapMm : 0;
+  const bleedX = (w - count * pageW - gap) / 2;
+  const bleedY = (h - pageH) / 2;
+  if (bleedX < -0.01 || bleedY < -0.01) return []; // dims disagree — draw nothing
+  const cells: { x: number; y: number; w: number; h: number; turned: boolean }[] = [];
+  for (let i = 0; i < count; i++) {
+    const x = bleedX + i * (pageW + gap);
+    // A perfect-bound pair has its second page turned 180°; a spread folds.
+    cells.push({ x, y: bleedY, w: pageW, h: pageH, turned: shape.kind === 'pair' && i === 1 });
+  }
+  if (!landscape) return cells;
+  // 90° turn: the drawn slot is h wide and w tall (that is what layoutSheet
+  // hands back), so own-frame (x, y) lands at (h - y - height, x).
+  return cells.map(c => ({ x: h - c.y - c.h, y: c.x, w: c.h, h: c.w, turned: c.turned }));
+}
+
+/** Room around the sheet for the crop ticks to live in. */
+const VIZ_PAD = 8;
+
+const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, shape = { kind: 'single' } }: SheetVisualizationProps) => {
   const { t } = useLanguage();
   const { paper, cols, rows, orientation, waste, totalPagesPerSheet, device } = result;
 
@@ -25,6 +65,44 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0 }:
   const scale = Math.min(maxW / L.sheetW, maxH / L.sheetH);
   const sw = L.sheetW * scale;
   const sh = L.sheetH * scale;
+
+  // Productions numbered the way a person reads the sheet: top row first,
+  // left to right. The layout builds them column-major, so sort.
+  const ordered = L.pages
+    .map(p => ({ p }))
+    .sort((a, b) => (Math.abs(a.p.y - b.p.y) > 0.01 ? a.p.y - b.p.y : a.p.x - b.p.x))
+    .map((e, i) => ({ ...e, n: i + 1 }));
+
+  const stroke = L.overflow
+    ? { fill: 'hsl(var(--destructive) / 0.12)', line: 'hsl(var(--destructive))', text: 'hsl(var(--destructive))' }
+    : { fill: 'hsl(var(--primary) / 0.12)', line: 'hsl(var(--primary))', text: 'hsl(var(--primary))' };
+
+  const cellsPerProduction = shape.kind === 'single' ? 1 : 2;
+  const numSize = Math.max(7, Math.min(16, (Math.min(L.pageW / cellsPerProduction, L.pageH) * scale) * 0.4));
+
+  // Outer crop ticks: one pair per production edge, sitting in the sheet margin
+  // the way they do on the press sheet — never between two productions.
+  const cropTicks: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  if (L.pages.length > 0) {
+    const TICK = 4;
+    const uniq = (ns: number[]) => [...new Set(ns.map(n => Math.round(n * 100) / 100))];
+    const xs = uniq(L.pages.flatMap(p => [p.x, p.x + p.w]));
+    const ys = uniq(L.pages.flatMap(p => [p.y, p.y + p.h]));
+    const top = Math.min(...L.pages.map(p => p.y));
+    const bottom = Math.max(...L.pages.map(p => p.y + p.h));
+    const left = Math.min(...L.pages.map(p => p.x));
+    const right = Math.max(...L.pages.map(p => p.x + p.w));
+    for (const x of xs) {
+      const px = VIZ_PAD + x * scale;
+      cropTicks.push({ x1: px, y1: VIZ_PAD + top * scale - 2, x2: px, y2: VIZ_PAD + top * scale - 2 - TICK });
+      cropTicks.push({ x1: px, y1: VIZ_PAD + bottom * scale + 2, x2: px, y2: VIZ_PAD + bottom * scale + 2 + TICK });
+    }
+    for (const y of ys) {
+      const py = VIZ_PAD + y * scale;
+      cropTicks.push({ x1: VIZ_PAD + left * scale - 2, y1: py, x2: VIZ_PAD + left * scale - 2 - TICK, y2: py });
+      cropTicks.push({ x1: VIZ_PAD + right * scale + 2, y1: py, x2: VIZ_PAD + right * scale + 2 + TICK, y2: py });
+    }
+  }
 
   return (
     <div className="rounded-lg border bg-card p-4 space-y-3">
@@ -41,31 +119,73 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0 }:
       </div>
 
       <div className="flex justify-center">
-        <svg width={sw + 2} height={sh + 2} className="border border-border rounded">
-          <rect x={1} y={1} width={sw} height={sh} fill="hsl(var(--muted))" rx={2} />
+        <svg width={sw + 2 * VIZ_PAD} height={sh + 2 * VIZ_PAD} className="rounded">
+          {/* Sheet */}
+          <rect x={VIZ_PAD} y={VIZ_PAD} width={sw} height={sh} fill="hsl(var(--muted))"
+            stroke="hsl(var(--border))" strokeWidth={1} rx={2} />
           {/* Printable area (inside device margins) */}
           <rect
-            x={1 + L.usable.x * scale}
-            y={1 + L.usable.y * scale}
+            x={VIZ_PAD + L.usable.x * scale}
+            y={VIZ_PAD + L.usable.y * scale}
             width={L.usable.w * scale}
             height={L.usable.h * scale}
-            fill="hsl(var(--background) / 0.6)"
+            fill="hsl(var(--background) / 0.65)"
             stroke="hsl(var(--border))"
-            strokeWidth={0.5}
+            strokeWidth={0.6}
             strokeDasharray="3 2"
           />
-          {L.pages.map((p, i) => (
-            <rect
-              key={i}
-              x={1 + p.x * scale + 0.5}
-              y={1 + p.y * scale + 0.5}
-              width={p.w * scale - 1}
-              height={p.h * scale - 1}
-              fill={L.overflow ? 'hsl(var(--destructive) / 0.15)' : 'hsl(var(--primary) / 0.15)'}
-              stroke={L.overflow ? 'hsl(var(--destructive))' : 'hsl(var(--primary))'}
-              strokeWidth={1}
-              rx={1}
-            />
+          {ordered.map(({ p, n }) => {
+            const px = VIZ_PAD + p.x * scale;
+            const py = VIZ_PAD + p.y * scale;
+            const pw = p.w * scale;
+            const ph = p.h * scale;
+            const cells = splitProduction(shape, wr, hr, wpdf, hpdf, orientation === 'landscape');
+            return (
+              <g key={n}>
+                {/* the production = the bleed box */}
+                <rect x={px} y={py} width={pw} height={ph} rx={1}
+                  fill={stroke.fill} stroke={stroke.line} strokeWidth={0.9} />
+                {/* the page(s) inside it, trim size */}
+                {cells.map((c, ci) => {
+                  const cx = px + c.x * scale;
+                  const cy = py + c.y * scale;
+                  const cw = c.w * scale;
+                  const ch = c.h * scale;
+                  return (
+                    <g key={ci}>
+                      <rect x={cx} y={cy} width={cw} height={ch}
+                        fill="hsl(var(--background) / 0.85)" stroke={stroke.line} strokeWidth={0.5} />
+                      <text x={cx + cw / 2} y={cy + ch / 2} textAnchor="middle" dominantBaseline="central"
+                        fontSize={numSize} fontWeight={600} fill={stroke.text}
+                        transform={c.turned ? `rotate(180 ${cx + cw / 2} ${cy + ch / 2})` : undefined}>
+                        {n}
+                      </text>
+                    </g>
+                  );
+                })}
+                {cells.length === 0 && (
+                  <text x={px + pw / 2} y={py + ph / 2} textAnchor="middle" dominantBaseline="central"
+                    fontSize={numSize} fontWeight={600} fill={stroke.text}>{n}</text>
+                )}
+                {/* spine gap between a pair — the 4 mm the shop measures */}
+                {cells.length === 2 && shape.kind === 'pair' && (
+                  orientation === 'portrait' ? (
+                    <line x1={px + (cells[0].x + cells[0].w) * scale} y1={py}
+                      x2={px + (cells[0].x + cells[0].w) * scale} y2={py + ph}
+                      stroke="hsl(var(--primary))" strokeWidth={0.5} strokeDasharray="2 2" opacity={0.7} />
+                  ) : (
+                    <line x1={px} y1={py + (cells[1].y) * scale}
+                      x2={px + pw} y2={py + (cells[1].y) * scale}
+                      stroke="hsl(var(--primary))" strokeWidth={0.5} strokeDasharray="2 2" opacity={0.7} />
+                  )
+                )}
+              </g>
+            );
+          })}
+          {/* Crop ticks in the margins, at every production edge */}
+          {cropTicks.map((tk, i) => (
+            <line key={i} x1={tk.x1} y1={tk.y1} x2={tk.x2} y2={tk.y2}
+              stroke="hsl(var(--foreground))" strokeWidth={0.5} opacity={0.55} />
           ))}
         </svg>
       </div>

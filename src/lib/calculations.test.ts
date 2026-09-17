@@ -12,7 +12,12 @@ import {
   hardcoverSpineAllowance,
   blockSpineMultiplier,
   coverLabBlockThickness,
+  pagesPerProduction,
+  calcPerfectSinglesAlternative,
+  getBestResults,
 } from './calculations';
+import { layoutSheet } from './sheetGeometry';
+import { defaultDevices, defaultPaperSizes } from './defaultData';
 import type { PrintDevice, PaperSize, PdfInfo } from './types';
 
 // --- Test fixtures -----------------------------------------------------------
@@ -297,10 +302,12 @@ describe('calcSpineThickness / calcCoverDimensions', () => {
     expect(blockSpineMultiplier('hardcover', { hardcover: { spineMultiplier: 1.3 } })).toBeCloseTo(1.3, 6);
   });
 
-  it('calcRealDimensions is stable for perfect binding', () => {
+  it('calcRealDimensions is stable for perfect binding (paired since 2026-09-17)', () => {
     const pdf: PdfInfo = { width: 148, height: 210, pages: 100 };
     const r = calcRealDimensions(pdf, 3, 'perfect');
-    expect(r).toEqual({ wr: 154, hr: 216 });
+    // Was { 154, 216 } — one page — until perfect binding started imposing in
+    // pairs: 2 x 148 trim + 4 mm spine gap + 3 mm bleed each outer edge.
+    expect(r).toEqual({ wr: 306, hr: 216 });
   });
 });
 
@@ -322,6 +329,66 @@ describe('calcMixedImposition', () => {
       expect(mixed.totalPagesPerSheet).toBeGreaterThan(bestSingle);
       expect(mixed.zoneA.cols * mixed.zoneA.rows).toBeGreaterThan(0);
       expect(mixed.zoneB.cols * mixed.zoneB.rows).toBeGreaterThan(0);
+    }
+  });
+});
+describe('perfect binding — pairs and the singles alternative', () => {
+  const dev = defaultDevices.find(d => d.id === 'd1')!;
+  const sheet = (w: number, h: number): PaperSize => ({ id: `s${w}x${h}`, deviceId: 'd1', name: `${w}x${h}`, width: w, height: h });
+
+  it('imposes a pair: two pages, 4 mm spine to spine, bleed on the outer edges', () => {
+    const pdf: PdfInfo = { width: 210, height: 297, pages: 84 };
+    const r = calcRealDimensions(pdf, 3, 'perfect');
+    // 2 x 210 trim + 4 spine gap + 3 bleed either side
+    expect(r.wr).toBe(430);
+    expect(r.hr).toBe(303);
+    // the gap is fixed, not a function of the job's bleed
+    expect(calcRealDimensions(pdf, 5, 'perfect').wr).toBe(2 * 210 + 4 + 10);
+  });
+
+  it('leaves the single-page bindings alone', () => {
+    const pdf: PdfInfo = { width: 210, height: 297, pages: 84 };
+    for (const b of ['free-bind', 'spiral'] as const) {
+      expect(calcRealDimensions(pdf, 3, b)).toEqual({ wr: 216, hr: 303 });
+    }
+    expect(pagesPerProduction('perfect')).toBe(2);
+    expect(pagesPerProduction('spiral')).toBe(1);
+  });
+
+  it('offers singles when a rigid pair wastes a strip of the sheet', () => {
+    const pdf: PdfInfo = { width: 210, height: 297, pages: 84 };
+    const paper = sheet(670, 920);
+    const pair = calcRealDimensions(pdf, 3, 'perfect');
+    const paired = getBestResults(calcImposition(pair.wr, pair.hr, dev, paper, 0))[0];
+    const alt = calcPerfectSinglesAlternative(pdf, 3, paired, 0);
+    expect(alt).not.toBeNull();
+    // 2 pairs x 2 rows = 4 productions = 8 pages, against 3 x 3 = 9 single pages
+    expect(alt!.pagesPaired).toBe(paired.totalPagesPerSheet * 2);
+    expect(alt!.pagesSingles).toBeGreaterThan(alt!.pagesPaired);
+    expect(alt!.result.paper.id).toBe(paper.id);
+    expect(alt!.result.device.id).toBe(dev.id);
+    expect(alt!).toMatchObject({ wr: 216, hr: 303 });
+  });
+
+  it('stays quiet when pairing already uses the sheet as well or better', () => {
+    const pdf: PdfInfo = { width: 210, height: 297, pages: 84 };
+    // 2 pairs across exactly: singles can only match it, never beat it.
+    const paper = sheet(880, 920);
+    const pair = calcRealDimensions(pdf, 3, 'perfect');
+    const paired = getBestResults(calcImposition(pair.wr, pair.hr, dev, paper, 0))[0];
+    expect(calcPerfectSinglesAlternative(pdf, 3, paired, 0)).toBeNull();
+  });
+
+  it('never claims a win it cannot draw: the alternative fits the same sheet', () => {
+    const pdf: PdfInfo = { width: 148, height: 210, pages: 64 };
+    for (const p of defaultPaperSizes.filter(x => x.deviceId === 'd1')) {
+      const pair = calcRealDimensions(pdf, 3, 'perfect');
+      const paired = getBestResults(calcImposition(pair.wr, pair.hr, dev, p, 3))[0] ?? null;
+      const alt = calcPerfectSinglesAlternative(pdf, 3, paired, 3);
+      if (!alt) continue;
+      const L = layoutSheet(alt.result, alt.wr, alt.hr, 3);
+      expect(L.overflow).toBe(false);
+      expect(alt.pagesSingles).toBe(alt.result.totalPagesPerSheet);
     }
   });
 });

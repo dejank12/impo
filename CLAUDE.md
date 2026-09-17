@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 111 tests — MUST stay green
+npm test         # vitest, 120 tests — MUST stay green
 npm run lint
 ```
 
@@ -113,6 +113,8 @@ src/
   lib/
     calculations.ts        # 709 lines — THE CALC CORE
     sheetGeometry.ts       # sheet/printable/page rects in mm — screen + PDF share it
+                           #   `productionShape` says what one slot holds; the preview
+                           #   draws the pages inside it (splitProduction in the component)
     inkAnalysis.ts         # MuPDF CMYK pixel analysis
     mupdfLoader.ts         # import('mupdf'); .local.ts twin = embedded WASM (portable build)
     pdfWorker.ts           # pdf.js worker by URL; .local.ts twin = main-thread pdf.js (no worker)
@@ -150,6 +152,25 @@ to `[]`. **Mixed orientation is never offered for offset** — you can't fold it
 margin: `max(minShortSideMargin, (shortSide − maxPrintableWidth)/2)`.
 `getLongAxisMargin()` (`:132`) is **asymmetric for offset**: `gripperMargin + colorBarMargin`,
 vs `2 × longSideMargin` for digital.
+
+**Perfect binding imposes in PAIRS** (2026-09-17, dk's rule, matching ImpoZilla's
+`pairGapMm('perfect') = 4`): two pages, the second turned 180°, spine edge to spine edge
+with 2 mm of bleed each — `PERFECT_SPINE_GAP_MM = 4` trim-to-trim, **fixed**, not a function
+of the job's bleed (ImpoZilla clips the gutter bleed to 2 mm whatever the job carries). So
+`calcRealDimensions('perfect')` = `2·w + 4 + 2·bleed`. It used to be a single page — any
+"perfect ≡ single" assumption elsewhere is stale. `free-bind` and `spiral` stay single.
+
+⚠️ `totalPagesPerSheet` is **productions per sheet face**, not pages — a pair or a spread
+carries two (`pagesPerProduction`). Compare layouts in PAGES or a pair looks half as good
+as it is.
+
+**The singles alternative** — `calcPerfectSinglesAlternative`. A pair is rigid, so a strip
+too narrow for a second pair is wasted; the same pages laid out singly sometimes fit more.
+Compared on the SAME device and sheet as the paired best, in pages, and offered only when
+it strictly wins (112 of 689 real device × sheet × trim combinations at the time of writing
+— e.g. Indigo 580×430 with A6: 8 pages paired, 10 singly). Never chosen automatically: the
+shop gives up the shared gutter, every page needs its own cut, and the spine takes full
+bleed.
 
 **Spine** = `(pages / 2) × paperThickness` (`calcSpineThickness`, `:39`).
 **`defaultFlapWidth(w)`** (`:60`) = 50 % of block width snapped to nearest 5 mm.
