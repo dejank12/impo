@@ -247,7 +247,22 @@ const ResultsSection = ({
         </div>
       )}
 
-      {singlesAlt && (
+      {singlesAlt && !singlesAlt.better && (
+        <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1">
+          <div className="flex items-center gap-1.5 font-medium">
+            <Layers className="h-3.5 w-3.5 text-muted-foreground" />
+            {t('singlesCheckedTitle')}
+          </div>
+          <div className="text-muted-foreground">
+            {t('singlesCheckedSame')
+              .replace('{singles}', String(singlesAlt.pagesSingles))
+              .replace('{paired}', String(singlesAlt.pagesPaired))
+              .replace('{sheet}', singlesAlt.result.paper.name)}
+          </div>
+        </div>
+      )}
+
+      {singlesAlt?.better && (
         <div className="space-y-3">
           <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('singlesAltTitle')}</h4>
           <div className="rounded-md border border-primary/40 bg-primary/5 p-3 text-sm space-y-1">

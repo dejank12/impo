@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 151 tests — MUST stay green
+npm test         # vitest, 152 tests — MUST stay green
 npm run lint
 ```
 
@@ -179,7 +179,10 @@ carries two (`pagesPerProduction`). Compare layouts in PAGES or a pair looks hal
 as it is.
 
 **The singles alternative** — `calcSinglesOptions` (which wraps
-`calcPerfectSinglesAlternative`). A pair is rigid, so a strip
+`calcPerfectSinglesAlternative`). It **always returns a result for perfect
+binding**, with `better` saying whether singles actually won: reporting only
+wins made the check look like a missing feature on every job where pairs hold
+(dk, 2026-09-18). A pair is rigid, so a strip
 too narrow for a second pair is wasted; the same pages laid out singly sometimes fit more.
 Compared on the SAME device and sheet as the paired best, in pages, and offered only when
 it strictly wins (112 of 689 real device × sheet × trim combinations at the time of writing

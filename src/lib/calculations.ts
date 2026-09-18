@@ -515,6 +515,10 @@ export function maxMarginRelief(device: PrintDevice, paper: PaperSize): MarginRe
 
 /** A perfect-bound job laid out as single pages instead of pairs. */
 export interface SinglesAlternative {
+  /** Did singles actually beat the pair, or is this just the answer to
+   *  "what would singles do"? Silence is indistinguishable from a feature that
+   *  does not exist, so the app reports the check either way. */
+  better: boolean;
   result: ImpositionResult;
   /** True when this layout only exists because the outer productions were
    *  allowed into the machine margin — i.e. it is conditional on the pages
@@ -575,7 +579,7 @@ export function calcPerfectSinglesAlternative(
   const pagesSingles = best.totalPagesPerSheet * pagesPerProduction('free-bind');
   const pagesPaired = paired.totalPagesPerSheet * pagesPerProduction('perfect');
   if (pagesSingles <= pagesPaired) return null;
-  return { result: best, pagesSingles, pagesPaired, wr, hr, needsMargin: false };
+  return { better: true, result: best, pagesSingles, pagesPaired, wr, hr, needsMargin: false };
 }
 
 export function calcMixedImposition(
@@ -949,7 +953,7 @@ export function calcSinglesOptions(
     if (pagesSingles <= pagesPaired) return;
     const changes = (useBleed !== bleed ? 1 : 0) + (useCut !== cutMarks ? 1 : 0);
     const cand: Cand = {
-      result: top, pagesSingles, pagesPaired, wr, hr, needsMargin: conditional, changes,
+      better: true, result: top, pagesSingles, pagesPaired, wr, hr, needsMargin: conditional, changes,
       bleedNeeded: useBleed !== bleed ? useBleed : undefined,
       cutMarksNeeded: useCut !== cutMarks ? useCut : undefined,
     };
@@ -984,7 +988,34 @@ export function calcSinglesOptions(
       }
     }
   }
-  if (!best) return null;
+  if (!best) {
+    // Nothing beat the pair. Report the plain singles layout anyway — "checked,
+    // and pairs still win" is an answer; showing nothing is not.
+    const wr = pdf.width + 2 * bleed;
+    const hr = pdf.height + 2 * bleed;
+    let plainBest: ImpositionResult | null = null;
+    for (const { device, paper } of pairs) {
+      for (const r of calcImposition(wr, hr, device, paper, cutMarks, relief)) {
+        if (
+          !plainBest ||
+          r.totalPagesPerSheet > plainBest.totalPagesPerSheet ||
+          (r.totalPagesPerSheet === plainBest.totalPagesPerSheet && r.waste < plainBest.waste)
+        ) {
+          plainBest = r;
+        }
+      }
+    }
+    if (!plainBest) return null;
+    return {
+      better: false,
+      result: plainBest,
+      pagesSingles: plainBest.totalPagesPerSheet * pagesPerProduction('free-bind'),
+      pagesPaired,
+      wr,
+      hr,
+      needsMargin: false,
+    };
+  }
 
   const winner: Cand = best;
   if (!winner.needsMargin) {

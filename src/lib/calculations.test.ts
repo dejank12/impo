@@ -451,6 +451,7 @@ describe('singles are always weighed, margin or not', () => {
     // calcPerfectSinglesAlternative alone says nothing here — that was dk's
     // complaint: the whole point of checking singles is to reach this.
     expect(calcPerfectSinglesAlternative(pdf, 3, paired(), 0)).toBeNull();
+    expect(calcSinglesOptions(pdf, 3, paired(), 0)!.better).toBe(true);
 
     const opt = calcSinglesOptions(pdf, 3, paired(), 0);
     expect(opt).not.toBeNull();
@@ -551,7 +552,8 @@ describe('singles are searched across every sheet, not just the winning one', ()
   it('anchored to the winning sheet alone it finds nothing — the old behaviour', () => {
     const d = calcRealDimensions(pdf, 2, 'perfect');
     const paired = getBestResults(papers.flatMap(p => calcImposition(d.wr, d.hr, dev, p, 0)))[0];
-    expect(calcSinglesOptions(pdf, 2, paired, 0)).toBeNull();
+    const anchored = calcSinglesOptions(pdf, 2, paired, 0)!;
+    expect(anchored.better).toBe(false); // checked, but nothing to gain there
   });
 });
 
@@ -601,8 +603,8 @@ describe('singles are searched across every sheet, not just the winning one', ()
     expect(paired.paper.name).toBe('750 x 520'); // same 4 productions, less waste
     expect(paired.totalPagesPerSheet * 2).toBe(8);
 
-    // anchored to the winning sheet there is nothing to say
-    expect(calcSinglesOptions(pdf, 3, paired, 0)).toBeNull();
+    // anchored to the winning sheet there is nothing to gain
+    expect(calcSinglesOptions(pdf, 3, paired, 0)!.better).toBe(false);
 
     // given the whole sheet list, the 3 x 3 on the other sheet turns up
     const opt = calcSinglesOptions(pdf, 3, paired, 0, undefined, { devices: [dev], papers: sheets })!;
@@ -677,4 +679,18 @@ it('never quotes more relief than the press has to give', () => {
   const max = maxMarginRelief(opt.result.device, opt.result.paper);
   expect(opt.reliefNeeded!.short).toBeLessThanOrEqual(max.short);
   expect(opt.reliefNeeded!.long).toBeLessThanOrEqual(max.long);
+});
+
+it('reports the singles check even when pairs win — silence looked like a missing feature', () => {
+  const dev = applyDeviceMode(defaultDevices.find(d => d.id === 'd1')!, 'duplex');
+  const papers = defaultPaperSizes.filter(p => p.deviceId === 'd1');
+  const pdf: PdfInfo = { width: 210, height: 297, pages: 84 };
+  const d = calcRealDimensions(pdf, 3, 'perfect');
+  const paired = getBestResults(papers.flatMap(p => calcImposition(d.wr, d.hr, dev, p, 3)))[0];
+  const opt = calcSinglesOptions(pdf, 3, paired, 3, undefined, { devices: [dev], papers });
+  expect(opt).not.toBeNull();
+  expect(opt!.pagesSingles).toBeGreaterThan(0);
+  expect(opt!.pagesPaired).toBe(paired.totalPagesPerSheet * 2);
+  // whichever way it went, the app now has something to say
+  expect(typeof opt!.better).toBe('boolean');
 });

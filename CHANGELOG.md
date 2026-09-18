@@ -8,6 +8,15 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v1.04 — 2026-09-18
+
+- **Choosing perfect binding always reports the singles check**, win or not.
+  It had been checking all along but only spoke when singles came out ahead, so
+  on a job where they tie the screen stayed empty and the check looked missing.
+  When pairs hold, it now says so: *"Laid out singly the same pages give 4 per
+  sheet against 4 in pairs, on 640 × 460. Pairs stay — they share the spine
+  gutter and cut cleaner."*
+
 ## v1.03 — 2026-09-17
 
 - **The alternative says what it would take.** It now also tries cut marks down
