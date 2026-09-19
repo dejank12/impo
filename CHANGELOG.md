@@ -8,6 +8,19 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v1.05 — 2026-09-19
+
+- **Color Whisperer lists the pages, not just the sheets.** Next to each sheet
+  list sits the page list that goes with it, in PitStop's own syntax
+  (`3-4,7-8`), with a Copy button — the sheet numbers alone are useless at the
+  prepress workstation. The pages come from the SHEETS, not from the per-page
+  ink flags: one colour page turns its whole sheet colour and its partners ride
+  along, so this is exactly what lands in the COLOR / BW split. The same two
+  lists are now in the exported analysis PDF.
+- **Fixed: saddle stitch could ask for pages that do not exist.** A 94-page book
+  pads to 96 on the imposition, and the split export handed pdf-lib pages 95 and
+  96. Page numbers past the end of the file are now clamped away everywhere.
+
 ## v1.04 — 2026-09-18
 
 - **Choosing perfect binding always reports the singles check**, win or not.

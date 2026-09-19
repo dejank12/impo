@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
 import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
+import { pagesOfSheets, pitstopRanges } from '@/lib/pageLists';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
 import { extractPageBox } from '@/lib/pdfBoxParser';
@@ -427,6 +428,20 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const colorSheets = sheetResults?.filter(s => s.isColor) ?? [];
   const kSheets = sheetResults?.filter(s => !s.isColor) ?? [];
 
+  // The pages that actually land in the COLOR / BW split — derived from the
+  // SHEETS, not from the per-page flags: one colour page turns its whole sheet
+  // colour, so the sheet's partner pages ride along. This is the list PitStop
+  // needs. Saddle stitch pads to a multiple of 4, so clamp: a page number past
+  // the end of the file is a phantom and PitStop (or pdf-lib) would choke on it.
+  const colorSheetPages = useMemo(
+    () => pagesOfSheets(sheetResults, true, effectivePageCount),
+    [sheetResults, effectivePageCount]
+  );
+  const bwSheetPages = useMemo(
+    () => pagesOfSheets(sheetResults, false, effectivePageCount),
+    [sheetResults, effectivePageCount]
+  );
+
   const colorPages = useMemo(() => {
     if (!pageResults) return [];
     return pageResults.filter(p => p.isColor).map(p => p.pageNumber);
@@ -570,6 +585,12 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     }
     return guide;
   }, [pageResults]);
+
+  const copyPitstopList = (key: string, pages: number[]) => {
+    navigator.clipboard?.writeText(pitstopRanges(pages)).catch(() => {});
+    setCopiedListKey(key);
+    setTimeout(() => setCopiedListKey(c => (c === key ? null : c)), 1500);
+  };
 
   const formatRanges = (sheets: SheetColorResult[]): string => {
     if (sheets.length === 0) return '—';
@@ -1009,7 +1030,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   className="gap-2 bg-orange-500 text-white hover:bg-orange-600 border-orange-500"
                   onClick={async () => {
                     if (!pdfData || !sheetResults) return;
-                    const colorPageNums = sheetResults.filter(s => s.isColor).flatMap(s => s.pages).sort((a, b) => a - b);
+                    const colorPageNums = colorSheetPages;
                     if (colorPageNums.length === 0) return;
                     setExporting('color');
                     try {
@@ -1036,7 +1057,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600"
                   onClick={async () => {
                     if (!pdfData || !sheetResults) return;
-                    const bwPageNums = sheetResults.filter(s => !s.isColor).flatMap(s => s.pages).sort((a, b) => a - b);
+                    const bwPageNums = bwSheetPages;
                     if (bwPageNums.length === 0) return;
                     setExporting('bw');
                     try {
@@ -1076,6 +1097,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       bwSheetRanges: formatRanges(kSheets),
                       colorPages: formatNumberRanges(colorPages),
                       bwPages: formatNumberRanges(bwPages),
+                      colorSheetPages: pitstopRanges(colorSheetPages),
+                      bwSheetPages: pitstopRanges(bwSheetPages),
                       colorPairs: colorPairsStr,
                       bwPairs: bwPairsStr,
                       insertionGuide,
@@ -1097,10 +1120,32 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
                   <div className="text-sm font-semibold mb-1">{t('colorSheets')} ({colorSheets.length})</div>
                   <div className="text-sm font-mono text-muted-foreground">{formatRanges(colorSheets)}</div>
+                  <SheetPageList
+                    label={t('sheetPagesLabel')}
+                    hint={t('pitstopHint')}
+                    pages={colorSheetPages}
+                    borderClass="border-orange-500/20"
+                    copyKey="pitstop-color"
+                    copiedListKey={copiedListKey}
+                    onCopy={copyPitstopList}
+                    copyLabel={t('apfillCopyList')}
+                    copiedLabel={t('apfillCopied')}
+                  />
                 </div>
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
                   <div className="text-sm font-semibold mb-1">{t('kOnlySheets')} ({kSheets.length})</div>
                   <div className="text-sm font-mono text-muted-foreground">{formatRanges(kSheets)}</div>
+                  <SheetPageList
+                    label={t('sheetPagesLabel')}
+                    hint={t('pitstopHint')}
+                    pages={bwSheetPages}
+                    borderClass="border-emerald-500/20"
+                    copyKey="pitstop-bw"
+                    copiedListKey={copiedListKey}
+                    onCopy={copyPitstopList}
+                    copyLabel={t('apfillCopyList')}
+                    copiedLabel={t('apfillCopied')}
+                  />
                 </div>
               </div>
 
@@ -1801,6 +1846,67 @@ const CovTile = ({
     <div className="text-sm font-mono font-semibold mt-1">{value.toFixed(2)} %</div>
   </div>
 );
+
+/**
+ * The page numbers behind a sheet list — what the prepress operator types into
+ * PitStop. Shown next to the sheets rather than hidden in the detail panel,
+ * because the sheet numbers alone are useless at the workstation.
+ */
+const SheetPageList = ({
+  label,
+  hint,
+  pages,
+  borderClass,
+  copyKey,
+  copiedListKey,
+  onCopy,
+  copyLabel,
+  copiedLabel,
+}: {
+  label: string;
+  hint: string;
+  pages: number[];
+  borderClass: string;
+  copyKey: string;
+  copiedListKey: string | null;
+  onCopy: (key: string, pages: number[]) => void;
+  copyLabel: string;
+  copiedLabel: string;
+}) => {
+  if (pages.length === 0) return null;
+  return (
+    <div className={`mt-3 pt-2 border-t ${borderClass}`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs font-semibold">
+          {label} ({pages.length})
+        </div>
+        <button
+          type="button"
+          onClick={() => onCopy(copyKey, pages)}
+          className="shrink-0 inline-flex items-center gap-1 rounded-md border border-border bg-background/60 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          title={hint}
+          aria-label={copyLabel}
+        >
+          {copiedListKey === copyKey ? (
+            <>
+              <Check className="h-3 w-3 text-emerald-600" />
+              <span>{copiedLabel}</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3 w-3" />
+              <span>{copyLabel}</span>
+            </>
+          )}
+        </button>
+      </div>
+      <div className="text-xs font-mono text-muted-foreground break-words mt-1">
+        {pitstopRanges(pages)}
+      </div>
+      <div className="text-[10px] text-muted-foreground/80 mt-1">{hint}</div>
+    </div>
+  );
+};
 
 const ChipRow = ({
   label,

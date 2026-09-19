@@ -237,6 +237,21 @@ A staleness banner (`:754`) compares `lastCalcParams` to current inputs.
 - **Ghostscript `inkcov` was tried and rejected** — black generation/UCR inflated K ~4× on
   RGB-source pages. Do not reintroduce the gs path.
 
+### Two page lists, and only one of them is the one to print
+`colorPages` / `bwPages` are the **per-page ink flags** — useful for judging the
+file. What actually goes to press is the **sheet-derived** list
+(`pagesOfSheets` in `src/lib/pageLists.ts`): one colour page turns its whole
+sheet colour, so its partner pages ride along. That is the list shown beside the
+sheet numbers, the list the Copy button puts on the clipboard in PitStop syntax
+(`pitstopRanges` — ranges, commas, **no spaces**), the list in the exported
+report, and the list the COLOR/BW split feeds to pdf-lib. Never quote the
+per-page list where a page range for PitStop or an export is meant.
+
+⚠️ **Clamp against the real page count.** Saddle stitch pads to a multiple of 4,
+so a 94-page book has sheets carrying pages 95 and 96 — numbers with no page
+behind them. `pagesOfSheets` filters them out; before it did, the BW split asked
+`copyPages` for an index past the end of the document.
+
 ### The colour verdict comes from RGB chroma, never from the CMYK separation
 Black generation / UCR / GCR are **rendering-intent decisions, not properties of the
 document**: the same neutral black separates to K-only under one profile and to a

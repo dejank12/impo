@@ -52,6 +52,9 @@ interface AnalysisData {
   totalSheets: number;
   colorSheetRanges: string;
   bwSheetRanges: string;
+  /** Every page on those sheets, PitStop syntax — what the operator types. */
+  colorSheetPages: string;
+  bwSheetPages: string;
   colorPages: string;
   bwPages: string;
   colorPairs: string;
@@ -112,9 +115,13 @@ export async function exportAnalysisPdf(data: AnalysisData) {
   // Sheet ranges
   addLine('Color sheets', 11, true);
   addLine(data.colorSheetRanges || '—');
+  addLine('Pages on those sheets (PitStop):', 9, true);
+  addLine(data.colorSheetPages || '—', 9);
   addGap();
   addLine('K-only sheets', 11, true);
   addLine(data.bwSheetRanges || '—');
+  addLine('Pages on those sheets (PitStop):', 9, true);
+  addLine(data.bwSheetPages || '—', 9);
   addGap(6);
 
   // Pages
