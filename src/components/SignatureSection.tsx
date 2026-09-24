@@ -1,9 +1,13 @@
 import { useMemo } from 'react';
-import { AlertTriangle, Layers, Lightbulb } from 'lucide-react';
+import { AlertTriangle, Layers, Lightbulb, RotateCcw } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import NumberInput from '@/components/NumberInput';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { SignatureSplit } from '@/lib/types';
+import { expandSplit, parseSizes, planSignatures, setThickness, solveIntegerSplit, summarizeSizes } from '@/lib/signatureSpread';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 interface SignatureSectionProps {
@@ -15,17 +19,9 @@ interface SignatureSectionProps {
   onOverrideB: (v: number | null) => void;
   /** Max single-signature thickness in mm (device-driven; defaults to 2). */
   maxThickness?: number;
-}
-
-function solveIntegerSplit(total: number, a: number, b: number): { setsA: number; setsB: number } | null {
-  if (total % a === 0) return { setsA: total / a, setsB: 0 };
-  if (a === b) return null;
-  const maxB = Math.floor(total / b);
-  for (let nb = 1; nb <= maxB; nb++) {
-    const rem = total - nb * b;
-    if (rem >= 0 && rem % a === 0) return { setsA: rem / a, setsB: nb };
-  }
-  return null;
+  /** The user's typed spread ("16, 16, 20"); empty = follow the auto plan. */
+  sizesOverride: string;
+  onSizesOverride: (v: string) => void;
 }
 
 function findAlternatives(total: number, currentA: number, currentB: number, paperThickness: number, maxThickness: number): Array<{ a: number; b: number; setsA: number; setsB: number }> {
@@ -53,49 +49,56 @@ const SignatureSection = ({
   onOverrideA,
   onOverrideB,
   maxThickness = 2,
+  sizesOverride,
+  onSizesOverride,
 }: SignatureSectionProps) => {
   const { t } = useLanguage();
-  const recommended = useMemo(
-    () => calcSignatureSplit(pages, paperThickness, maxThickness),
-    [pages, paperThickness, maxThickness]
+
+  // One resolution, shared with whatever consumes the plan (the ink
+  // composition, the report). The panel never solves the split on its own —
+  // that is how the screen and the sheets used to disagree.
+  const plan = useMemo(
+    () => planSignatures({
+      pages,
+      paperThickness,
+      maxThickness,
+      overridePagesA,
+      overridePagesB,
+      sizesOverride,
+      recommend: calcSignatureSplit,
+    }),
+    [pages, paperThickness, maxThickness, overridePagesA, overridePagesB, sizesOverride]
   );
 
+  const recommended = plan.recommended;
   const pagesA = overridePagesA ?? recommended.pagesA;
   const pagesB = overridePagesB ?? recommended.pagesB;
+  const impossible = plan.impossible;
 
-  const { current, impossible, alternatives } = useMemo(() => {
-    if (overridePagesA === null && overridePagesB === null) {
-      return { current: recommended, impossible: false, alternatives: [] };
-    }
+  const alternatives = useMemo(
+    () => (impossible
+      ? findAlternatives(recommended.totalPages, pagesA, pagesB, paperThickness, maxThickness)
+      : []),
+    [impossible, recommended.totalPages, pagesA, pagesB, paperThickness, maxThickness]
+  );
 
-    const totalPages = recommended.totalPages;
-    const solution = solveIntegerSplit(totalPages, pagesA, pagesB);
-
-    if (!solution) {
-      const alts = findAlternatives(totalPages, pagesA, pagesB, paperThickness, maxThickness);
-      return { current: recommended, impossible: true, alternatives: alts };
-    }
-
-    const { setsA, setsB } = solution;
-    const thicknessA = (pagesA / 4) * 2 * paperThickness;
-    const thicknessB = (pagesB / 4) * 2 * paperThickness;
+  // Thickness is a property of the sets in force, whoever chose them.
+  const current: SignatureSplit = useMemo(() => {
     const warnings: string[] = [];
-    if (thicknessA > maxThickness) warnings.push(`${t('setOf')} ${pagesA} ${t('pages')} ${t('pagesExceeds')} (${thicknessA.toFixed(2)}mm)`);
-    if (setsB > 0 && thicknessB > maxThickness) warnings.push(`${t('setOf')} ${pagesB} ${t('pages')} ${t('pagesExceeds')} (${thicknessB.toFixed(2)}mm)`);
+    const s = plan.split;
+    if (s.thicknessA > maxThickness) warnings.push(`${t('setOf')} ${s.pagesA} ${t('pages')} ${t('pagesExceeds')} (${s.thicknessA.toFixed(2)}mm)`);
+    if (s.setsB > 0 && s.thicknessB > maxThickness) warnings.push(`${t('setOf')} ${s.pagesB} ${t('pages')} ${t('pagesExceeds')} (${s.thicknessB.toFixed(2)}mm)`);
+    return warnings.length > 0 ? { ...s, warning: warnings.join('; ') } : s;
+  }, [plan.split, maxThickness, t]);
 
-    const split: SignatureSplit = {
-      setsA,
-      pagesA,
-      setsB,
-      pagesB,
-      thicknessA,
-      thicknessB,
-      totalPages,
-      warning: warnings.length > 0 ? warnings.join('; ') : null,
-    };
-
-    return { current: split, impossible: false, alternatives: [] };
-  }, [recommended, pagesA, pagesB, overridePagesA, overridePagesB, paperThickness]);
+  // The ordered spread — what the bindery actually gets. The A/B numbers above
+  // only propose it; this is where the user reorders or overrules it.
+  const autoSizes = useMemo(() => expandSplit(plan.split), [plan.split]);
+  const spread = plan.spread;
+  const fieldValue = sizesOverride.trim() !== '' ? sizesOverride : autoSizes.join(', ');
+  const typedSizes = parseSizes(fieldValue);
+  const typedTotal = typedSizes.reduce((a, b) => a + b, 0);
+  const distinctSizes = [...new Set(spread.sizes)].sort((a, b) => a - b);
 
   return (
     <div className="space-y-3">
@@ -187,6 +190,73 @@ const SignatureSection = ({
             label={t('setBPages')}
             unit="pg"
           />
+        </div>
+
+        {/* The spread itself — editable, the way ImpoZilla states it. */}
+        <div className="space-y-2 pt-3 border-t border-border/50">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="sig-spread" className="text-sm">{t('setSpreadLabel')}</Label>
+            {sizesOverride.trim() !== '' && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1 px-2 text-xs"
+                onClick={() => onSizesOverride('')}
+                title={t('setSpreadResetHint')}
+              >
+                <RotateCcw className="h-3 w-3" />
+                {t('setSpreadReset')}
+              </Button>
+            )}
+          </div>
+          <Input
+            id="sig-spread"
+            value={fieldValue}
+            placeholder={t('setSpreadPlaceholder')}
+            className="font-mono"
+            onChange={e => onSizesOverride(e.target.value)}
+          />
+
+          {spread.problem ? (
+            <Alert variant="destructive" className="py-2">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                {spread.problem === 'not-multiple-of-4'
+                  ? t('setSpreadNotMultiple')
+                  : t('setSpreadTooFew')
+                      .replace('{total}', String(typedTotal))
+                      .replace('{pages}', String(pages))}
+                {' '}{t('setSpreadFallback')}
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <div className="text-xs text-muted-foreground font-mono">
+              <span className="font-semibold text-foreground">{summarizeSizes(spread.sizes)}</span>
+              {' = '}{spread.sizes.reduce((a, b) => a + b, 0)} {t('pages')}
+              {spread.blanks > 0 && ` (+${spread.blanks} ${t('setSpreadBlank')})`}
+              {' · '}{spread.sizes.length} {t('sets')}
+              {' · '}{spread.edited ? t('setSpreadEdited') : t('setSpreadAuto')}
+            </div>
+          )}
+
+          {paperThickness > 0 && (
+            <div className="text-xs text-muted-foreground">
+              {t('setSpreadThickness')}{' '}
+              {distinctSizes.map((size, i) => {
+                const th = setThickness(size, paperThickness);
+                const over = th > maxThickness + 1e-9;
+                return (
+                  <span key={size}>
+                    {i > 0 && ' · '}
+                    <span className={over ? 'text-destructive font-medium' : ''}>
+                      {size}pg {th.toFixed(2)} mm{over ? ' ⚠' : ''}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

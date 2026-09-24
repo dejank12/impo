@@ -218,6 +218,23 @@ trim nor trim + bleed: the ink could not be placed against the trim edge honestl
 by page count, solves `setsA·S + setsB·(S+4) = totalPages`, shrinking `S` while a set exceeds
 `maxThickness` (2 mm default).
 
+**The spread is the authority, the split is its summary** (`src/lib/signatureSpread.ts`).
+`calcSignatureSplit` answers with two sizes and two counts, which is enough to buy paper but
+cannot say WHICH pages land in which signature — the shop sometimes wants the odd set first.
+So the ordered list (`[16,16,16,16,20]`) is what everything downstream takes:
+`composeSheets(pages, binding, signatureSizes: number[])`, the panel, the report.
+
+⚠️ **Resolve it in exactly one place.** `planSignatures()` takes the pages, the A/B overrides
+and the typed spread and returns `{recommended, split, impossible, spread}`; `SignatureSection`,
+`Index.tsx` and `InkCoveragePage.tsx` all call it. They each used to re-solve the split on their
+own, and the exported report re-derived the bare recommendation — so it printed a split the user
+had already overruled on screen, at the wrong thickness limit.
+
+**Two rules on a typed spread**, checked on every keystroke: every set is a multiple of 4 (a sewn
+signature is folded sheets of 4 pages), and the sets must sum to at least the page count (surplus
+binds as blanks). A spread that breaks either NEVER silently becomes the plan — `resolveSpread`
+falls back to the suggestion and reports `problem` so the UI can say which rule broke.
+
 **Calculation is explicit, not reactive** — `calculate()` (`Index.tsx:268`) runs on button press.
 A staleness banner (`:754`) compares `lastCalcParams` to current inputs.
 

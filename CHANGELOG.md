@@ -8,6 +8,26 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v1.06 — 2026-09-24
+
+- **Sewing shows the set spread, and lets you edit it** — on both tabs. Under
+  the recommended split there is now an editable field holding the spread the
+  way ImpoZilla states it: `16, 16, 16, 16, 20`. Reorder it, or type your own.
+  Two rules are enforced on every keystroke: every set is a multiple of 4 (a
+  sewn signature is folded sheets of 4 pages) and the sets must cover the whole
+  book. A spread that breaks either one never becomes the plan — it falls back
+  to the suggestion AND says which rule it broke. Surplus pages are reported as
+  blanks.
+- **The order now reaches the sheets.** Color Whisperer composes from the
+  ordered list, so putting the 20-set first genuinely moves pages onto
+  different press sheets — on the test book it took the colour sheets from 10
+  down to 9. The split, the panel and the composition are resolved in one place
+  (`src/lib/signatureSpread.ts`); each used to solve it separately.
+- **Fixed: the exported report ignored every signature override.** It
+  re-derived the bare recommendation, so it printed a split the user had
+  already overruled on screen — including the device's thickness limit. It now
+  quotes the plan in force and prints the ordered spread.
+
 ## v1.05 — 2026-09-19
 
 - **Color Whisperer lists the pages, not just the sheets.** Next to each sheet

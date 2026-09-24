@@ -29,6 +29,8 @@ interface ResultsSectionProps {
   lamination: number;
   spineThickness?: number;
   signatureSplit?: SignatureSplit | null;
+  /** The signature spread in book order, e.g. [16,16,16,16,20]. */
+  signatureSizes?: number[];
   pdfFileName?: string;
   singleCheckBlock?: ImpositionResult | null;
   singleCheckCover?: ImpositionResult | null;
@@ -53,7 +55,7 @@ interface ResultsSectionProps {
 const ResultsSection = ({
   blockResults, coverResults, wrBlock, hrBlock, wrCover, hrCover, wpdf, hpdf,
   blockSuggestions = [], coverSuggestions = [],
-  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, pdfFileName,
+  pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, signatureSizes, pdfFileName,
   singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName,
   singlesAlt = null, pdfData = null, marginRelief = null, onApplyRelief,
   mixedBlockResult, mixedCoverResult, coverSettings,
@@ -99,6 +101,7 @@ const ResultsSection = ({
       coverEnabled,
       lamination,
       signatureSplit,
+      signatureSizes,
       pdfFileName,
       bestBlock,
       bestCover,

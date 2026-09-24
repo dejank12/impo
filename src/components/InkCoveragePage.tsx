@@ -18,6 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
 import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
 import { pagesOfSheets, pitstopRanges } from '@/lib/pageLists';
+import { planSignatures } from '@/lib/signatureSpread';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
 import { extractPageBox } from '@/lib/pdfBoxParser';
@@ -48,6 +49,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [papers, setPapers] = useState<PaperType[]>(defaultPapers);
   const [selectedPaperId, setSelectedPaperId] = useState(defaultPapers[0].id);
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
+  // The user's typed signature spread ("16, 16, 20"); empty = follow the plan.
+  const [sigSizesOverride, setSigSizesOverride] = useState('');
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   // Reading a big PDF takes seconds; the drop zone shows this while it runs.
@@ -141,27 +144,20 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       .sort((a, b) => a - b);
   }, [apfillSizeGroups, chosenApfillSize, apfillIsMixed]);
 
-  const sigSplit = useMemo(() => {
+  // The signature spread in BOOK ORDER — the same resolution the panel shows,
+  // so what is drawn and what is composed can never disagree. Order matters:
+  // it decides which pages land in which signature.
+  const sigSizes = useMemo(() => {
     if (!showSignature || !selectedPaper || effectivePageCount === 0) return null;
-    if (sigOverrideA !== null || sigOverrideB !== null) {
-      const base = calcSignatureSplit(effectivePageCount, selectedPaper.thickness);
-      const pA = sigOverrideA ?? base.pagesA;
-      const pB = sigOverrideB ?? base.pagesB;
-      // recalc with overrides
-      const totalPages = Math.ceil(effectivePageCount / 4) * 4;
-      // Try solve
-      const maxB = Math.floor(totalPages / pB);
-      for (let nb = 0; nb <= maxB; nb++) {
-        const rem = totalPages - nb * pB;
-        if (rem >= 0 && rem % pA === 0) {
-          return { pagesA: pA, setsA: rem / pA, pagesB: pB, setsB: nb };
-        }
-      }
-      return { pagesA: pA, setsA: 0, pagesB: pB, setsB: 0 };
-    }
-    const split = calcSignatureSplit(effectivePageCount, selectedPaper.thickness);
-    return { pagesA: split.pagesA, setsA: split.setsA, pagesB: split.pagesB, setsB: split.setsB };
-  }, [effectivePageCount, selectedPaper, showSignature, sigOverrideA, sigOverrideB]);
+    return planSignatures({
+      pages: effectivePageCount,
+      paperThickness: selectedPaper.thickness,
+      overridePagesA: sigOverrideA,
+      overridePagesB: sigOverrideB,
+      sizesOverride: sigSizesOverride,
+      recommend: calcSignatureSplit,
+    }).spread.sizes;
+  }, [effectivePageCount, selectedPaper, showSignature, sigOverrideA, sigOverrideB, sigSizesOverride]);
 
   // Instant per-page classification straight from APFill rows.
   // Doesn't require a PDF to be loaded.
@@ -342,11 +338,11 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       const sheets = composeSheets(
         pageResults,
         binding,
-        showSignature && sigSplit ? sigSplit : undefined
+        showSignature && sigSizes ? sigSizes : undefined
       );
       setSheetResults(sheets);
     }
-  }, [pageResults, binding, sigSplit, showSignature]);
+  }, [pageResults, binding, sigSizes, showSignature]);
 
   const handleAnalyze = async () => {
     if (!pdfData && !apfillOverride) return;
@@ -356,7 +352,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       const sheets = composeSheets(
         pageResults,
         binding,
-        showSignature && sigSplit ? sigSplit : undefined
+        showSignature && sigSizes ? sigSizes : undefined
       );
       setSheetResults(sheets);
       return;
@@ -523,9 +519,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     return composeSides(
       pageResults,
       binding,
-      showSignature && sigSplit ? sigSplit : undefined
+      showSignature && sigSizes ? sigSizes : undefined
     );
-  }, [pageResults, binding, sigSplit, showSignature]);
+  }, [pageResults, binding, sigSizes, showSignature]);
 
   // ── Scale-to-sheet ────────────────────────────────────────────────
   const compatiblePapers = useMemo(() => {
@@ -907,6 +903,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     overridePagesB={sigOverrideB}
                     onOverrideA={setSigOverrideA}
                     onOverrideB={setSigOverrideB}
+                    sizesOverride={sigSizesOverride}
+                    onSizesOverride={setSigSizesOverride}
                   />
                 </section>
               )}

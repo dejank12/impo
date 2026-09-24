@@ -390,7 +390,10 @@ export async function analyzePdfColors(
 export function composeSheets(
   pageResults: PageColorResult[],
   binding: BindingType,
-  signatureSetSizes?: { pagesA: number; setsA: number; pagesB: number; setsB: number }
+  /** Sewn signature sizes in BOOK ORDER, e.g. [16,16,16,16,20]. Order decides
+   *  which pages land in which signature, so it is the list, not a pair of
+   *  counts. See src/lib/signatureSpread.ts. */
+  signatureSizes?: number[]
 ): SheetColorResult[] {
   if (binding === 'perfect' || binding === 'free-bind') {
     return composePerfect(pageResults);
@@ -400,8 +403,8 @@ export function composeSheets(
     return composeSaddleStitch(pageResults);
   }
 
-  if ((binding === 'perfect-sawing' || binding === 'hardcover') && signatureSetSizes) {
-    return composeSawing(pageResults, signatureSetSizes);
+  if ((binding === 'perfect-sawing' || binding === 'hardcover') && signatureSizes?.length) {
+    return composeSawing(pageResults, signatureSizes);
   }
 
   return composePerfect(pageResults);
@@ -474,7 +477,10 @@ export interface SideResult {
 export function composeSides(
   pageResults: PageColorResult[],
   binding: BindingType,
-  signatureSetSizes?: { pagesA: number; setsA: number; pagesB: number; setsB: number }
+  /** Sewn signature sizes in BOOK ORDER, e.g. [16,16,16,16,20]. Order decides
+   *  which pages land in which signature, so it is the list, not a pair of
+   *  counts. See src/lib/signatureSpread.ts. */
+  signatureSizes?: number[]
 ): SideResult[] {
   if (
     binding !== 'saddle-stitch' &&
@@ -484,7 +490,7 @@ export function composeSides(
     return [];
   }
 
-  const sheets = composeSheets(pageResults, binding, signatureSetSizes);
+  const sheets = composeSheets(pageResults, binding, signatureSizes);
   const pageMap = new Map<number, PageColorResult>();
   for (const p of pageResults) pageMap.set(p.pageNumber, p);
 
@@ -535,21 +541,17 @@ export function composeSides(
 
 function composeSawing(
   pages: PageColorResult[],
-  sets: { pagesA: number; setsA: number; pagesB: number; setsB: number }
+  signatures: number[]
 ): SheetColorResult[] {
   const n = pages.length;
   const colorMap = new Map<number, boolean>();
   for (const p of pages) colorMap.set(p.pageNumber, p.isColor);
 
-  const totalSigPages = sets.setsA * sets.pagesA + sets.setsB * sets.pagesB;
+  const totalSigPages = signatures.reduce((a, b) => a + b, 0);
   for (let i = n + 1; i <= totalSigPages; i++) colorMap.set(i, false);
 
   const allSheets: SheetColorResult[] = [];
   let pageOffset = 0;
-
-  const signatures: number[] = [];
-  for (let i = 0; i < sets.setsA; i++) signatures.push(sets.pagesA);
-  for (let i = 0; i < sets.setsB; i++) signatures.push(sets.pagesB);
 
   for (const sigSize of signatures) {
     const sigStart = pageOffset + 1;

@@ -17,6 +17,7 @@ import BindingSelector from '@/components/BindingSelector';
 import PaperSelector from '@/components/PaperSelector';
 import CoverSection from '@/components/CoverSection';
 import SignatureSection from '@/components/SignatureSection';
+import { planSignatures } from '@/lib/signatureSpread';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
@@ -223,6 +224,8 @@ const Index = () => {
   const [marginRelief, setMarginRelief] = useState<MarginRelief | null>(null);
   const [mixedCoverResult, setMixedCoverResult] = useState<MixedImpositionResult | null>(null);
   const [sigOverrideA, setSigOverrideA] = useState<number | null>(null);
+  // The user's typed signature spread ("16, 16, 20"); empty = follow the plan.
+  const [sigSizesOverride, setSigSizesOverride] = useState('');
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
@@ -254,6 +257,22 @@ const Index = () => {
     () => devices.find(d => selectedDeviceIds.includes(d.id) && d.kind === 'offset') ?? null,
     [devices, selectedDeviceIds],
   );
+  // The sewing plan, resolved ONCE and shared: the panel shows it, the exported
+  // report quotes it. The report used to re-derive the bare recommendation, so
+  // it printed a split the user had already overruled on screen.
+  const signaturePlan = useMemo(() => {
+    if (!showSignature || !selectedPaper || !pdfInfo) return null;
+    return planSignatures({
+      pages: pdfInfo.pages,
+      paperThickness: selectedPaper.thickness,
+      maxThickness: offsetDevice?.maxSignatureThickness ?? 2,
+      overridePagesA: sigOverrideA,
+      overridePagesB: sigOverrideB,
+      sizesOverride: sigSizesOverride,
+      recommend: calcSignatureSplit,
+    });
+  }, [showSignature, selectedPaper, pdfInfo, offsetDevice, sigOverrideA, sigOverrideB, sigSizesOverride]);
+
   const offsetValidation = useMemo(() => {
     if (!offsetDevice) return { hardErrors: [], warnings: [] };
     // Validate every paper-size attached to the offset device that is also
@@ -589,6 +608,8 @@ const Index = () => {
                   onOverrideA={setSigOverrideA}
                   onOverrideB={setSigOverrideB}
                   maxThickness={offsetDevice?.maxSignatureThickness ?? 2}
+                  sizesOverride={sigSizesOverride}
+                  onSizesOverride={setSigSizesOverride}
                 />
               </section>
             )}
@@ -820,7 +841,8 @@ const Index = () => {
               coverEnabled={coverEnabled}
               lamination={lamination}
               spineThickness={selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
-              signatureSplit={showSignature && selectedPaper ? calcSignatureSplit(pdfInfo.pages, selectedPaper.thickness) : undefined}
+              signatureSplit={signaturePlan?.split}
+              signatureSizes={signaturePlan?.spread.sizes}
               pdfFileName={pdfInfo.fileName}
               singleCheckBlock={singleCheckResults?.blockResult}
               singleCheckCover={singleCheckResults?.coverResult}

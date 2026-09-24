@@ -21,6 +21,8 @@ interface ExportData {
   coverEnabled: boolean;
   lamination: number;
   signatureSplit?: SignatureSplit | null;
+  /** The signature spread in book order — what the bindery actually gets. */
+  signatureSizes?: number[];
   pdfFileName?: string;
   bestBlock: ImpositionResult | null;
   bestCover: ImpositionResult | null;
@@ -184,6 +186,13 @@ export async function exportResultsPdf(data: ExportData) {
       y += 5;
     } else {
       drawText(`${t('pdfSplit')}: ${sig.setsA} ${t('pdfSets')} x ${sig.pagesA} ${t('pdfPagesWord')} = ${sig.totalPages} ${t('pdfPagesWord')}`, margin, y);
+      y += 5;
+    }
+    if (data.signatureSizes?.length) {
+      // The ordered spread, which a pair of counts cannot express once the shop
+      // reorders the sets.
+      checkPage(6);
+      drawText(`${t('pdfSetSpread')}: ${data.signatureSizes.join(', ')}`, margin, y);
       y += 5;
     }
     labelValue(`${t('pdfThickness')} (${sig.pagesA}p)`, `${sig.thicknessA.toFixed(2)} mm`);
