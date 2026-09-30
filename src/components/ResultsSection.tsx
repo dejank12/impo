@@ -8,6 +8,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import SuggestionsList from './SuggestionsList';
+import { useExportGuard } from './ExportGuardDialog';
+import PackingAdvisor from './PackingAdvisor';
+import { useWhiteMarginScan } from '@/hooks/useWhiteMarginScan';
+import type { AdvisorResult } from '@/lib/packingAdvisor';
+import { checkImpositionReport, type CalcSnapshot } from '@/lib/exportGuard';
 
 interface ResultsSectionProps {
   blockResults: ImpositionResult[];
@@ -50,6 +55,11 @@ interface ResultsSectionProps {
   runSize?: number;
   nextPow2Tip?: NextPow2Tip | null;
   onApplyNextPow2?: (tip: NextPow2Tip) => void;
+  /** What Calculate ran with vs what the inputs say now — the export guard compares them. */
+  calculatedWith?: CalcSnapshot | null;
+  currentInputs?: CalcSnapshot;
+  /** Every packing option, computed with the last Calculate. */
+  advice?: AdvisorResult | null;
 }
 
 const ResultsSection = ({
@@ -60,12 +70,27 @@ const ResultsSection = ({
   singlesAlt = null, pdfData = null, marginRelief = null, onApplyRelief,
   mixedBlockResult, mixedCoverResult, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
+  calculatedWith = null, currentInputs, advice = null,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
+  const { guard, dialog: guardDialog } = useExportGuard();
+  // One scan of the book, shared by the margin offer and the packing advisor.
+  const scanState = useWhiteMarginScan(pdfData, wpdf, hpdf, bleed);
   const bestBlock = blockResults[0] || null;
   const bestCover = coverResults[0] || null;
 
-  const exportCSV = () => {
+  // Guard rails (v2.0): the report must not mix an older Calculate with
+  // today's inputs, and its numbers must re-derive. See src/lib/exportGuard.ts.
+  const reportIssues = () => currentInputs ? checkImpositionReport({
+    calculatedWith, current: currentInputs,
+    bestBlock, bestCover,
+    wrBlock, hrBlock, wrCover, hrCover,
+    spineThickness, paperThickness: paper.thickness,
+    signatureSizes,
+  }) : [];
+
+  const exportCSV = () => void guard(reportIssues(), writeCSV, t('guardOkReport'));
+  const writeCSV = () => {
     const rows = [
       ['Type', 'Device', 'Paper', 'Layout', 'Pages/Sheet', 'Orientation', 'Waste %'],
       ...(bestBlock ? [['Block', bestBlock.device.name, `${bestBlock.paper.name} (${bestBlock.paper.width}×${bestBlock.paper.height})`,
@@ -83,9 +108,10 @@ const ResultsSection = ({
     URL.revokeObjectURL(url);
   };
 
-  const exportPdf = () => {
+  const exportPdf = () => void guard(reportIssues(), writePdf, t('guardOkReport'));
+  const writePdf = () => {
     // async only because the embedded report font is loaded on demand
-    void exportResultsPdf({
+    return exportResultsPdf({
       pdfWidth: wpdf,
       pdfHeight: hpdf,
       pdfPages,
@@ -128,6 +154,7 @@ const ResultsSection = ({
 
   return (
     <div className="space-y-6">
+      {guardDialog}
       {/* Offset (KBA) info block */}
       {offsetDevice && (
         <div className="space-y-2">
@@ -244,11 +271,14 @@ const ResultsSection = ({
               best={bestBlock}
               relief={marginRelief}
               onApply={onApplyRelief}
+              scanState={scanState}
             />
           )}
           <SuggestionsList suggestions={blockSuggestions} />
         </div>
       )}
+
+      <PackingAdvisor advice={advice} bleed={bleed} scanState={scanState} />
 
       {singlesAlt && !singlesAlt.better && (
         <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1">

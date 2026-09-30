@@ -25,6 +25,9 @@ import { extractPageBox } from '@/lib/pdfBoxParser';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
+import { checkColorSplit, verifySplitOutput, fillVars } from '@/lib/exportGuard';
+import { toast } from 'sonner';
+import { useExportGuard } from './ExportGuardDialog';
 import { useLanguage } from '@/contexts/LanguageContext';
 import FileDropZone from './FileDropZone';
 import { configurePdfjsWorker } from '@/lib/pdfWorker';
@@ -40,6 +43,7 @@ interface InkCoveragePageProps {
 
 const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
   const { t } = useLanguage();
+  const { guard, dialog: guardDialog } = useExportGuard();
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
   const [pdfFileName, setPdfFileName] = useState<string>('');
   const [pdfPages, setPdfPages] = useState(0);
@@ -613,8 +617,52 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
   let step = 1;
 
+  // Guard rails (v2.0): the split is checked before pdf-lib runs AND on the
+  // bytes it produced; the report is checked against the same lists the
+  // screen shows. See src/lib/exportGuard.ts.
+  const splitIssues = (texts?: { color: string; bw: string }) => checkColorSplit({
+    documentPages: pdfPages,
+    analysedPages: pageResults?.map(p => p.pageNumber) ?? [],
+    sheets: sheetResults ?? [],
+    binding,
+    colorPages: colorSheetPages,
+    bwPages: bwSheetPages,
+    colorPagesText: texts?.color,
+    bwPagesText: texts?.bw,
+  });
+
+  const exportSplit = async (kind: 'color' | 'bw') => {
+    if (!pdfData || !sheetResults) return;
+    const pages = kind === 'color' ? colorSheetPages : bwSheetPages;
+    if (pages.length === 0) return;
+    const suffix = kind === 'color' ? '_COLOR.pdf' : '_BW.pdf';
+    await guard(splitIssues(), async () => {
+      setExporting(kind);
+      try {
+        // let the spinner paint before pdf-lib blocks the thread
+        await yieldToBrowser();
+        const { colorPdf, bwPdf } = await splitPdfByColor(
+          pdfData.slice(0), kind === 'color' ? pages : [], kind === 'bw' ? pages : []);
+        const bytes = kind === 'color' ? colorPdf : bwPdf;
+        const post = await verifySplitOutput(bytes, pdfData, pages);
+        const name = pdfFileName.replace(/\.pdf$/i, '') + suffix;
+        if (post.length === 0) {
+          downloadBlob(bytes, name);
+          toast.success(fillVars(t('guardOk'), {
+            detail: fillVars(t('guardOkSplit'), { n: colorSheetPages.length + bwSheetPages.length, n2: pages.length }),
+          }));
+        } else {
+          await guard(post, () => downloadBlob(bytes, name));
+        }
+      } finally {
+        setExporting(null);
+      }
+    });
+  };
+
   return (
     <div className="space-y-8">
+      {guardDialog}
       {/* Step — PDF Upload */}
       <section className="space-y-3">
         <StepHeader number={step++} title={t('uploadPdf')} />
@@ -1026,20 +1074,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <Button
                   variant="outline"
                   className="gap-2 bg-orange-500 text-white hover:bg-orange-600 border-orange-500"
-                  onClick={async () => {
-                    if (!pdfData || !sheetResults) return;
-                    const colorPageNums = colorSheetPages;
-                    if (colorPageNums.length === 0) return;
-                    setExporting('color');
-                    try {
-                      // let the spinner paint before pdf-lib blocks the thread
-                      await yieldToBrowser();
-                      const { colorPdf } = await splitPdfByColor(pdfData.slice(0), colorPageNums, []);
-                      downloadBlob(colorPdf, pdfFileName.replace(/\.pdf$/i, '') + '_COLOR.pdf');
-                    } finally {
-                      setExporting(null);
-                    }
-                  }}
+                  onClick={() => exportSplit('color')}
                   disabled={colorSheets.length === 0 || !pdfData || exporting !== null}
                   title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
                 >
@@ -1053,19 +1088,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <Button
                   variant="outline"
                   className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600"
-                  onClick={async () => {
-                    if (!pdfData || !sheetResults) return;
-                    const bwPageNums = bwSheetPages;
-                    if (bwPageNums.length === 0) return;
-                    setExporting('bw');
-                    try {
-                      await yieldToBrowser();
-                      const { bwPdf } = await splitPdfByColor(pdfData.slice(0), [], bwPageNums);
-                      downloadBlob(bwPdf, pdfFileName.replace(/\.pdf$/i, '') + '_BW.pdf');
-                    } finally {
-                      setExporting(null);
-                    }
-                  }}
+                  onClick={() => exportSplit('bw')}
                   disabled={kSheets.length === 0 || !pdfData || exporting !== null}
                   title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
                 >
@@ -1081,6 +1104,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   className="gap-2 bg-blue-600 text-white hover:bg-blue-700 border-blue-600"
                   onClick={async () => {
                     if (!sheetResults || !pageResults) return;
+                    const colorText = pitstopRanges(colorSheetPages);
+                    const bwText = pitstopRanges(bwSheetPages);
+                    await guard(splitIssues({ color: colorText, bw: bwText }), async () => {
                     setExporting('report');
                     try {
                     await yieldToBrowser();
@@ -1095,8 +1121,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       bwSheetRanges: formatRanges(kSheets),
                       colorPages: formatNumberRanges(colorPages),
                       bwPages: formatNumberRanges(bwPages),
-                      colorSheetPages: pitstopRanges(colorSheetPages),
-                      bwSheetPages: pitstopRanges(bwSheetPages),
+                      colorSheetPages: colorText,
+                      bwSheetPages: bwText,
                       colorPairs: colorPairsStr,
                       bwPairs: bwPairsStr,
                       insertionGuide,
@@ -1105,6 +1131,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     } finally {
                       setExporting(null);
                     }
+                    }, fillVars(t('guardOkAnalysis'), { n: colorSheetPages.length + bwSheetPages.length }));
                   }}
                   disabled={exporting !== null}
                 >

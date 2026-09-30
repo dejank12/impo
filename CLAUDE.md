@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 152 tests — MUST stay green
+npm test         # vitest, 207 tests — MUST stay green
 npm run lint
 ```
 
@@ -105,7 +105,10 @@ their `.local.ts` twins (`mupdfLoader`, `pdfWorker` — keep each pair's exports
 Verified by serving `dist-local/` and driving it: both tabs work, the only network
 requests are Google Fonts and the injected test PDF. The Browser pane cannot open `file://`
 itself, so the `file://`-origin specifics (localStorage persistence, blob module worker)
-rest on Chromium behaviour dk already relies on daily with ImpoZilla_latest.html.
+were verified on 2026-09-24 (v2.0) with Playwright driving the real Edge (`channel: 'msedge'`,
+persistent profile): localStorage written from `file://` survives a full browser relaunch.
+Traps in that harness: use `ctx.newPage()` (the profile's initial blank tab never loads), and
+poll `waitForFunction` with `polling: 500` in a language-neutral way.
 
 Vite config carries load-bearing MuPDF-WASM settings — do not "clean up":
 `optimizeDeps.exclude: ["mupdf"]`, `build.target: esnext`, `rollupOptions.external: ["fs","node:fs"]`.
@@ -343,6 +346,45 @@ is handed and detaches it; `extractPageBox` then reads zero bytes and silently f
 160 x 240 for exactly that reason (fixed 2026-08-13). Pass `arrayBuffer.slice(0)` to anything
 that consumes the buffer, and never rely on the original after pdf.js has seen it.
 
+## Export guard rails (v2.0) — `src/lib/exportGuard.ts`
+Every download goes through `useExportGuard()` (`components/ExportGuardDialog.tsx`):
+`guard(issues, go, okDetail)` downloads straight away with a "Checked: …" toast when there are
+no issues, and otherwise shows them with Cancel / Export anyway. Rule: **re-derive, never ask
+the producer.** `checkColorSplit` (pages 1..n in exactly one split, analysis covers the file,
+printed range text expands back to the list), `verifySplitOutput` (re-opens the pdf-lib bytes:
+page count + each page's MediaBox against its source page), `checkImpositionReport` (stale vs
+`lastCalcParams`, `used = cols × production edge` with the size the report prints, up = cols ×
+rows, waste 0–100, spine, signature spread). A new export must be wired through the guard.
+`lastCalcParams` does not capture lamination / cover settings / device mode; the geometry check
+catches the first two through `wrCover`, device mode is not caught.
+
+## Packing advisor (v2.1) — `src/lib/packingAdvisor.ts`
+`adviseImposition()` runs in `calculate()` (explicit, like everything else) over the selected
+devices × sheets and lands in `PackingAdvisor.tsx`. Per sheet axis, `axisPlans()` picks for each
+production count the FIRST that fits of: full (gap 2·bleed) → narrower (gap ≥ 2·MIN_CUT_BLEED_MM
+= 2, no white needed) → margin → narrower+margin → trim (gap < 2, white ≥ MIN_WHITE_TRIM_MM = 3)
+→ trim+margin. dk's rule: only as tight as it has to be. The full tier is pinned against
+`calcImposition` on every real device × sheet by a test; keep it that way.
+- ⚠️ **Gains are judged per sheet** (`sheetBaseline`). Ranking against the global best
+  (B1 KBA, 16 up) hid every digital gain; the first live run showed an empty list.
+- White conditions are per PAGE edge: side = fore-edge for pair/spread (odd page right, even
+  left), both sides for a single; head/foot = min(top, bottom). Portrait: sheet X meets the page
+  sides; landscape swaps. Relief white = relief − bleed + 1 (the singles check's formula).
+- Offset (or any gutter > 0) is only ever the full tier via `calcImposition`; mixed is full
+  bleed, no margin.
+- The white-margin scan lives in `hooks/useWhiteMarginScan.ts`, shared by the advisor and
+  `WhiteMarginOffer`; it resets when the PDF, trim or bleed changes.
+- Not in the exported report yet.
+
+## Paper catalogue fingerprint (v2.0) — `src/lib/paperCatalog.ts`
+`catalogFingerprint(defaultPapers)` is computed at runtime, so a Lovable edit to `defaultData.ts`
+needs no manual version bump. Each profile stores the fingerprint it last reconciled with
+(`papers-catalog::<profile>`). `PaperCatalogNotice` shows only when that differs AND
+`diffCatalog(saved, shipped)` is non-empty (a list equal to the catalogue is stamped silently).
+Nothing is overwritten unasked: the operator ticks papers, `applyCatalog` replaces them in place
+and appends new ones. Consequence: a default paper the operator deleted comes back as "new"
+until they choose Keep my list.
+
 ## Real shop data (`defaultData.ts`)
 6 real machines: **Ricoh Pro C9500** (`d1`, color), **Ricoh Pro 8200S** (`d1b`, mono),
 **Ricoh Pro 8300S** (`d1c`, mono), **HP Indigo 150K** (`d2`, per-mode margins),
@@ -361,9 +403,9 @@ Reordering `defaultPapers` silently renumbers every ID that users have persisted
 
 ## Profiles & i18n
 `ProfileContext` gives multi-profile settings isolation, namespaced `` `${base}::${profile}` ``.
-The **five** namespaced bases — `papers-v1`, `app_cover_settings`, `devices`, `paperSizes`,
-`job-defaults` — are declared in **two places** (`ProfileContext.tsx:8-14` and `Index.tsx:38-42`)
-and must be kept in sync. Rename migrates all five; delete removes all five and refuses to delete
+The **six** namespaced bases — `papers-v1`, `app_cover_settings`, `devices`, `paperSizes`,
+`job-defaults`, `papers-catalog` — are declared in **two places** (`ProfileContext.tsx:8-14` and `Index.tsx:38-42`)
+and must be kept in sync. Rename migrates all six; delete removes all six and refuses to delete
 the last profile.
 
 `translations.ts`: `en` and `sr`, **393 keys each, currently in sync**. `TranslationKey` is typed

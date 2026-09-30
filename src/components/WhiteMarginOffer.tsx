@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Loader2, Ruler, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { ImpositionResult } from '@/lib/types';
 import { calcImposition, MarginRelief } from '@/lib/calculations';
-import { scanWhiteMargins, planMarginRelief, WhiteMarginScan, ReliefPlan } from '@/lib/whiteMargins';
+import { planMarginRelief, ReliefPlan } from '@/lib/whiteMargins';
+import type { WhiteMarginScanState } from '@/hooks/useWhiteMarginScan';
 
 interface Props {
   pdfData: ArrayBuffer | null;
@@ -19,6 +20,8 @@ interface Props {
   best: ImpositionResult | null;
   relief: MarginRelief | null;
   onApply: (relief: MarginRelief | null) => void;
+  /** Shared with the packing advisor, so the book is scanned once. */
+  scanState: WhiteMarginScanState;
 }
 
 /** Millimetres kept in hand against a measurement that is only as good as the render. */
@@ -30,12 +33,9 @@ const SAFETY_MM = 1;
  * break the rule are named rather than allowed to veto the whole gain, because
  * a single artefact page otherwise costs the job a column.
  */
-const WhiteMarginOffer = ({ pdfData, trimW, trimH, bleed, cutMarks, wr, hr, best, relief, onApply }: Props) => {
+const WhiteMarginOffer = ({ pdfData, trimW, trimH, bleed, cutMarks, wr, hr, best, relief, onApply, scanState }: Props) => {
   const { t } = useLanguage();
-  const [scanning, setScanning] = useState(false);
-  const [progress, setProgress] = useState({ current: 0, total: 0 });
-  const [scan, setScan] = useState<WhiteMarginScan | null>(null);
-  const [error, setError] = useState('');
+  const { scan, scanning, progress, error, run } = scanState;
 
   // Derived, never stored: the measurement belongs to the PDF, but the offer
   // belongs to whichever sheet is currently winning. Caching the plan left it
@@ -58,23 +58,6 @@ const WhiteMarginOffer = ({ pdfData, trimW, trimH, bleed, cutMarks, wr, hr, best
   const pagesAt = (short: number, long: number) => {
     const res = calcImposition(wr, hr, best.device, best.paper, cutMarks, { short, long });
     return res.length ? Math.max(...res.map(r => r.totalPagesPerSheet)) : 0;
-  };
-
-  const run = async () => {
-    setScanning(true);
-    setError('');
-    try {
-      const result = await scanWhiteMargins(
-        pdfData.slice(0), trimW, trimH, bleed,
-        (current, total) => setProgress({ current, total })
-      );
-      setScan(result);
-    } catch (e) {
-      console.error('White margin scan failed:', e);
-      setError(String((e as Error).message ?? e));
-    } finally {
-      setScanning(false);
-    }
   };
 
   const gained = plan ? pagesAt(plan.shortRelief, plan.longRelief) : 0;

@@ -11,6 +11,7 @@ const PROFILE_BASES = [
   'devices',
   'paperSizes',
   'job-defaults',
+  'papers-catalog',
 ] as const;
 
 // Legacy (pre-profile) un-namespaced keys that should be seeded into "Default".

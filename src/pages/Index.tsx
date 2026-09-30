@@ -24,6 +24,8 @@ import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCh
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
 import { calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
+import PaperCatalogNotice from '@/components/PaperCatalogNotice';
+import { adviseImposition, type AdvisorResult } from '@/lib/packingAdvisor';
 import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
 import { TranslationKey } from '@/lib/translations';
@@ -41,6 +43,8 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
 
 const COVER_SETTINGS_BASE = 'app_cover_settings';
 const PAPERS_BASE = 'papers-v1';
+// Fingerprint of the shop catalogue this profile last reconciled with (v2.0).
+const PAPER_CATALOG_BASE = 'papers-catalog';
 const DEVICES_BASE = 'devices';
 const PAPER_SIZES_BASE = 'paperSizes';
 const JOB_DEFAULTS_BASE = 'job-defaults';
@@ -228,6 +232,7 @@ const Index = () => {
   const [sigSizesOverride, setSigSizesOverride] = useState('');
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
+  const [advice, setAdvice] = useState<AdvisorResult | null>(null);
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
   const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
   const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
@@ -324,6 +329,9 @@ const Index = () => {
     const sortedCover = getBestResults(allCoverResults);
     setBlockResults(sortedBlock);
     setCoverResults(sortedCover);
+    // Every packing option on the same devices and sheets (book block only —
+    // covers bleed almost always, so trim to trim is not offered for them).
+    setAdvice(adviseImposition({ pdf: pdfInfo, bleed, cutMarks, binding, devices: selectedDev, papers: paperSizes }));
     setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() });
 
     // Mixed orientation calculation
@@ -585,6 +593,12 @@ const Index = () => {
             {/* Step — Book block paper */}
             <section className="space-y-3">
               <StepHeader number={step++} title={t('bookBlockPaper')} />
+              <PaperCatalogNotice
+                papers={papers}
+                shop={defaultPapers}
+                onPapersChange={setPapers}
+                storageKey={scopedKey(PAPER_CATALOG_BASE)}
+              />
               <PaperSelector
                 papers={papers}
                 onPapersChange={setPapers}
@@ -864,6 +878,9 @@ const Index = () => {
                 setBleed(b => Math.max(0, b + tip.deltaBleed));
                 setCutMarks(c => Math.max(0, c + tip.deltaCutMarks));
               }}
+              calculatedWith={lastCalcParams}
+              advice={advice}
+              currentInputs={{ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() }}
             />
 
             {/* Single paper check */}

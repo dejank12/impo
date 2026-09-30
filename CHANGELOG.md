@@ -8,6 +8,71 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v2.1 — 2026-09-25
+
+- **Best imposition, every option: one list.** After Calculate, every selected
+  device × sheet is tried: as bound, singles (perfect binding), mixed orientation
+  (always now, no checkbox needed), a **narrower gap between pages**, the machine
+  margin, and **trim to trim** as the last resort. Each option is only as tight as
+  it has to be (dk's rule). Full bleed is kept wherever it fits, and the gap closes
+  only when that buys another column or row, and only as far as needed:
+  1. **Narrower gap:** at least 1 mm of bleed stays at every cut, so the file
+     needs nothing. A5 on SRA3 at 3 mm bleed: 2 up → **4 up** with a 2 mm gap.
+  2. **Machine margin:** as before, with the white it needs stated.
+  3. **Trim to trim:** pages butt, one cut serves both. Needs ≥ 3 mm white on
+     the butting edges; the cut must be exact.
+- **Each gain is judged on its own sheet** ("8 instead of 4 on 640 × 460"), not
+  against the biggest sheet in the fleet: B1 always carries more than SRA3, and a
+  global comparison hid every real gain on the digital presses.
+- **Shows its sums:** `2 × 148 + 1 × 2 + 2 × 3 = 304 mm of 304 mm printable`,
+  plus how much bleed still prints when productions hang into the margin.
+- **Conditions in millimetres of white, per page edge:** the fore-edge for a pair
+  or spread, both sides for a single, head and foot. With no PDF they are for the
+  operator to check by eye. With a PDF, **Check the PDF** scans it once (the scan is
+  now shared with the machine-margin offer) and each option reads *"The PDF has
+  it"* or names the pages that do not.
+- Noise removed: a sheet no more than 10 % bigger that reaches the same pages
+  with no harder conditions wins. The same layout on several presses (the three
+  Ricohs) is listed once.
+- Book block only; covers are not offered trim to trim. Nothing is applied:
+  these change the cutting.
+
+## v2.0 — 2026-09-24
+
+- **Guard rails in front of every download.** Errors used to be found "the hard
+  way, by noticing discrepancies". Now each export is checked first, and a file
+  that would not match the screen stops at a dialog listing what is wrong
+  (Cancel / Export anyway). A clean export goes straight through and a toast says
+  what was checked. The checks live in `src/lib/exportGuard.ts` and re-derive
+  every number another way instead of asking the code that produced it.
+  - **Color Whisperer, COLOR / BW split:** every page of the file lands in
+    exactly one split. Nothing is missing, nothing is in both, nothing appears
+    twice, nothing sits past the end. No page is on two sheets, and the analysis
+    covers the whole document. Then the file pdf-lib wrote is **re-opened** and
+    checked: page count, and every page's size against its source page.
+  - **Color Whisperer, analysis PDF:** the page lists printed in the report
+    expand back to exactly the pages the split exports.
+  - **Imposition, report PDF + CSV:** results from an older Calculate are
+    refused, naming what changed since (bleed, paper, pages, devices…). Each best
+    layout must re-derive: `used = cols × production edge` with the production
+    size the report prints. Also checked: `up = cols × rows`, waste within 0–100,
+    spine = pages/2 × thickness, every signature ×4 and covering the book.
+    Verified live: change the bleed 3 → 5 without recalculating and the report
+    is stopped: *"the layout uses 512.0 × 724.0 mm, but the production size in
+    the report gives 2 × 260.00 = 520.0, 2 × 366.00 = 732.0 mm"*.
+- **Paper catalogue changes now reach saved lists.** The paper list is saved per
+  profile, so papers added or re-measured in `defaultData.ts` never reached anyone
+  who already had a list. The shipped catalogue is now fingerprinted at runtime
+  (nothing to bump by hand in Lovable). When it changes and your list differs, a
+  banner says *"Paper catalogue: N new, M different from yours"*. **Review** shows
+  each difference (`thickness: yours 0.2 → shop 0.085`) with a tick box. Nothing
+  is overwritten without asking: a thickness you measured yourself stays until
+  you tick it. Taken papers replace in place; new ones are appended. New per-profile
+  key `papers-catalog`.
+- **Checked: the portable file keeps its settings.** In Edge from `file://`, a
+  value written by `Imposinator_latest.html` survived a full browser shutdown and
+  relaunch, and so did every app key (profiles, papers, devices, job defaults).
+
 ## v1.06 — 2026-09-24
 
 - **Sewing shows the set spread, and lets you edit it** — on both tabs. Under
