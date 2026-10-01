@@ -248,8 +248,13 @@ export function getGutter(device: PrintDevice): number {
  *  `(n-1) × gutter` of internal spacing. Reduces to Math.floor(usable/page) when gutter = 0. */
 function fitCount(usable: number, page: number, gutter: number): number {
   if (page <= 0) return 0;
-  if (gutter === 0) return Math.floor(usable / page);
-  return Math.max(0, Math.floor((usable + gutter) / (page + gutter)));
+  // 1e-9: an exact fit computed in floating point (e.g. 627.8 / 156.95) can
+  // land a hair under the integer and lose a whole row. The packing advisor
+  // allows the same tolerance; without it its promise and this count disagreed
+  // (HP Indigo 750 x 520: 12 promised, 10 counted — caught by the round trip).
+  if (gutter === 0) return Math.floor(usable / page + 1e-9);
+  if (page + gutter <= 0) return 0;
+  return Math.max(0, Math.floor((usable + gutter) / (page + gutter) + 1e-9));
 }
 
 /** Largest power of two ≤ n (0 if n < 1). Used for folding-valid offset layouts. */
@@ -360,20 +365,22 @@ export function calcInterGaps(
   const sw = Math.min(paper.width, paper.height);
   const lw = Math.max(paper.width, paper.height);
   const effectiveShortMargin = getEffectiveShortMargin(device, sw);
-  const usableW = sw - 2 * effectiveShortMargin;
-  const usableH = lw - getLongAxisMargin(device);
-  const gutter = getGutter(device);
+  const rel = result.relief ?? { short: 0, long: 0 };
+  const usableW = sw - 2 * (effectiveShortMargin - rel.short);
+  const usableH = lw - (getLongAxisMargin(device) - 2 * rel.long);
+  const gutterH = result.gutterH ?? getGutter(device);
+  const gutterV = result.gutterV ?? getGutter(device);
 
   const pageW = orientation === 'portrait' ? wr : hr;
   const pageH = orientation === 'portrait' ? hr : wr;
 
   // Subtract gutter space that is "spoken for" between productions.
-  const freeH = usableW - cols * pageW - 2 * cutMarks - Math.max(0, cols - 1) * gutter;
-  const freeV = usableH - rows * pageH - 2 * cutMarks - Math.max(0, rows - 1) * gutter;
+  const freeH = usableW - cols * pageW - 2 * cutMarks - Math.max(0, cols - 1) * gutterH;
+  const freeV = usableH - rows * pageH - 2 * cutMarks - Math.max(0, rows - 1) * gutterV;
 
   // Reported gap = mandatory gutter + evenly-distributed leftover.
-  const gapH = cols > 1 ? gutter + freeH / (cols - 1) : freeH;
-  const gapV = rows > 1 ? gutter + freeV / (rows - 1) : freeV;
+  const gapH = cols > 1 ? gutterH + freeH / (cols - 1) : freeH;
+  const gapV = rows > 1 ? gutterV + freeV / (rows - 1) : freeV;
 
   return { gapH, gapV, freeH, freeV };
 }
@@ -440,7 +447,10 @@ export function calcImposition(
   device: PrintDevice,
   paper: PaperSize,
   cutMarks: number,
-  relief?: MarginRelief
+  relief?: MarginRelief,
+  /** Signed gutters between production boxes (short axis, long axis) - see
+   *  ImpositionResult.gutterH. Digital only; offset keeps its own gutter. */
+  gaps?: { short: number; long: number }
 ): ImpositionResult[] {
   // Offset hard limits — reject sheets that exceed press max.
   if (device.kind === 'offset') {
@@ -458,40 +468,51 @@ export function calcImposition(
   const longSlack = Math.min(r.long, getLongAxisMargin(device) / 2);
   const printableW = sw - 2 * (effectiveShortMargin - shortSlack) - 2 * cutMarks;
   const printableH = lw - (getLongAxisMargin(device) - 2 * longSlack) - 2 * cutMarks;
-  const gutter = getGutter(device);
+  const isOffset = device.kind === 'offset';
+  const useGaps = !isOffset && gaps != null;
+  const gutterW = useGaps ? gaps!.short : getGutter(device);
+  const gutterL = useGaps ? gaps!.long : getGutter(device);
 
   if (printableW <= 0 || printableH <= 0) return [];
 
   const results: ImpositionResult[] = [];
-  const isOffset = device.kind === 'offset';
+  // Carried on the result so the drawing, the report and the export checks
+  // lay the sheet out exactly as it was counted.
+  const extras: Partial<ImpositionResult> = {
+    ...(useGaps ? { gutterH: gutterW, gutterV: gutterL } : {}),
+    ...(shortSlack > 0 || longSlack > 0 ? { relief: { short: shortSlack, long: longSlack } } : {}),
+  };
+  const span = (n: number, size: number, g: number) => n * size + Math.max(0, n - 1) * (useGaps ? g : 0);
 
   // Portrait: pages placed with wr along short side, hr along long side
-  let colsP = fitCount(printableW, wr, gutter);
-  let rowsP = fitCount(printableH, hr, gutter);
+  let colsP = fitCount(printableW, wr, gutterW);
+  let rowsP = fitCount(printableH, hr, gutterL);
   if (isOffset) { colsP = floorPow2(colsP); rowsP = floorPow2(rowsP); }
   if (colsP > 0 && rowsP > 0 && (!isOffset || colsP * rowsP >= 2)) {
-    const usedW = colsP * wr;
-    const usedH = rowsP * hr;
+    const usedW = span(colsP, wr, gutterW);
+    const usedH = span(rowsP, hr, gutterL);
     const waste = ((paper.width * paper.height - usedW * usedH) / (paper.width * paper.height)) * 100;
     results.push({
       device, paper, cols: colsP, rows: rowsP, orientation: 'portrait',
       waste: Math.round(waste * 10) / 10, totalPagesPerSheet: colsP * rowsP,
       usedWidth: usedW, usedHeight: usedH, printableWidth: printableW, printableHeight: printableH,
+      ...extras,
     });
   }
 
   // Landscape: pages rotated 90° — hr along short side, wr along long side
-  let colsL = fitCount(printableW, hr, gutter);
-  let rowsL = fitCount(printableH, wr, gutter);
+  let colsL = fitCount(printableW, hr, gutterW);
+  let rowsL = fitCount(printableH, wr, gutterL);
   if (isOffset) { colsL = floorPow2(colsL); rowsL = floorPow2(rowsL); }
   if (colsL > 0 && rowsL > 0 && (!isOffset || colsL * rowsL >= 2)) {
-    const usedW = colsL * hr;
-    const usedH = rowsL * wr;
+    const usedW = span(colsL, hr, gutterW);
+    const usedH = span(rowsL, wr, gutterL);
     const waste = ((paper.width * paper.height - usedW * usedH) / (paper.width * paper.height)) * 100;
     results.push({
       device, paper, cols: colsL, rows: rowsL, orientation: 'landscape',
       waste: Math.round(waste * 10) / 10, totalPagesPerSheet: colsL * rowsL,
       usedWidth: usedW, usedHeight: usedH, printableWidth: printableW, printableHeight: printableH,
+      ...extras,
     });
   }
 

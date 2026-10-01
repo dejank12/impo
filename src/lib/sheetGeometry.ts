@@ -137,8 +137,14 @@ export function layoutSheet(
   const { paper, device, cols, rows, orientation } = result;
   const sheetW = Math.min(paper.width, paper.height);
   const sheetH = Math.max(paper.width, paper.height);
-  const m = sheetMargins(device, sheetW);
-  const gutter = getGutter(device);
+  // A result packed into the machine margin was counted on a bigger printable
+  // area; lay it out on that same area, or it reads as an overflow (it was
+  // drawn red before v2.2).
+  const m0 = sheetMargins(device, sheetW);
+  const rel = result.relief ?? { short: 0, long: 0 };
+  const m = { left: m0.left - rel.short, right: m0.right - rel.short, top: m0.top - rel.long, bottom: m0.bottom - rel.long };
+  const gutterH = result.gutterH ?? getGutter(device);
+  const gutterV = result.gutterV ?? getGutter(device);
 
   const usable: Rect = {
     x: m.left,
@@ -156,8 +162,8 @@ export function layoutSheet(
   const pageW = orientation === 'portrait' ? wr : hr;
   const pageH = orientation === 'portrait' ? hr : wr;
 
-  const h = distribute(cols, pageW, block.w, gutter);
-  const v = distribute(rows, pageH, block.h, gutter);
+  const h = distribute(cols, pageW, block.w, gutterH);
+  const v = distribute(rows, pageH, block.h, gutterV);
 
   const pages: Rect[] = [];
   for (let c = 0; c < cols; c++) {

@@ -108,6 +108,15 @@ export interface ImpositionResult {
   usedHeight: number;
   printableWidth: number;
   printableHeight: number;
+  /** Signed gap between neighbouring production (bleed) boxes, along the
+   *  sheet's short side (between columns) and long side (between rows).
+   *  Absent = the device's own gutter. Negative = the bleeds overlap, i.e. the
+   *  pages sit closer than 2 x bleed trim to trim (a narrower gap, or trim to
+   *  trim) - chosen from the packing advisor, never by default. */
+  gutterH?: number;
+  gutterV?: number;
+  /** Per outer side, how far the productions hang into the machine margin. */
+  relief?: { short: number; long: number };
 }
 
 export interface CoverResult extends ImpositionResult {

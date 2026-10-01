@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 207 tests — MUST stay green
+npm test         # vitest, 209 tests — MUST stay green
 npm run lint
 ```
 
@@ -375,6 +375,24 @@ production count the FIRST that fits of: full (gap 2·bleed) → narrower (gap �
 - The white-margin scan lives in `hooks/useWhiteMarginScan.ts`, shared by the advisor and
   `WhiteMarginOffer`; it resets when the PDF, trim or bleed changes.
 - Not in the exported report yet.
+
+## "Use this" and the v2.2 GUI
+- ⚠️ **An applied option is SETTINGS, never a separate result** (ImpoZilla's Apply). `Index.tsx`
+  keeps `packing` (a `PackingChoice` + the settings it replaced); `calculate()` pins the block to
+  its machine × sheet and passes its gaps/relief to `calcImposition`. Covers keep the whole
+  selection. The advice is always computed from the STANDARD settings (`packing.prev`).
+- Results carry `gutterH/gutterV` (signed gap between BLEED boxes: trim gap − 2·bleed, negative
+  = narrower than full bleed) and `relief`. `layoutSheet`, `calcInterGaps`, the export guard and
+  the report read them, so they are never re-derived. Gaps are quoted trim to trim
+  (`gap + 2·bleed`) wherever an operator reads them.
+- `choiceFromOption` / `calcWithChoice` round trip is pinned by a test over the real fleet;
+  any new option kind must pass it.
+- Theme: `src/lib/theme.ts` (`imposinator-theme`, `.dark` + `data-theme` on <html>), tokens in
+  `index.css` = ImpoZilla's two schemes mapped onto the shadcn variables. Use tokens
+  (`text-success`, `text-warning`, `bg-primary/5`), not hard-coded colours, in new UI.
+- Removed: `WhiteMarginOffer.tsx` (the list + shared scan hook replace it), block
+  `SuggestionsList` and the singles panels. `calcSinglesOptions` /
+  `calcOptimizationSuggestions` remain (cover tips, tests).
 
 ## Paper catalogue fingerprint (v2.0) — `src/lib/paperCatalog.ts`
 `catalogFingerprint(defaultPapers)` is computed at runtime, so a Lovable edit to `defaultData.ts`

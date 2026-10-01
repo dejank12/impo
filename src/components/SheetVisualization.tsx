@@ -13,6 +13,12 @@ interface SheetVisualizationProps {
   cutMarks?: number;
   /** What one production holds; drives the page split drawn inside each slot. */
   shape?: ProductionShape;
+  /** Longest side of the drawing in px (default 260). */
+  size?: number;
+  /** Drawing only — no header, no figures underneath (option cards). */
+  compact?: boolean;
+  /** The job's bleed: with it, a narrowed gap is quoted trim to trim. */
+  bleed?: number;
 }
 
 /**
@@ -50,18 +56,22 @@ export function splitProduction(
   return cells.map(c => ({ x: h - c.y - c.h, y: c.x, w: c.h, h: c.w, turned: c.turned }));
 }
 
+/** Above this the space between productions is leftover sheet, not a gap
+ *  anyone cuts to: "Gap between rows: 228 mm" read like a cutting measure. */
+const FREE_SPACE_MM = 20;
+
 /** Room around the sheet for the crop ticks to live in. */
 const VIZ_PAD = 8;
 
-const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, shape = { kind: 'single' } }: SheetVisualizationProps) => {
+const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, shape = { kind: 'single' }, size = 260, compact = false, bleed }: SheetVisualizationProps) => {
   const { t } = useLanguage();
   const { paper, cols, rows, orientation, waste, totalPagesPerSheet, device } = result;
 
   // Sheet is drawn short-side-horizontal — that is how calcImposition reasons
   // about it (cols along the short side). See sheetGeometry.ts.
   const L = layoutSheet(result, wr, hr, cutMarks);
-  const maxW = 260;
-  const maxH = 260;
+  const maxW = size;
+  const maxH = size;
   const scale = Math.min(maxW / L.sheetW, maxH / L.sheetH);
   const sw = L.sheetW * scale;
   const sh = L.sheetH * scale;
@@ -105,8 +115,8 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
   }
 
   return (
-    <div className="rounded-lg border bg-card p-4 space-y-3">
-      <div className="flex items-center justify-between">
+    <div className={compact ? '' : 'rounded-lg border bg-card p-4 space-y-3'}>
+      {!compact && <div className="flex items-center justify-between">
         <div>
           <h4 className="font-semibold text-sm">{device.name}</h4>
           {label && <span className="text-xs text-primary font-medium">{label}</span>}
@@ -116,7 +126,7 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
         }`}>
           {waste}% {t('waste')}
         </span>
-      </div>
+      </div>}
 
       <div className="flex justify-center">
         <svg width={sw + 2 * VIZ_PAD} height={sh + 2 * VIZ_PAD} className="rounded">
@@ -190,12 +200,19 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
         </svg>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
+      {!compact && <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
         <div className="text-muted-foreground">
           {t('layout')} <span className="text-foreground font-semibold">{cols} × {rows}</span>
         </div>
         <div className="text-muted-foreground">
-          {t('perSheetLabel')} <span className="text-foreground font-semibold">{totalPagesPerSheet}</span>
+          {t('perSheetLabel')} <span className="text-foreground font-semibold">{
+            // A pair or spread carries two pages; "Per sheet: 2" read as two pages
+            // when it meant two pairs (dk, 2026-10-01).
+            shape.kind === 'single'
+              ? totalPagesPerSheet
+              : t(shape.kind === 'pair' ? 'perSheetPairs' : 'perSheetSpreads')
+                  .replace('{n}', String(totalPagesPerSheet)).replace('{p}', String(totalPagesPerSheet * 2))
+          }</span>
         </div>
         <div className="text-muted-foreground">
           {t('sheet')} <span className="text-foreground font-semibold">{paper.width} × {paper.height}</span>
@@ -213,22 +230,26 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
         )}
         {(() => {
           const { gapH, gapV } = calcInterGaps(result, wr, hr, cutMarks);
+          // A narrowed gap is carried as a negative gutter between bleed boxes;
+          // the operator measures it trim to trim, so quote it that way.
+          const trim = (g: number, carried: number | undefined) =>
+            carried !== undefined && bleed !== undefined ? `${(g + 2 * bleed).toFixed(1)} ${t('gapUnit')} ${t('trimToTrim')}` : `${g.toFixed(1)} ${t('gapUnit')}`;
           return (
             <>
               {cols > 1 && (
                 <div className="text-muted-foreground">
-                  {t('gapBetweenColumns')} <span className="text-foreground font-semibold">{gapH.toFixed(1)} {t('gapUnit')}</span>
+                  {t(gapH > FREE_SPACE_MM ? 'freeBetweenColumns' : 'gapBetweenColumns')} <span className="text-foreground font-semibold">{trim(gapH, result.gutterH)}</span>
                 </div>
               )}
               {rows > 1 && (
                 <div className="text-muted-foreground">
-                  {t('gapBetweenRows')} <span className="text-foreground font-semibold">{gapV.toFixed(1)} {t('gapUnit')}</span>
+                  {t(gapV > FREE_SPACE_MM ? 'freeBetweenRows' : 'gapBetweenRows')} <span className="text-foreground font-semibold">{trim(gapV, result.gutterV)}</span>
                 </div>
               )}
             </>
           );
         })()}
-      </div>
+      </div>}
     </div>
   );
 };
@@ -289,9 +310,12 @@ interface MixedSheetVisualizationProps {
   hr: number;
   label?: string;
   cutMarks?: number;
+  size?: number;
+  /** Drawing only (option cards). */
+  compact?: boolean;
 }
 
-export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }: MixedSheetVisualizationProps) => {
+export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0, size = 300, compact = false }: MixedSheetVisualizationProps) => {
   const { t } = useLanguage();
   const { paper, zoneA, zoneB, splitDirection, waste, totalPagesPerSheet, device } = result;
 
@@ -302,8 +326,8 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
   const b = L.zoneB;
 
   // --- Render scale ---
-  const maxW = 300;
-  const maxH = 300;
+  const maxW = size;
+  const maxH = size;
   const scale = Math.min(maxW / L.sheetW, maxH / L.sheetH);
   const sw = L.sheetW * scale;
   const sh = L.sheetH * scale;
@@ -335,8 +359,8 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
   };
 
   return (
-    <div className="rounded-lg border bg-card p-4 space-y-3">
-      <div className="flex items-center justify-between">
+    <div className={compact ? '' : 'rounded-lg border bg-card p-4 space-y-3'}>
+      {!compact && <div className="flex items-center justify-between">
         <div>
           <h4 className="font-semibold text-sm">{device.name}</h4>
           {label && <span className="text-xs text-primary font-medium">{label}</span>}
@@ -346,7 +370,7 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
         }`}>
           {waste}% {t('waste')}
         </span>
-      </div>
+      </div>}
 
       <div className="flex justify-center">
         <svg width={svgW} height={svgH}>
@@ -386,8 +410,9 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
 
           {/* Dimensions the operator measures on the press sheet. Along the cut
               axis: sheet edge -> A -> gap between the groups -> B -> edge.
-              Across it, per zone: edge gap, gap between productions, edge gap. */}
-          {cutAxis === 'x' ? (
+              Across it, per zone: edge gap, gap between productions, edge gap.
+              Left out of the small option-card drawing, where they are noise. */}
+          {!compact && (cutAxis === 'x' ? (
             <>
               <Dim horizontal from={toSx(0)} to={toSx(L.edgeToA)} at={sheetY - 12} label={L.edgeToA} />
               <Dim horizontal from={toSx(L.cutPos - L.betweenZones / 2)} to={toSx(L.cutPos + L.betweenZones / 2)}
@@ -413,11 +438,11 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
                 <Dim key={`b${i}`} horizontal from={toSx(d.from)} to={toSx(d.to)} at={sheetY + sh + 20} label={d.to - d.from} />
               ))}
             </>
-          )}
+          ))}
         </svg>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
+      {!compact && <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
         <div className="text-muted-foreground">
           {t('zoneA')} <span className="text-foreground font-semibold">{zoneA.cols}×{zoneA.rows} {zoneA.orientation === 'portrait' ? t('portrait') : t('landscape')}</span>
         </div>
@@ -461,7 +486,7 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0 }:
         {(a.tight || b.tight) && (
           <div className="col-span-2 text-warning">{t('vizCutMarksTight')}</div>
         )}
-      </div>
+      </div>}
     </div>
   );
 };

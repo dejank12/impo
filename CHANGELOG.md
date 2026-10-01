@@ -8,6 +8,71 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v2.3 — 2026-10-01
+
+"Check specific paper size" made readable. dk: "I don't understand this", for
+176 × 250 perfect binding on the HP Indigo 750 × 530.
+
+- **Pairs are drawn as pairs.** The panel never told the drawing the binding, so
+  each 362 mm pair slot showed one narrow page between two grey bands.
+- **Pages, not just productions:** *Per sheet: 2 pairs = 4 pages* (also in the main
+  result and the option cards) instead of *Per sheet: 2*.
+- **Leftover space is called that.** More than 20 mm between productions reads
+  *Free space between rows: 222 mm*, not *Gap between rows*, which looked like a
+  measure to cut to.
+- **The old tips are replaced by the options list for this sheet** ("Options on
+  this sheet"), with drawings and **Use this**. On that job: *8 pages instead of 4,
+  narrower gap (1 mm of bleed at each cut), cut marks 0 mm — needs nothing from the
+  file*. The old tips cut the bleed everywhere and repeated themselves. The cover
+  keeps its tips; the list covers the book block only.
+- The white-margin scan is owned by the page now and shared by both lists.
+- Mixed-orientation drawings in option cards are drawing-only, without their
+  measurements.
+
+## v2.2 — 2026-10-01
+
+GUI rework (dk's items 1, 2, 3, 5, 6, 7 + theme). The state before it is tagged
+`v2.1-before-gui` on GitHub, with `Imposinator_v2.1_before-gui.html` beside the
+other portable versions.
+
+- **One list of alternatives.** The singles check, the machine-margin offer and
+  the block optimisation tips are gone as separate panels. The "every option" list
+  covers all of them and now also tries **smaller cut marks** (down to 0, only as
+  far as needed: 150 × 210 on SRA3 gives up 2 mm of marks, not 3).
+- **A drawing on every option:** its own sheet, laid out by the same geometry as
+  the main result.
+- **"Use this", the ImpoZilla way.** Like its "💡 Suggestion → Apply", the option is
+  never a separate result. A dialog first shows what will change
+  (`Cut marks 3 mm → 2 mm`, `Gap between pages, across 6 mm → 2 mm`, machine /
+  sheet, margin, singles, mixed, and the white the file must have). Apply then
+  writes it into the settings and the ordinary calculation runs again: pinned to
+  that machine × sheet, with those gaps. Drawing, report, CSV and export checks are
+  therefore the ordinary result. A banner and the job bar say an option is in use;
+  **Back to standard** restores the settings. A new file, bleed, binding or print
+  mode drops the option, because its gaps are measured from the bleed.
+- **Compare machines and sheets:** best layout per machine × sheet with pages per
+  sheet, **sheets and clicks for the run** (⌈pages × copies ÷ pages per sheet⌉,
+  × sides) and waste. Sortable, fewest sheets marked. The run size field now shows
+  for every job, not only offset.
+- **Job bar** fixed at the top: file, trim, pages, binding, paper, spine, bleed,
+  cut marks, the option in use, and whether the results are current or stale, with
+  Calculate right there.
+- **Sums behind "Show calculation"** on each option; headline and conditions stay
+  visible.
+- **Light / dark theme, the same pair as ImpoZilla:** light = Fluent 2 (brand blue
+  #0f6cbd, Segoe UI, 4 px corners), dark = shadcn/Tailwind zinc (Inter, 8 px).
+  ☀/🌙 in the header, remembered per browser; light is the default.
+- **Engine:** a result now carries its own gaps and machine-margin numbers, so
+  every renderer lays it out as it was counted. Fixed on the way: a layout packed
+  into the machine margin was drawn red as an overflow.
+- **Fixed: an exact fit could lose a row.** `fitCount` floored 5.9999999 to 5, so
+  an exact fit computed in floating point lost a whole row. Found by the new round-
+  trip test (HP Indigo 750 × 520: 12 promised, 10 counted). It affected the main
+  calculation too.
+- **Round-trip test (ImpoZilla's "the engine is the oracle"):** every option on the
+  real fleet, applied as settings and recalculated, must give at least what it
+  promised, and exactly that for every option the list shows.
+
 ## v2.1 — 2026-09-25
 
 - **Best imposition, every option: one list.** After Calculate, every selected

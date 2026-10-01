@@ -36,6 +36,8 @@ interface ExportData {
   mixedCoverResult?: MixedImpositionResult | null;
   lang: Lang;
   coverSettings?: CoverSettings;
+  /** An applied packing option ("Use this"), one line — printed under the block. */
+  packingNote?: string | null;
 }
 
 const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
@@ -412,8 +414,11 @@ export async function exportResultsPdf(data: ExportData) {
     labelValue(t('pdfUsedArea'), `${result.usedWidth.toFixed(1)} x ${result.usedHeight.toFixed(1)} mm`);
     {
       const { gapH, gapV } = calcInterGaps(result, wr, hr, data.cutMarks);
-      if (result.cols > 1) labelValue(t('gapBetweenColumns').replace(':', ''), `${gapH.toFixed(1)} mm`);
-      if (result.rows > 1) labelValue(t('gapBetweenRows').replace(':', ''), `${gapV.toFixed(1)} mm`);
+      // A narrowed gap rides on the result as a negative gutter between bleed
+      // boxes; the guillotine operator measures it trim to trim.
+      const q = (g: number, carried?: number) => carried !== undefined ? `${(g + 2 * data.bleed).toFixed(1)} mm ${t('trimToTrim')}` : `${g.toFixed(1)} mm`;
+      if (result.cols > 1) labelValue(t('gapBetweenColumns').replace(':', ''), q(gapH, result.gutterH));
+      if (result.rows > 1) labelValue(t('gapBetweenRows').replace(':', ''), q(gapV, result.gutterV));
     }
     y += 2;
 
@@ -454,6 +459,7 @@ export async function exportResultsPdf(data: ExportData) {
 
   if (data.bestBlock) {
     drawResult(t('pdfSecBestBlock'), data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions);
+    if (data.packingNote) labelValue(t('packingActive').replace(': {what}', '').replace(' {what}', ''), data.packingNote);
   }
   if (data.bestCover && data.wrCover && data.hrCover) {
     drawResult(t('pdfSecBestCover'), data.bestCover, data.wrCover, data.hrCover, data.coverSuggestions);

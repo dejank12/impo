@@ -110,6 +110,10 @@ export interface PackingOption {
    *  spread, both sides for a single) and at head and foot. 0 = no condition. */
   need: { side: number; headFoot: number };
   cls: PackClass;
+  /** Cut-mark allowance this option was counted with (≤ the job's). */
+  cutMarks: number;
+  /** Perfect binding laid out as single pages instead of pairs. */
+  singles: boolean;
   mixed?: MixedImpositionResult;
   /** Printable length per sheet axis with no relief — for showing the sum. */
   printable?: { x: number; y: number };
@@ -124,10 +128,10 @@ export interface AdvisorInput {
   papers: PaperSize[];
 }
 
-const classOf = (x: AxisPlan, y: AxisPlan): PackClass => {
+const classOf = (x: AxisPlan, y: AxisPlan, fewerMarks: boolean): PackClass => {
   if (x.tier === 'trim' || y.tier === 'trim') return 3;
   if (x.relief > 0 || y.relief > 0) return 2;
-  if (x.tier === 'narrow' || y.tier === 'narrow') return 1;
+  if (x.tier === 'narrow' || y.tier === 'narrow' || fewerMarks) return 1;
   return 0;
 };
 
@@ -148,24 +152,32 @@ export function allPackingOptions(inp: AdvisorInput): PackingOption[] {
   ];
   if (binding === 'perfect') variants.push({ v: 'singles', w: pdf.width, h: pdf.height, ppp: 1 });
 
+  // Smaller cut marks are a settings change, not a file condition: tried down
+  // to 0 in whole millimetres, like the old optimisation tips (which this list
+  // replaces).
+  const cutLevels = [cutMarks];
+  for (let c = Math.ceil(cutMarks) - 1; c >= 0; c--) if (c < cutMarks) cutLevels.push(c);
+
   const out: PackingOption[] = [];
   for (const device of inp.devices) {
     const sheets = inp.papers.filter(p => p.deviceId === device.id);
     const digital = device.kind !== 'offset' && getGutter(device) === 0;
     for (const paper of sheets) {
       const area = paper.width * paper.height;
-      for (const { v, w, h, ppp } of variants) {
-        const push = (o: Omit<PackingOption, 'need' | 'cls' | 'device' | 'paper' | 'variant' | 'prodW' | 'prodH'>, variant: PackVariant = v) => {
+      for (const cm of cutLevels) for (const { v, w, h, ppp } of variants) {
+        const singles = v === 'singles';
+        const push = (o: Omit<PackingOption, 'need' | 'cls' | 'device' | 'paper' | 'variant' | 'prodW' | 'prodH' | 'cutMarks' | 'singles'>, variant: PackVariant = v) => {
           const nx = edgeNeed(o.x, b), ny = edgeNeed(o.y, b);
           // Sheet X is the short side. Portrait: X meets the production's
           // left/right edges (the page sides); landscape turns them 90°.
           const need = o.orientation === 'portrait' ? { side: nx, headFoot: ny } : { side: ny, headFoot: nx };
-          out.push({ ...o, device, paper, variant, prodW: w, prodH: h, need, cls: classOf(o.x, o.y) });
+          out.push({ ...o, device, paper, variant, prodW: w, prodH: h, need, cutMarks: cm, singles,
+            cls: classOf(o.x, o.y, cm < cutMarks) });
         };
 
         if (!digital) {
           // Offset keeps its own rules (powers of two, gripper, gutter).
-          for (const r of calcImposition(w + 2 * b, h + 2 * b, device, paper, cutMarks)) {
+          for (const r of calcImposition(w + 2 * b, h + 2 * b, device, paper, cm)) {
             push({ orientation: r.orientation, cols: r.cols, rows: r.rows, productions: r.totalPagesPerSheet,
               pages: r.totalPagesPerSheet * ppp, waste: r.waste, x: FULL(r.cols, b), y: FULL(r.rows, b) });
           }
@@ -174,8 +186,8 @@ export function allPackingOptions(inp: AdvisorInput): PackingOption[] {
 
         const sw = Math.min(paper.width, paper.height);
         const lw = Math.max(paper.width, paper.height);
-        const P0x = sw - 2 * getEffectiveShortMargin(device, sw) - 2 * cutMarks;
-        const P0y = lw - getLongAxisMargin(device) - 2 * cutMarks;
+        const P0x = sw - 2 * getEffectiveShortMargin(device, sw) - 2 * cm;
+        const P0y = lw - getLongAxisMargin(device) - 2 * cm;
         const rMax = maxMarginRelief(device, paper);
         for (const orientation of ['portrait', 'landscape'] as const) {
           const [tx, ty] = orientation === 'portrait' ? [w, h] : [h, w];
@@ -190,7 +202,7 @@ export function allPackingOptions(inp: AdvisorInput): PackingOption[] {
           }
         }
         // Mixed orientation, always tried now — full bleed, butted, no margin.
-        const m = calcMixedImposition(w + 2 * b, h + 2 * b, device, paper, cutMarks);
+        const m = calcMixedImposition(w + 2 * b, h + 2 * b, device, paper, cm);
         if (m) {
           push({ orientation: m.zoneA.orientation, cols: 0, rows: 0, productions: m.totalPagesPerSheet,
             pages: m.totalPagesPerSheet * ppp, waste: m.waste, x: FULL(0, b), y: FULL(0, b), mixed: m },
@@ -220,14 +232,15 @@ export interface AdvisorResult {
 }
 
 const simpler = (a: PackingOption, b: PackingOption) =>
-  a.cls - b.cls || (a.variant === 'bound' ? 0 : 1) - (b.variant === 'bound' ? 0 : 1) || a.waste - b.waste;
+  a.cls - b.cls || (a.variant === 'bound' ? 0 : 1) - (b.variant === 'bound' ? 0 : 1) ||
+  b.cutMarks - a.cutMarks || a.waste - b.waste;
 
 const bestOf = (xs: PackingOption[]) => xs.reduce<PackingOption | null>((best, o) =>
   !best || o.pages > best.pages || (o.pages === best.pages && o.waste < best.waste) ? o : best, null);
 
 export function adviseImposition(inp: AdvisorInput, limit = 8): AdvisorResult {
   const all = allPackingOptions(inp);
-  const isStandard = (o: PackingOption) => o.cls === 0 && o.variant === 'bound';
+  const isStandard = (o: PackingOption) => o.cls === 0 && o.variant === 'bound' && o.cutMarks === inp.cutMarks;
   const baseline = bestOf(all.filter(isStandard));
 
   const bySheet = new Map<string, PackingOption[]>();
@@ -260,14 +273,15 @@ export function adviseImposition(inp: AdvisorInput, limit = 8): AdvisorResult {
   const area = (o: PackingOption) => o.paper.width * o.paper.height;
   const dominates = (a: AdvisorOption, b: AdvisorOption) =>
     a !== b && a.device.id === b.device.id && a.pages >= b.pages && a.cls <= b.cls &&
-    area(a) <= area(b) * 1.1 &&
-    (a.pages > b.pages || a.cls < b.cls || area(a) < area(b) || (area(a) === area(b) && a.waste < b.waste));
+    a.cutMarks >= b.cutMarks && area(a) <= area(b) * 1.1 &&
+    (a.pages > b.pages || a.cls < b.cls || a.cutMarks > b.cutMarks || area(a) < area(b) ||
+      (area(a) === area(b) && a.waste < b.waste));
   const survivors = better.filter(o => !better.some(k => dominates(k, o)));
   better.length = 0;
   const same = new Map<string, AdvisorOption>();
   for (const o of survivors) {
     const k = [o.paper.width, o.paper.height, o.variant, o.orientation, o.cols, o.rows, o.pages,
-      o.sheetBaseline, o.cls, o.need.side, o.need.headFoot, o.x.gap, o.y.gap, o.x.relief, o.y.relief].join('|');
+      o.sheetBaseline, o.cls, o.need.side, o.need.headFoot, o.x.gap, o.y.gap, o.x.relief, o.y.relief, o.cutMarks].join('|');
     const first = same.get(k);
     if (first) first.alsoOn.push(o.device.name);
     else { same.set(k, o); better.push(o); }
@@ -308,3 +322,60 @@ export function verifyOption(o: PackingOption, scan: WhiteMarginScan | null): Ve
 }
 
 const pagesPerProductionOf = (o: PackingOption) => (o.productions > 0 ? o.pages / o.productions : 1);
+
+// ─── "Use this": an option becomes settings ───────────────────────────────
+//
+// ImpoZilla's rule (its 💡 Suggestion → Apply): the suggestion is never a
+// separate result. Applying it WRITES SETTINGS, and the ordinary calculation
+// runs from those settings — so what is drawn, exported and checked is the
+// same thing the main calc produced, and cannot drift from the advice.
+
+export interface PackingChoice {
+  deviceId: string;
+  paperId: string;
+  /** Signed gutters between production (bleed) boxes along the sheet's short
+   *  and long side: trim gap − 2 × bleed. Absent on an axis = butted as usual. */
+  gaps?: { short: number; long: number };
+  relief?: { short: number; long: number };
+  cutMarks: number;
+  singles: boolean;
+  mixed: boolean;
+  /** What the advisor promised, for the round-trip check and the banner. */
+  expectPages: number;
+  cls: PackClass;
+  need: { side: number; headFoot: number };
+  /** Trim-to-trim gaps as the operator reads them (mm), for display. */
+  trimGap: { short: number; long: number };
+}
+
+export function choiceFromOption(o: PackingOption, bleed: number): PackingChoice {
+  const b = Math.max(0, bleed);
+  const narrowed = !o.mixed && (o.x.gap !== 2 * b || o.y.gap !== 2 * b);
+  const relieved = !o.mixed && (o.x.relief > 0 || o.y.relief > 0);
+  return {
+    deviceId: o.device.id,
+    paperId: o.paper.id,
+    gaps: narrowed ? { short: o.x.gap - 2 * b, long: o.y.gap - 2 * b } : undefined,
+    relief: relieved ? { short: o.x.relief, long: o.y.relief } : undefined,
+    cutMarks: o.cutMarks,
+    singles: o.singles,
+    mixed: !!o.mixed,
+    expectPages: o.pages,
+    cls: o.cls,
+    need: o.need,
+    trimGap: { short: o.x.gap, long: o.y.gap },
+  };
+}
+
+/**
+ * The ordinary calculation, run under a choice: the same calcImposition the
+ * main result uses, on the chosen device × sheet, with the chosen gaps,
+ * margin and cut marks. Singles lay a perfect-bound book out page by page.
+ */
+export function calcWithChoice(
+  pdf: PdfInfo, bleed: number, binding: BindingType, choice: PackingChoice,
+  device: PrintDevice, paper: PaperSize,
+) {
+  const dims = calcRealDimensions(pdf, bleed, choice.singles ? 'free-bind' : binding);
+  return calcImposition(dims.wr, dims.hr, device, paper, choice.cutMarks, choice.relief, choice.gaps);
+}

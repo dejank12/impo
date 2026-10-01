@@ -1,6 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
 import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, PdfInfo, BindingType, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcRealDimensions, calcCoverDimensions, calcSpineThickness, applyDeviceMode } from '@/lib/calculations';
+import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcCoverDimensions, calcSpineThickness, applyDeviceMode, productionShape } from '@/lib/calculations';
+import { adviseImposition, type PackingChoice } from '@/lib/packingAdvisor';
+import type { WhiteMarginScanState } from '@/hooks/useWhiteMarginScan';
+import PackingAdvisor from './PackingAdvisor';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import SuggestionsList from './SuggestionsList';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -36,11 +39,16 @@ interface SinglePaperCheckProps {
   coverSettings?: CoverSettings;
   pdfPages?: number;
   paperThickness?: number;
+  /** For the options list on this sheet. */
+  scanState?: WhiteMarginScanState;
+  activeChoice?: PackingChoice | null;
+  onUseOption?: (c: PackingChoice) => void;
 }
 
 const SinglePaperCheck = ({
   devices, paperSizes, deviceMode = 'duplex', wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange, mixedOrientations,
   pdfInfo, bleed, binding, lamination = 0, coverSettings, pdfPages, paperThickness,
+  scanState, activeChoice = null, onUseOption,
 }: SinglePaperCheckProps) => {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -81,16 +89,13 @@ const SinglePaperCheck = ({
     return calcMixedImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
   }, [mixedOrientations, selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
 
-  // Optimization suggestions scoped to the selected device + paper
-  const blockSuggestions = useMemo(() => {
-    if (!selectedDevice || !selectedPaper || !pdfInfo || bleed === undefined || !binding) return [];
-    const best = blockResults[0] || null;
-    if (!best) return [];
-    const calcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
-    return calcOptimizationSuggestions(
-      pdfInfo, bleed, cutMarks, binding, [selectedDevice], [selectedPaper], best, calcDims
-    );
-  }, [selectedDevice, selectedPaper, pdfInfo, bleed, binding, cutMarks, blockResults]);
+  // The block's alternatives on THIS sheet: the same options list as the
+  // results (v2.3) — it replaced the old "reduce the bleed" tips, which cut
+  // the bleed everywhere and repeated themselves.
+  const sheetAdvice = useMemo(() => {
+    if (!selectedDevice || !selectedPaper || !pdfInfo || bleed === undefined || !binding) return null;
+    return adviseImposition({ pdf: pdfInfo, bleed, cutMarks, binding, devices: [selectedDevice], papers: [selectedPaper] }, 6);
+  }, [selectedDevice, selectedPaper, pdfInfo, bleed, binding, cutMarks]);
 
   const coverSuggestions = useMemo(() => {
     if (!selectedDevice || !selectedPaper || !pdfInfo || bleed === undefined || !binding || !coverEnabled) return [];
@@ -183,6 +188,8 @@ const SinglePaperCheck = ({
                   hpdf={hpdf}
                   label={r.orientation === 'portrait' ? t('portrait') : t('landscape')}
                   cutMarks={cutMarks}
+                  shape={binding ? productionShape(binding) : undefined}
+                  bleed={bleed}
                 />
               ))}
             </div>
@@ -191,7 +198,20 @@ const SinglePaperCheck = ({
                 <MixedSheetVisualization result={mixedBlock} wr={wrBlock} hr={hrBlock} label={t('mixed')} cutMarks={cutMarks} />
               </div>
             )}
-            <SuggestionsList suggestions={blockSuggestions} />
+            {sheetAdvice && pdfInfo && scanState && binding && bleed !== undefined && (
+              <PackingAdvisor
+                advice={sheetAdvice}
+                pdf={pdfInfo}
+                bleed={bleed}
+                binding={binding}
+                cutMarks={cutMarks}
+                scanState={scanState}
+                active={activeChoice}
+                onUse={onUseOption}
+                title={t('packTitleSheet')}
+                lead={t('packLeadSheet')}
+              />
+            )}
           </div>
         )}
 

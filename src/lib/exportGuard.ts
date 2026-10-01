@@ -200,7 +200,9 @@ export function checkImpositionReport(inp: ImpositionReportInput): GuardIssue[] 
     }
     if (wr === undefined || hr === undefined) return;
     const [along, across] = r.orientation === 'portrait' ? [wr, hr] : [hr, wr];
-    const expW = r.cols * along, expH = r.rows * across;
+    // A narrower gap / trim to trim is carried on the result as a signed gutter.
+    const expW = r.cols * along + Math.max(0, r.cols - 1) * (r.gutterH ?? 0);
+    const expH = r.rows * across + Math.max(0, r.rows - 1) * (r.gutterV ?? 0);
     if (Math.abs(expW - r.usedWidth) > 0.01 || Math.abs(expH - r.usedHeight) > 0.01) {
       issues.push({ level: 'error', key: 'guardGeometry', vars: {
         part, used: `${r.usedWidth.toFixed(1)} × ${r.usedHeight.toFixed(1)}`,

@@ -1,6 +1,5 @@
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
 import { OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, productionShape } from '@/lib/calculations';
-import WhiteMarginOffer from './WhiteMarginOffer';
 import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Download, FileText, AlertTriangle, Layers, Lightbulb } from 'lucide-react';
@@ -10,8 +9,9 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import SuggestionsList from './SuggestionsList';
 import { useExportGuard } from './ExportGuardDialog';
 import PackingAdvisor from './PackingAdvisor';
-import { useWhiteMarginScan } from '@/hooks/useWhiteMarginScan';
-import type { AdvisorResult } from '@/lib/packingAdvisor';
+import type { WhiteMarginScanState } from '@/hooks/useWhiteMarginScan';
+import type { AdvisorResult, PackingChoice } from '@/lib/packingAdvisor';
+import type { PdfInfo } from '@/lib/types';
 import { checkImpositionReport, type CalcSnapshot } from '@/lib/exportGuard';
 
 interface ResultsSectionProps {
@@ -60,6 +60,16 @@ interface ResultsSectionProps {
   currentInputs?: CalcSnapshot;
   /** Every packing option, computed with the last Calculate. */
   advice?: AdvisorResult | null;
+  /** Binding the block is LAID OUT as — 'free-bind' when an applied option
+   *  imposes a perfect-bound book in singles. Drives the drawing only. */
+  layoutBinding?: BindingType;
+  pdfInfo?: PdfInfo;
+  /** The applied "Use this" option, and its one-line description for the report. */
+  packing?: PackingChoice | null;
+  packingNote?: string | null;
+  onUseOption?: (c: PackingChoice) => void;
+  /** One scan of the book, shared with the paper-size check (owned by Index). */
+  scanState: WhiteMarginScanState;
 }
 
 const ResultsSection = ({
@@ -71,11 +81,13 @@ const ResultsSection = ({
   mixedBlockResult, mixedCoverResult, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
   calculatedWith = null, currentInputs, advice = null,
+  layoutBinding, pdfInfo, packing = null, packingNote = null, onUseOption, scanState,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
-  // One scan of the book, shared by the margin offer and the packing advisor.
-  const scanState = useWhiteMarginScan(pdfData, wpdf, hpdf, bleed);
+  // The options list is computed from the standard settings; while one is in
+  // use its cut marks are the option's, so compare against what they were.
+  const cutMarksStandard = (packing as (PackingChoice & { prev?: { cutMarks: number } }) | null)?.prev?.cutMarks ?? cutMarks;
   const bestBlock = blockResults[0] || null;
   const bestCover = coverResults[0] || null;
 
@@ -141,6 +153,7 @@ const ResultsSection = ({
       mixedCoverResult,
       lang,
       coverSettings,
+      packingNote,
     });
   };
 
@@ -249,103 +262,26 @@ const ResultsSection = ({
               hpdf={hpdf}
               label={t('best')}
               cutMarks={cutMarks}
-              shape={productionShape(binding)}
-            />
-          </div>
-          {marginRelief && (
-            <div className="rounded-md bg-muted/50 px-3 py-2 text-xs font-mono text-muted-foreground">
-              {t('whiteMarginActive')
-                .replace('{short}', marginRelief.short.toFixed(1))
-                .replace('{long}', marginRelief.long.toFixed(1))}
-            </div>
-          )}
-          {onApplyRelief && bestBlock.device.kind !== 'offset' && (
-            <WhiteMarginOffer
-              pdfData={pdfData}
-              trimW={wpdf}
-              trimH={hpdf}
+              shape={productionShape(layoutBinding ?? binding)}
               bleed={bleed}
-              cutMarks={cutMarks}
-              wr={wrBlock}
-              hr={hrBlock}
-              best={bestBlock}
-              relief={marginRelief}
-              onApply={onApplyRelief}
-              scanState={scanState}
-            />
-          )}
-          <SuggestionsList suggestions={blockSuggestions} />
-        </div>
-      )}
-
-      <PackingAdvisor advice={advice} bleed={bleed} scanState={scanState} />
-
-      {singlesAlt && !singlesAlt.better && (
-        <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1">
-          <div className="flex items-center gap-1.5 font-medium">
-            <Layers className="h-3.5 w-3.5 text-muted-foreground" />
-            {t('singlesCheckedTitle')}
-          </div>
-          <div className="text-muted-foreground">
-            {t('singlesCheckedSame')
-              .replace('{singles}', String(singlesAlt.pagesSingles))
-              .replace('{paired}', String(singlesAlt.pagesPaired))
-              .replace('{sheet}', singlesAlt.result.paper.name)}
-          </div>
-        </div>
-      )}
-
-      {singlesAlt?.better && (
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('singlesAltTitle')}</h4>
-          <div className="rounded-md border border-primary/40 bg-primary/5 p-3 text-sm space-y-1">
-            <div className="font-medium">
-              {t('singlesAltLead')
-                .replace('{singles}', String(singlesAlt.pagesSingles))
-                .replace('{paired}', String(singlesAlt.pagesPaired))
-                .replace('{gain}', String(singlesAlt.pagesSingles - singlesAlt.pagesPaired))
-                .replace('{sheet}', singlesAlt.result.paper.name)}
-            </div>
-            <div className="text-muted-foreground">
-              {t('singlesAltWhy').replace('{gap}', String(PERFECT_SPINE_GAP_MM))}
-            </div>
-            {(singlesAlt.cutMarksNeeded != null || singlesAlt.bleedNeeded != null) && (
-              <div className="font-medium">
-                {t('singlesNeedsSettings').replace('{settings}', [
-                  singlesAlt.cutMarksNeeded != null
-                    ? t('singlesSettingCut').replace('{v}', String(singlesAlt.cutMarksNeeded)).replace('{now}', String(cutMarks))
-                    : null,
-                  singlesAlt.bleedNeeded != null
-                    ? t('singlesSettingBleed').replace('{v}', String(singlesAlt.bleedNeeded)).replace('{now}', String(bleed))
-                    : null,
-                ].filter(Boolean).join(' · '))}
-              </div>
-            )}
-            {singlesAlt.needsMargin && (
-              <div className="flex gap-2 text-amber-600 dark:text-amber-400">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>
-                  {t(pdfData ? 'singlesNeedsMargin' : 'singlesNeedsMarginNoPdf')
-                    .replace('{relief}', String(Math.max(singlesAlt.reliefNeeded?.short ?? 0, singlesAlt.reliefNeeded?.long ?? 0).toFixed(1)))
-                    .replace('{white}', String(singlesAlt.whiteNeeded ?? 0))}
-                </span>
-              </div>
-            )}
-          </div>
-          <div className="max-w-md">
-            <SheetVisualization
-              result={singlesAlt.result}
-              wr={singlesAlt.wr}
-              hr={singlesAlt.hr}
-              wpdf={wpdf}
-              hpdf={hpdf}
-              label={t('singlesAltTitle')}
-              cutMarks={cutMarks}
-              shape={{ kind: 'single' }}
             />
           </div>
         </div>
       )}
+
+      {pdfInfo && (
+        <PackingAdvisor
+          advice={advice}
+          pdf={pdfInfo}
+          bleed={bleed}
+          binding={binding}
+          cutMarks={cutMarksStandard}
+          scanState={scanState}
+          active={packing}
+          onUse={onUseOption}
+        />
+      )}
+
 
       {mixedBlockResult && (
         <div className="space-y-3">

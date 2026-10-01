@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { axisPlans, allPackingOptions, adviseImposition, verifyOption, MIN_WHITE_TRIM_MM } from './packingAdvisor';
+import { axisPlans, allPackingOptions, adviseImposition, verifyOption, choiceFromOption, calcWithChoice, MIN_WHITE_TRIM_MM } from './packingAdvisor';
 import { calcImposition } from './calculations';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
 import type { PaperSize, PrintDevice } from './types';
+import type { PackingOption } from './packingAdvisor';
 import type { WhiteMarginScan } from './whiteMargins';
 
 const ricoh: PrintDevice = { id: 'r', name: 'Ricoh', shortSideMargin: 5, longSideMargin: 5, kind: 'digital' } as PrintDevice;
@@ -78,11 +79,19 @@ describe('adviseImposition', () => {
   });
 
   it('a conditional option states the white it needs', () => {
-    // 150 mm pages: two across need 312 > 304 and a 2 mm gap does not fit either → machine margin
+    // 155 mm pages, no cut marks to give: two across need 316 > 310 and no gap fits → machine margin
+    const r = adviseImposition({ pdf: { width: 155, height: 210, pages: 10 }, bleed: 3, cutMarks: 0, binding: 'free-bind', devices: [ricoh], papers: [sra3] });
+    const cond = r.better.find(o => o.cls === 2 || o.cls === 3);
+    expect(cond).toBeDefined();
+    expect(Math.max(cond!.need.side, cond!.need.headFoot)).toBeGreaterThan(0);
+  });
+
+  it('offers smaller cut marks as a settings change, not a file condition', () => {
+    // 150 mm pages at 3 mm marks: 2 across needs the margin; at 1 mm marks a 2 mm gap fits —
+    // it gives up only as much of the marks as it needs
     const r = adviseImposition({ pdf: { width: 150, height: 210, pages: 10 }, bleed: 3, cutMarks: 3, binding: 'free-bind', devices: [ricoh], papers: [sra3] });
-    const trim = r.better.find(o => o.cls === 3 || o.cls === 2);
-    expect(trim).toBeDefined();
-    expect(Math.max(trim!.need.side, trim!.need.headFoot)).toBeGreaterThan(0);
+    const top = r.better[0];
+    expect(top).toMatchObject({ pages: 4, cls: 1, cutMarks: 1, need: { side: 0, headFoot: 0 } });
   });
 });
 
@@ -104,8 +113,8 @@ describe('verifyOption', () => {
     basis: 'trim', pageW: 150, pageH: 210,
     pages: pages.map((p, i) => ({ page: i + 1, blank: false, ...p })),
   });
-  const r = adviseImposition({ pdf: { width: 150, height: 210, pages: 3 }, bleed: 3, cutMarks: 3, binding: 'free-bind', devices: [ricoh], papers: [sra3] });
-  // 150 mm pages: two across need the machine margin → white at the outer sides
+  const r = adviseImposition({ pdf: { width: 155, height: 210, pages: 3 }, bleed: 3, cutMarks: 0, binding: 'free-bind', devices: [ricoh], papers: [sra3] });
+  // 155 mm pages, no marks to give: two across need the machine margin → white at the outer sides
   const opt = r.better.find(o => o.need.side > 0 || o.need.headFoot > 0)!;
 
   it('confirms when every page carries the white, names the pages that do not', () => {
@@ -127,5 +136,41 @@ describe('verifyOption', () => {
     expect(verifyOption(pair, s)).toEqual({ status: 'confirmed' });
     const single = { ...pair, productions: 2, pages: 2 };
     expect(verifyOption(single, s)).toEqual({ status: 'fails', offenders: [1, 2] });
+  });
+});
+
+describe('Use this — the round trip (ImpoZilla: the engine is the oracle)', () => {
+  it('every option, applied as settings, recalculates to the pages it promised', () => {
+    const jobs = [
+      { pdf: { width: 148, height: 210, pages: 100 }, binding: 'free-bind' as const, bleed: 3, cut: 3 },
+      { pdf: { width: 170, height: 240, pages: 200 }, binding: 'perfect' as const, bleed: 3, cut: 3 },
+      { pdf: { width: 204, height: 290, pages: 120 }, binding: 'perfect' as const, bleed: 2, cut: 3 },
+      { pdf: { width: 210, height: 297, pages: 64 }, binding: 'saddle-stitch' as const, bleed: 5, cut: 2 },
+      { pdf: { width: 120, height: 170, pages: 48 }, binding: 'spiral' as const, bleed: 3, cut: 3 },
+    ];
+    let checked = 0, shown = 0;
+    const realise = (o: PackingOption, j: typeof jobs[number]) => {
+      const res = calcWithChoice(j.pdf, j.bleed, j.binding, choiceFromOption(o, j.bleed), o.device, o.paper)
+        .filter(r => r.orientation === o.orientation);
+      return res.length ? Math.max(...res.map(r => r.totalPagesPerSheet)) : 0;
+    };
+    for (const j of jobs) {
+      const inp = { pdf: j.pdf, bleed: j.bleed, cutMarks: j.cut, binding: j.binding, devices: defaultDevices, papers: defaultPaperSizes };
+      // Any grid the solver enumerates must at least fit once applied …
+      for (const o of allPackingOptions(inp)) {
+        if (o.mixed) continue; // mixed applies through the mixed calc, not the grid
+        const got = realise(o, j);
+        if (got < o.productions) throw new Error(`${o.device.name} ${o.paper.name} ${o.orientation} ${o.cols}x${o.rows} cls${o.cls}: promised ${o.productions}, calc gives ${got}`);
+        checked++;
+      }
+      // … and what the list SHOWS must come back exactly as promised.
+      for (const o of adviseImposition(inp, 100).better) {
+        if (o.mixed) continue;
+        expect([o.device.name, o.paper.name, realise(o, j)]).toEqual([o.device.name, o.paper.name, o.productions]);
+        shown++;
+      }
+    }
+    expect(shown).toBeGreaterThan(5);
+    expect(checked).toBeGreaterThan(1000);
   });
 });

@@ -5,83 +5,98 @@
 @tailwind utilities;
 
 @layer base {
+  /* Two schemes, the same two as ImpoZilla (its src/index.css):
+     LIGHT = Microsoft Fluent 2 — canvas grey, white cards, brand blue #0f6cbd,
+             4 px corners, Segoe UI.
+     DARK  = shadcn / Tailwind zinc — neutral greys, a near-white primary,
+             8 px corners, Inter.
+     Picked in the header (☀ / 🌙), remembered per browser (src/lib/theme.ts).
+     Tailwind's `dark:` variants follow the `.dark` class on <html>. */
   :root {
-    --background: 220 20% 97%;
-    --foreground: 220 25% 10%;
+    color-scheme: light;
+    --background: 0 0% 96.1%;          /* #f5f5f5 */
+    --foreground: 0 0% 14.1%;          /* #242424 */
 
     --card: 0 0% 100%;
-    --card-foreground: 220 25% 10%;
+    --card-foreground: 0 0% 14.1%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 220 25% 10%;
+    --popover-foreground: 0 0% 14.1%;
 
-    --primary: 220 70% 50%;
+    --primary: 207.9 85.3% 40%;        /* #0f6cbd Fluent brand */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 15% 92%;
-    --secondary-foreground: 220 25% 20%;
+    --secondary: 0 0% 94.1%;           /* #f0f0f0 */
+    --secondary-foreground: 0 0% 25.9%;
 
-    --muted: 220 15% 94%;
-    --muted-foreground: 220 10% 46%;
+    --muted: 0 0% 94.1%;
+    --muted-foreground: 0 0% 38%;      /* #616161 */
 
-    --accent: 160 60% 42%;
+    --accent: 120 77.1% 27.5%;         /* #107c10 Fluent success */
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 354.7 85.8% 41.6%;  /* #c50f1f */
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 15% 88%;
-    --input: 220 15% 88%;
-    --ring: 220 70% 50%;
+    --border: 0 0% 87.8%;              /* #e0e0e0 */
+    --input: 0 0% 82%;                 /* #d1d1d1 */
+    --ring: 207.9 85.3% 40%;
 
-    --radius: 0.5rem;
+    --radius: 0.25rem;
 
     --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-foreground: 0 0% 25.9%;
+    --sidebar-primary: 207.9 85.3% 40%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 211.8 73.9% 95.5%;
+    --sidebar-accent-foreground: 206.9 80.6% 30.4%;
+    --sidebar-border: 0 0% 87.8%;
+    --sidebar-ring: 207.9 85.3% 40%;
 
-    --success: 160 60% 42%;
+    --success: 120 77.1% 27.5%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
+    --warning: 22.1 90.9% 38.6%;       /* #bc4b09 */
     --warning-foreground: 0 0% 100%;
 
     --mono-font: 'IBM Plex Mono', monospace;
-    --sans-font: 'Inter', system-ui, sans-serif;
+    --sans-font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   }
 
   .dark {
-    --background: 220 20% 8%;
-    --foreground: 220 15% 92%;
-    --card: 220 20% 12%;
-    --card-foreground: 220 15% 92%;
-    --popover: 220 20% 12%;
-    --popover-foreground: 220 15% 92%;
-    --primary: 220 70% 55%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 220 15% 18%;
-    --secondary-foreground: 220 15% 85%;
-    --muted: 220 15% 16%;
-    --muted-foreground: 220 10% 55%;
-    --accent: 160 60% 45%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 220 15% 20%;
-    --input: 220 15% 20%;
-    --ring: 220 70% 55%;
+    color-scheme: dark;
+    --background: 240 10% 3.9%;        /* #09090b */
+    --foreground: 0 0% 98%;            /* #fafafa */
+    --card: 240 5.9% 10%;              /* #18181b */
+    --card-foreground: 0 0% 98%;
+    --popover: 240 5.9% 10%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;               /* near-white primary, as ImpoZilla */
+    --primary-foreground: 240 5.9% 10%;
+    --secondary: 240 3.7% 15.9%;       /* #27272a */
+    --secondary-foreground: 240 5.9% 90%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;  /* #a1a1aa */
+    --accent: 141.9 69.2% 58%;         /* #4ade80 */
+    --accent-foreground: 240 10% 3.9%;
+    --destructive: 0 90.6% 70.8%;      /* #f87171 */
+    --destructive-foreground: 240 10% 3.9%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 5.3% 26.1%;           /* #3f3f46 */
+    --ring: 240 4.9% 83.9%;
+    --radius: 0.5rem;
     --sidebar-background: 240 5.9% 10%;
     --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-primary: 0 0% 98%;
+    --sidebar-primary-foreground: 240 5.9% 10%;
     --sidebar-accent: 240 3.7% 15.9%;
     --sidebar-accent-foreground: 240 4.8% 95.9%;
     --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-ring: 240 4.9% 83.9%;
+    --success: 141.9 69.2% 58%;
+    --success-foreground: 240 10% 3.9%;
+    --warning: 43.3 96.4% 56.3%;       /* #fbbf24 */
+    --warning-foreground: 240 10% 3.9%;
+    --sans-font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   }
 }
 

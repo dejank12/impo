@@ -25,7 +25,14 @@ import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResu
 import { calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import PaperCatalogNotice from '@/components/PaperCatalogNotice';
-import { adviseImposition, type AdvisorResult } from '@/lib/packingAdvisor';
+import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
+import { adviseImposition, type AdvisorResult, type PackingChoice } from '@/lib/packingAdvisor';
+import JobBar from '@/components/JobBar';
+import { toast } from 'sonner';
+import { useWhiteMarginScan } from '@/hooks/useWhiteMarginScan';
+import CompareTable from '@/components/CompareTable';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { fillVars } from '@/lib/exportGuard';
 import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
 import { TranslationKey } from '@/lib/translations';
@@ -144,6 +151,13 @@ const loadJobDefaults = (key: string): JobDefaults => {
 
 const Index = () => {
   const { t, lang, setLang } = useLanguage();
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  const toggleTheme = () => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    saveTheme(next);
+    setTheme(next);
+  };
   const { profiles, activeProfile, setActiveProfile, createProfile, renameProfile, deleteProfile, scopedKey } = useProfile();
 
   // Keys are re-derived on each profile switch.
@@ -233,6 +247,17 @@ const Index = () => {
   const [sigOverrideB, setSigOverrideB] = useState<number | null>(null);
   const [blockResults, setBlockResults] = useState<ImpositionResult[]>([]);
   const [advice, setAdvice] = useState<AdvisorResult | null>(null);
+  // "Use this" (v2.2, ImpoZilla's Apply): an option from the advisor written
+  // into the settings. The ordinary calculation runs under it — pinned to the
+  // option's machine × sheet, with its gaps, margin and layout. `prev` is what
+  // the settings were, so "Back to standard" restores them.
+  type AppliedPacking = PackingChoice & { prev: { cutMarks: number; mixed: boolean } };
+  const [packing, setPacking] = useState<AppliedPacking | null>(null);
+  const [pendingChoice, setPendingChoice] = useState<PackingChoice | null>(null);
+  const [recalcTick, setRecalcTick] = useState(0);
+  const [allBlockResults, setAllBlockResults] = useState<ImpositionResult[]>([]);
+  // One white-margin scan of the book for every options list (results + paper-size check).
+  const scanState = useWhiteMarginScan(pdfData, pdfInfo?.width ?? 0, pdfInfo?.height ?? 0, bleed);
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
   const [blockSuggestions, setBlockSuggestions] = useState<OptimizationSuggestion[]>([]);
   const [coverSuggestions, setCoverSuggestions] = useState<OptimizationSuggestion[]>([]);
@@ -302,36 +327,127 @@ const Index = () => {
     return suggestNextPow2(best.device, best.paper, dimsAt, bleed, cutMarks, best.totalPagesPerSheet);
   }, [blockResults, pdfInfo, binding, bleed, cutMarks]);
 
+  // ── "Use this" (v2.2) ──────────────────────────────────────────────────
+  // Production size under an applied option: singles lay a perfect-bound book
+  // out page by page. Null = the binding's own production (realBlock).
+  const layoutBlock = useMemo(() => {
+    if (!pdfInfo || !packing?.singles) return null;
+    return calcRealDimensions(pdfInfo, bleed, 'free-bind');
+  }, [pdfInfo, bleed, packing]);
+
+  const mmTxt = (x: number) => `${Math.round(x * 10) / 10} mm`;
+  const machineSheet = (c: PackingChoice) => {
+    const d = devices.find(x => x.id === c.deviceId);
+    const p = paperSizes.find(x => x.id === c.paperId);
+    return `${d?.name ?? c.deviceId} / ${p?.name ?? c.paperId}`;
+  };
+  const describeChoice = (c: PackingChoice): string => {
+    const parts = [machineSheet(c)];
+    if (c.gaps) {
+      if (c.trimGap.short !== 2 * bleed) parts.push(`${t('packAcross')} ${mmTxt(c.trimGap.short)}`);
+      if (c.trimGap.long !== 2 * bleed) parts.push(`${t('packDown')} ${mmTxt(c.trimGap.long)}`);
+    }
+    if (c.relief) parts.push(`${t('applyMargin').toLowerCase()} ${mmTxt(Math.max(c.relief.short, c.relief.long))}`);
+    if (c.singles) parts.push(t('applySingles'));
+    if (c.mixed) parts.push(t('packMixed'));
+    parts.push(`${t('applyCutMarks').toLowerCase()} ${mmTxt(c.cutMarks)}`);
+    return parts.join(' · ');
+  };
+  const packingSummary = packing ? describeChoice(packing) : null;
+
+  /** What "Apply" will change, as rows of [setting, now, after] — ImpoZilla shows
+   *  the value before it lands in the field; dk asked for the same. */
+  const choiceDiff = (c: PackingChoice): [string, string, string][] => {
+    const rows: [string, string, string][] = [[t('applyMachine'), packing ? machineSheet(packing) : t('applyAllSelected'), machineSheet(c)]];
+    if (c.cutMarks !== cutMarks) rows.push([t('applyCutMarks'), mmTxt(cutMarks), mmTxt(c.cutMarks)]);
+    if (c.trimGap.short !== 2 * bleed && !c.mixed) rows.push([t('applyGapAcross'), mmTxt(2 * bleed), mmTxt(c.trimGap.short)]);
+    if (c.trimGap.long !== 2 * bleed && !c.mixed) rows.push([t('applyGapDown'), mmTxt(2 * bleed), mmTxt(c.trimGap.long)]);
+    if (c.relief) rows.push([t('applyMargin'), '—', fillVars(t('applyMarginVal'), { short: Math.round(c.relief.short * 10) / 10, long: Math.round(c.relief.long * 10) / 10 })]);
+    if (c.singles) rows.push([t('applyLayout'), t('applyPairs'), t('applySingles')]);
+    if (c.mixed !== mixedOrientations) rows.push([t('applyMixed'), t(mixedOrientations ? 'applyOn' : 'applyOff'), t(c.mixed ? 'applyOn' : 'applyOff')]);
+    if (c.need.side > 0 || c.need.headFoot > 0) {
+      const need = [c.need.side > 0 ? `${mmTxt(c.need.side)} ${t('packAcross')}` : '', c.need.headFoot > 0 ? `${mmTxt(c.need.headFoot)} ${t('packDown')}` : ''].filter(Boolean).join(', ');
+      rows.push([t('applyNeeds'), '', need]);
+    }
+    return rows;
+  };
+
+  const applyChoice = (c: PackingChoice) => {
+    const prev = packing?.prev ?? { cutMarks, mixed: mixedOrientations };
+    setPacking({ ...c, prev });
+    setCutMarks(c.cutMarks);
+    setMixedOrientations(c.mixed || prev.mixed);
+    setMarginRelief(null);
+    setPendingChoice(null);
+    setRecalcTick(x => x + 1);
+  };
+  const undoPacking = () => {
+    if (!packing) return;
+    setCutMarks(packing.prev.cutMarks);
+    setMixedOrientations(packing.prev.mixed);
+    setPacking(null);
+    setRecalcTick(x => x + 1);
+  };
+  // Recalculate once the applied settings have landed in state.
+  useEffect(() => {
+    if (recalcTick > 0) calculate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recalcTick]);
+  // The gaps are bleed-relative and the pin is file-specific: an option does
+  // not survive a new file, bleed, binding or print mode.
+  useEffect(() => {
+    setPacking(p => {
+      if (p) toast.info(t('packingStale'));
+      return null;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfInfo, bleed, binding, deviceMode]);
+
+  const resultsStale = !!lastCalcParams && (
+    lastCalcParams.bleed !== bleed || lastCalcParams.cutMarks !== cutMarks || lastCalcParams.paperId !== selectedPaperId ||
+    lastCalcParams.binding !== binding || !pdfInfo || lastCalcParams.pdfWidth !== pdfInfo.width ||
+    lastCalcParams.pdfHeight !== pdfInfo.height || lastCalcParams.pdfPages !== pdfInfo.pages ||
+    JSON.stringify(lastCalcParams.deviceIds) !== JSON.stringify([...selectedDeviceIds].sort()));
+  const jobStatus: 'none' | 'current' | 'stale' =
+    !lastCalcParams || (blockResults.length === 0 && coverResults.length === 0) ? 'none' : resultsStale ? 'stale' : 'current';
+
   const calculate = () => {
     if (!pdfInfo || !realBlock) return;
-    const selectedDev = devices
+    const allSelectedDev = devices
       .filter(d => selectedDeviceIds.includes(d.id))
       .map(d => applyDeviceMode(d, deviceMode));
-    const allBlockResults: ImpositionResult[] = [];
+    // An applied packing option pins the BLOCK to its machine × sheet; covers
+    // are imposed on their own and keep the whole selection.
+    const pin = packing;
+    const selectedDev = allSelectedDev;
+    const blockDims = layoutBlock ?? realBlock;
+    const allBlock: ImpositionResult[] = [];
     const allCoverResults: ImpositionResult[] = [];
+    const pinnedSheet = (dev: { id: string }, paper: { id: string }) => !pin || (dev.id === pin.deviceId && paper.id === pin.paperId);
     for (const dev of selectedDev) {
       const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
       for (const paper of devPapers) {
-        allBlockResults.push(...calcImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks, marginRelief ?? undefined));
+        if (pinnedSheet(dev, paper)) {
+          allBlock.push(...calcImposition(blockDims.wr, blockDims.hr, dev, paper, cutMarks,
+            pin ? pin.relief : marginRelief ?? undefined, pin?.gaps));
+        }
         if (coverEnabled && realCover) {
           allCoverResults.push(...calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, dev, paper, cutMarks, marginRelief ?? undefined));
         }
       }
     }
-    const sortedBlock = getBestResults(allBlockResults);
-    // Perfect binding pairs two pages into one rigid production; on some sheets
-    // the same pages fit better laid out singly. Offered, never chosen for him.
-    setSinglesAlt(
-      binding === 'perfect'
-        ? calcSinglesOptions(pdfInfo, bleed, sortedBlock[0] ?? null, cutMarks, marginRelief ?? undefined, { devices: selectedDev, papers: paperSizes })
-        : null
-    );
+    const sortedBlock = getBestResults(allBlock);
+    setAllBlockResults(allBlock);
+    // The singles check now lives in the "every option" list (v2.2).
+    setSinglesAlt(null);
     const sortedCover = getBestResults(allCoverResults);
     setBlockResults(sortedBlock);
     setCoverResults(sortedCover);
     // Every packing option on the same devices and sheets (book block only —
     // covers bleed almost always, so trim to trim is not offered for them).
-    setAdvice(adviseImposition({ pdf: pdfInfo, bleed, cutMarks, binding, devices: selectedDev, papers: paperSizes }));
+    // Always from the standard settings, so the list stays the same while an
+    // option is in use and another can be picked.
+    setAdvice(adviseImposition({ pdf: pdfInfo, bleed, cutMarks: pin ? pin.prev.cutMarks : cutMarks, binding, devices: selectedDev, papers: paperSizes }));
     setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() });
 
     // Mixed orientation calculation
@@ -341,7 +457,7 @@ const Index = () => {
       for (const dev of selectedDev) {
         const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
         for (const paper of devPapers) {
-          const mb = calcMixedImposition(realBlock.wr, realBlock.hr, dev, paper, cutMarks);
+          const mb = pinnedSheet(dev, paper) ? calcMixedImposition(blockDims.wr, blockDims.hr, dev, paper, cutMarks) : null;
           if (mb && (!bestMixedBlock || mb.totalPagesPerSheet > bestMixedBlock.totalPagesPerSheet || (mb.totalPagesPerSheet === bestMixedBlock.totalPagesPerSheet && mb.waste < bestMixedBlock.waste))) {
             bestMixedBlock = mb;
           }
@@ -363,10 +479,9 @@ const Index = () => {
     }
 
     // Optimization suggestions for block
-    const blockCalcDims = (b: number) => calcRealDimensions(pdfInfo, b, binding);
-    setBlockSuggestions(calcOptimizationSuggestions(
-      pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedBlock[0] || null, blockCalcDims
-    ));
+    // Block tips (smaller bleed / cut marks) are part of the "every option"
+    // list now; the cover keeps its own.
+    setBlockSuggestions([]);
 
     // Optimization suggestions for cover
     if (coverEnabled && selectedPaper && sortedCover.length > 0) {
@@ -487,6 +602,17 @@ const Index = () => {
                   SR
                 </Button>
               </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 h-9"
+                onClick={toggleTheme}
+                title={theme === 'dark' ? t('themeToLight') : t('themeToDark')}
+                data-testid="theme-toggle"
+              >
+                <span aria-hidden>{theme === 'dark' ? '☀' : '🌙'}</span>
+                {theme === 'dark' ? t('themeLight') : t('themeDark')}
+              </Button>
               <Dialog>
                 <DialogTrigger asChild>
                   <Button variant="outline" size="sm" className="gap-2 h-9">
@@ -555,6 +681,20 @@ const Index = () => {
           </TabsList>
 
           <TabsContent value="imposition" className="space-y-8">
+        <JobBar
+          fileName={pdfInfo?.fileName}
+          trim={pdfInfo ? { w: pdfInfo.width, h: pdfInfo.height } : undefined}
+          pages={pdfInfo?.pages}
+          bindingLabel={t(BINDING_LABEL_KEYS[binding])}
+          paperName={selectedPaper?.name}
+          spine={pdfInfo && selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
+          bleed={bleed}
+          cutMarks={cutMarks}
+          status={jobStatus}
+          packing={packingSummary}
+          canCalculate={!!canCalculate}
+          onCalculate={calculate}
+        />
         {/* Step — PDF Import */}
         <section className="space-y-3">
           <StepHeader number={step++} title={t('bookPdf')} />
@@ -806,13 +946,11 @@ const Index = () => {
               </div>
             </section>
 
-            {/* Step — Run size (offset only) */}
-            {offsetDevice && (
-              <section className="space-y-3">
-                <StepHeader number={step++} title={t('runSize')} />
-                <NumberInput value={runSize} onChange={setRunSize} min={1} max={100000} step={50} label={t('runSize')} />
-              </section>
-            )}
+            {/* Step — Run size: offset signatures and the compare table both need it */}
+            <section className="space-y-3">
+              <StepHeader number={step++} title={t('runSizeCopies')} />
+              <NumberInput value={runSize} onChange={setRunSize} min={1} max={100000} step={50} label={t('runSizeCopies')} />
+            </section>
 
             {/* Calculate button */}
             <div className="pt-2 space-y-2">
@@ -821,8 +959,7 @@ const Index = () => {
                 {t('calculateImposition')}
               </Button>
               {lastCalcParams && (blockResults.length > 0 || coverResults.length > 0) && (() => {
-                const currentDeviceIds = [...selectedDeviceIds].sort();
-                const isStale = lastCalcParams.bleed !== bleed || lastCalcParams.cutMarks !== cutMarks || lastCalcParams.paperId !== selectedPaperId || lastCalcParams.binding !== binding || !pdfInfo || lastCalcParams.pdfWidth !== pdfInfo.width || lastCalcParams.pdfHeight !== pdfInfo.height || lastCalcParams.pdfPages !== pdfInfo.pages || JSON.stringify(lastCalcParams.deviceIds) !== JSON.stringify(currentDeviceIds);
+                const isStale = resultsStale;
                 const p = papers.find(pp => pp.id === lastCalcParams.paperId);
                 return (
                   <div className={`text-xs font-mono px-3 py-2 rounded-md ${isStale ? 'bg-destructive/10 text-destructive' : 'bg-muted/50 text-muted-foreground'}`}>
@@ -835,12 +972,24 @@ const Index = () => {
 
         {pdfInfo && (
           <>
+            {packing && (
+              <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/50 bg-primary/5 px-3 py-2 text-sm" data-testid="packing-banner">
+                <span className="flex-1">{fillVars(t('packingActive'), { what: packingSummary ?? '' })}</span>
+                <Button size="sm" variant="outline" onClick={undoPacking}>{t('packingBack')}</Button>
+              </div>
+            )}
             {/* Results */}
             <ResultsSection
               blockResults={blockResults}
               coverResults={coverResults}
-              wrBlock={realBlock?.wr || 0}
-              hrBlock={realBlock?.hr || 0}
+              wrBlock={(layoutBlock ?? realBlock)?.wr || 0}
+              hrBlock={(layoutBlock ?? realBlock)?.hr || 0}
+              layoutBinding={packing?.singles ? 'free-bind' : binding}
+              pdfInfo={pdfInfo}
+              packing={packing}
+              packingNote={packingSummary}
+              onUseOption={setPendingChoice}
+              scanState={scanState}
               wrCover={realCover ? realCover.wr + 2 * lamination : undefined}
               hrCover={realCover ? realCover.hr + 2 * lamination : undefined}
               wpdf={pdfInfo.width}
@@ -883,6 +1032,43 @@ const Index = () => {
               currentInputs={{ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() }}
             />
 
+            {allBlockResults.length > 0 && (
+              <CompareTable
+                results={allBlockResults}
+                binding={packing?.singles ? 'free-bind' : binding}
+                pdfPages={pdfInfo.pages}
+                runSize={runSize}
+                deviceMode={deviceMode}
+              />
+            )}
+
+            <AlertDialog open={pendingChoice !== null} onOpenChange={o => { if (!o) setPendingChoice(null); }}>
+              <AlertDialogContent className="max-w-lg">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t('applyTitle')}</AlertDialogTitle>
+                  <AlertDialogDescription>{t('applyIntro')}</AlertDialogDescription>
+                </AlertDialogHeader>
+                {pendingChoice && (
+                  <table className="w-full text-sm" data-testid="apply-diff">
+                    <tbody>
+                      {choiceDiff(pendingChoice).map(([label, from, to], i) => (
+                        <tr key={i} className="border-b last:border-0">
+                          <td className="py-1 pr-3 text-muted-foreground">{label}</td>
+                          <td className="py-1 pr-2 font-mono">{from}</td>
+                          <td className="py-1 pr-2">→</td>
+                          <td className="py-1 font-mono font-semibold">{to}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{t('applyCancel')}</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => pendingChoice && applyChoice(pendingChoice)} data-testid="apply-confirm">{t('applyConfirm')}</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+
             {/* Single paper check */}
             {(blockResults.length > 0 || coverResults.length > 0) && (
               <SinglePaperCheck
@@ -906,6 +1092,9 @@ const Index = () => {
                 coverSettings={coverSettings}
                 pdfPages={pdfInfo.pages}
                 paperThickness={selectedPaper?.thickness}
+                scanState={scanState}
+                activeChoice={packing}
+                onUseOption={setPendingChoice}
               />
             )}
           </>
