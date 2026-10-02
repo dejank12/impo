@@ -96,16 +96,30 @@ export function sheetMargins(device: PrintDevice, shortSide: number) {
   };
 }
 
-/** Even distribution along one axis. `gap` matches what `calcInterGaps` reports. */
-function distribute(count: number, page: number, span: number, gutter: number) {
+/**
+ * Symmetric distribution along one axis — ImpoZilla's rule (its layout.ts
+ * `distribute`), v2.5. `gap` matches what `calcInterGaps` reports.
+ *
+ * - auto (the normal case): every production centred in its own equal band —
+ *   N productions split the leftover into 2N units, ONE at each outer edge and
+ *   TWO between neighbours. 2 × 2 singles on 705 × 520 used to sit in the four
+ *   corners with 72 / 213 mm between them (dk: "we always try to impose
+ *   symmetrically").
+ * - fixed (a narrower gap from the options list): the gap stays exactly as
+ *   chosen and the whole block is centred.
+ */
+function distribute(count: number, page: number, span: number, gutter: number, fixed = false) {
   const free = span - count * page - Math.max(0, count - 1) * gutter;
   if (count <= 1) {
     return { start: Math.max(0, free) / 2, step: page, gap: free, fits: free >= 0 };
   }
-  const gap = gutter + free / (count - 1);
   // Negative slack cannot be drawn honestly — butt the productions instead of
   // letting them overlap outside the sheet.
-  return { start: 0, step: free >= 0 ? page + gap : page, gap, fits: free >= 0 };
+  if (free < 0) return { start: 0, step: page, gap: gutter + free / (count - 1), fits: false };
+  if (fixed) return { start: free / 2, step: page + gutter, gap: gutter, fits: true };
+  const unit = free / (2 * count);
+  const gap = gutter + 2 * unit;
+  return { start: unit, step: page + gap, gap, fits: true };
 }
 
 /**
@@ -162,8 +176,8 @@ export function layoutSheet(
   const pageW = orientation === 'portrait' ? wr : hr;
   const pageH = orientation === 'portrait' ? hr : wr;
 
-  const h = distribute(cols, pageW, block.w, gutterH);
-  const v = distribute(rows, pageH, block.h, gutterV);
+  const h = distribute(cols, pageW, block.w, gutterH, result.gutterH !== undefined);
+  const v = distribute(rows, pageH, block.h, gutterV, result.gutterV !== undefined);
 
   const pages: Rect[] = [];
   for (let c = 0; c < cols; c++) {

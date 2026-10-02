@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { layoutSheet, layoutMixedSheet, sheetMargins, bandDistribute } from './sheetGeometry';
-import { calcImposition, calcInterGaps, calcMixedImposition } from './calculations';
+import { calcImposition, calcInterGaps, calcMixedImposition, applyDeviceMode } from './calculations';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
 import { ImpositionResult, PaperSize, PrintDevice } from './types';
 
@@ -250,5 +250,34 @@ describe('bandDistribute', () => {
     const tooBig = bandDistribute(3, 300, 500);
     expect(tooBig.fits).toBe(false);
     expect(tooBig.gap).toBe(0);
+  });
+});
+
+describe('symmetric layout (ImpoZilla rule, v2.5)', () => {
+  it('2 × 2 singles on HP Indigo 705 × 520: equal edges, gaps twice the edge', () => {
+    const dev = applyDeviceMode(defaultDevices.find(d => d.id === 'd2')!, 'duplex');
+    const sheet = defaultPaperSizes.find(p => p.deviceId === 'd2' && p.width === 705 && p.height === 520)!;
+    const r = calcImposition(216, 246, dev, sheet, 3).find(x => x.orientation === 'portrait' && x.cols === 2 && x.rows === 2)!;
+    const L = layoutSheet(r, 216, 246, 3);
+    const xs = [...new Set(L.pages.map(p => p.x))].sort((a, b) => a - b);
+    const ys = [...new Set(L.pages.map(p => p.y))].sort((a, b) => a - b);
+    const left = xs[0] - L.block.x, right = L.block.x + L.block.w - (xs[1] + L.pageW);
+    const top = ys[0] - L.block.y, bottom = L.block.y + L.block.h - (ys[1] + L.pageH);
+    expect(left).toBeCloseTo(right, 6);
+    expect(top).toBeCloseTo(bottom, 6);
+    expect(L.gapH).toBeCloseTo(2 * left, 6);
+    expect(L.gapV).toBeCloseTo(2 * top, 6);
+    expect(left).toBeGreaterThan(0);
+  });
+
+  it('a chosen (narrower) gap stays exact and the block is centred', () => {
+    const dev = applyDeviceMode(defaultDevices.find(d => d.id === 'd2')!, 'duplex');
+    const sheet = defaultPaperSizes.find(p => p.deviceId === 'd2' && p.width === 705 && p.height === 520)!;
+    const r = calcImposition(216, 246, dev, sheet, 3, undefined, { short: -4, long: 0 }).find(x => x.cols === 2)!;
+    const L = layoutSheet(r, 216, 246, 3);
+    const xs = [...new Set(L.pages.map(p => p.x))].sort((a, b) => a - b);
+    expect(xs[1] - (xs[0] + L.pageW)).toBeCloseTo(-4, 6);
+    const left = xs[0] - L.block.x, right = L.block.x + L.block.w - (xs[xs.length - 1] + L.pageW);
+    expect(left).toBeCloseTo(right, 6);
   });
 });

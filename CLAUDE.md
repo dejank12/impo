@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 211 tests — MUST stay green
+npm test         # vitest, 213 tests — MUST stay green
 npm run lint
 ```
 
@@ -468,8 +468,11 @@ columns along the SHORT side (`orientation` describes the PAGE, not the sheet),
 so the sheet is always drawn short-side-horizontal. Drawing a 680×480 stock
 680 wide while gridding a 480×680 sheet is what used to push productions off
 the sheet and over the report text. Productions sit per the model
-`calcInterGaps` reports: flush to the cut-mark-inset block with the leftover
-split evenly, a lone production centred. Mixed follows ImpoZilla's rule
+`calcInterGaps` reports — since v2.5 ImpoZilla's symmetric rule (its layout.ts
+`distribute`): each production centred in its own band (leftover → 2N units, one
+at each outer edge, two between neighbours); a chosen gutter (`result.gutterH/V`)
+stays exact with the block centred; a lone production centred. The old model
+(flush to the edges, all leftover between) put 2 × 2 singles in the corners. Mixed follows ImpoZilla's rule
 (its `src/lib/mixed.ts`): shared-axis slack ÷ 4, each zone allocated
 `content + 2g` and centred in it, so the assembly is centred with a 2g gap at
 the guillotine instead of both blocks jammed against opposite margins.

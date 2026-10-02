@@ -8,6 +8,18 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v2.5 — 2026-10-02
+
+- **Sheets are laid out symmetrically, the ImpoZilla way** (dk: "we always try
+  to impose symmetrically, look at ImpoZilla"). Productions used to sit flush
+  against the edges with all the leftover between them: 2 × 2 singles on 705 × 520
+  stood in the four corners with 72 / 213 mm between them. Now every production
+  is centred in its own equal band, ImpoZilla's `distribute` "auto": N productions
+  split the leftover into 2N units, one at each outer edge and two between
+  neighbours. A chosen narrower gap (options list) stays exact, and the whole
+  block is centred. The drawing, the gap figures on screen and in the report, and
+  the export checks all follow the same rule (pinned by tests).
+
 ## v2.4 — 2026-10-02
 
 - **Perfect binding always weighs single pages** (dk: "it should always consider

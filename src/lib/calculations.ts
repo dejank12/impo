@@ -378,9 +378,13 @@ export function calcInterGaps(
   const freeH = usableW - cols * pageW - 2 * cutMarks - Math.max(0, cols - 1) * gutterH;
   const freeV = usableH - rows * pageH - 2 * cutMarks - Math.max(0, rows - 1) * gutterV;
 
-  // Reported gap = mandatory gutter + evenly-distributed leftover.
-  const gapH = cols > 1 ? gutterH + freeH / (cols - 1) : freeH;
-  const gapV = rows > 1 ? gutterV + freeV / (rows - 1) : freeV;
+  // Reported gap — the same symmetric rule the drawing uses (sheetGeometry
+  // `distribute`, ImpoZilla's): a chosen gutter stays as chosen; otherwise
+  // the leftover splits into 2N units, two of them between each pair.
+  const auto = (n: number, g: number, free: number, fixed: boolean) =>
+    n <= 1 ? free : free < 0 ? g + free / (n - 1) : fixed ? g : g + free / n;
+  const gapH = auto(cols, gutterH, freeH, result.gutterH !== undefined);
+  const gapV = auto(rows, gutterV, freeV, result.gutterV !== undefined);
 
   return { gapH, gapV, freeH, freeV };
 }
