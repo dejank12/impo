@@ -32,6 +32,8 @@ interface ExportData {
   singleCheckCover?: ImpositionResult | null;
   singleCheckDeviceName?: string;
   singleCheckPaperName?: string;
+  /** Production size of singleCheckBlock when it differs from the block's (singles). */
+  singleCheckBlockDims?: { wr: number; hr: number };
   mixedBlockResult?: MixedImpositionResult | null;
   mixedCoverResult?: MixedImpositionResult | null;
   lang: Lang;
@@ -479,7 +481,8 @@ export async function exportResultsPdf(data: ExportData) {
       labelValue(t('pdfOrientation'), data.singleCheckBlock.orientation === 'portrait' ? t('portrait') : t('landscape'));
       labelValue(t('pdfWaste'), `${data.singleCheckBlock.waste}%`);
       {
-        const { gapH, gapV } = calcInterGaps(data.singleCheckBlock, data.wrBlock, data.hrBlock, data.cutMarks);
+        const sd = data.singleCheckBlockDims ?? { wr: data.wrBlock, hr: data.hrBlock };
+        const { gapH, gapV } = calcInterGaps(data.singleCheckBlock, sd.wr, sd.hr, data.cutMarks);
         if (data.singleCheckBlock.cols > 1) labelValue(t('gapBetweenColumns').replace(':', ''), `${gapH.toFixed(1)} mm`);
         if (data.singleCheckBlock.rows > 1) labelValue(t('gapBetweenRows').replace(':', ''), `${gapV.toFixed(1)} mm`);
       }

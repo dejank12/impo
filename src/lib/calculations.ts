@@ -834,12 +834,17 @@ export function calcOptimizationSuggestions(
   return suggestions.slice(0, 3);
 }
 
+/** Pages per sheet face — productions × pages each production carries. */
+export const resultPages = (r: ImpositionResult) => r.totalPagesPerSheet * (r.pagesPerProduction ?? 1);
+
 export function getBestResults(results: ImpositionResult[]): ImpositionResult[] {
   if (results.length === 0) return [];
-  // Sort by most pages per sheet desc, then least waste
+  // Most PAGES per sheet first (pairs and singles can be mixed in one list),
+  // then pairs over singles on a tie, then least waste.
   return [...results].sort((a, b) => {
-    if (b.totalPagesPerSheet !== a.totalPagesPerSheet)
-      return b.totalPagesPerSheet - a.totalPagesPerSheet;
+    const d = resultPages(b) - resultPages(a);
+    if (d !== 0) return d;
+    if (!!a.singles !== !!b.singles) return a.singles ? 1 : -1;
     return a.waste - b.waste;
   });
 }

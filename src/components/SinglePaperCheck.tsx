@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, PdfInfo, BindingType, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcCoverDimensions, calcSpineThickness, applyDeviceMode, productionShape } from '@/lib/calculations';
+import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcCoverDimensions, calcSpineThickness, applyDeviceMode, productionShape, calcRealDimensions, getBestResults, pagesPerProduction } from '@/lib/calculations';
 import { adviseImposition, type PackingChoice } from '@/lib/packingAdvisor';
 import type { WhiteMarginScanState } from '@/hooks/useWhiteMarginScan';
 import PackingAdvisor from './PackingAdvisor';
@@ -16,6 +16,8 @@ export interface SingleCheckResults {
   coverResult: ImpositionResult | null;
   deviceName: string;
   paperName: string;
+  /** Production size of blockResult — the singles size when singles won. */
+  blockDims?: { wr: number; hr: number };
 }
 
 interface SinglePaperCheckProps {
@@ -69,10 +71,22 @@ const SinglePaperCheck = ({
     setSelectedPaperId('');
   };
 
+  // Perfect binding: pairs AND single pages, ranked in pages (v2.4, same rule
+  // as the main calculation). 210 × 240 on 705 × 520: 4 in pairs, 6 singly.
+  const singlesDims = useMemo(
+    () => (pdfInfo && bleed !== undefined && binding === 'perfect' ? calcRealDimensions(pdfInfo, bleed, 'free-bind') : null),
+    [pdfInfo, bleed, binding],
+  );
   const blockResults = useMemo(() => {
     if (!selectedDevice || !selectedPaper) return [];
-    return calcImposition(wrBlock, hrBlock, selectedDevice, selectedPaper, cutMarks);
-  }, [selectedDevice, selectedPaper, wrBlock, hrBlock, cutMarks]);
+    const ppp = binding ? pagesPerProduction(binding) : 1;
+    const pairs = calcImposition(wrBlock, hrBlock, selectedDevice, selectedPaper, cutMarks).map(r => ({ ...r, pagesPerProduction: ppp }));
+    const singles = singlesDims
+      ? calcImposition(singlesDims.wr, singlesDims.hr, selectedDevice, selectedPaper, cutMarks).map(r => ({ ...r, pagesPerProduction: 1, singles: true }))
+      : [];
+    return getBestResults([...pairs, ...singles]);
+  }, [selectedDevice, selectedPaper, wrBlock, hrBlock, cutMarks, singlesDims, binding]);
+  const dimsOf = (r: ImpositionResult) => (r.singles && singlesDims ? singlesDims : { wr: wrBlock, hr: hrBlock });
 
   const coverResultsList = useMemo(() => {
     if (!selectedDevice || !selectedPaper || !coverEnabled || !wrCover || !hrCover) return [];
@@ -127,8 +141,10 @@ const SinglePaperCheck = ({
       coverResult: bestCover,
       deviceName: selectedDevice.name,
       paperName: `${selectedPaper.name} (${selectedPaper.width}×${selectedPaper.height})`,
+      blockDims: bestBlock ? dimsOf(bestBlock) : undefined,
     });
-  }, [blockResults, coverResultsList, selectedDevice, selectedPaper, onResultsChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blockResults, coverResultsList, selectedDevice, selectedPaper, onResultsChange, singlesDims, wrBlock, hrBlock]);
 
   return (
     <div className="rounded-lg border-2 border-primary/40 bg-primary/5 p-4 mt-2">
@@ -182,13 +198,13 @@ const SinglePaperCheck = ({
                 <SheetVisualization
                   key={`block-${i}`}
                   result={r}
-                  wr={wrBlock}
-                  hr={hrBlock}
+                  wr={dimsOf(r).wr}
+                  hr={dimsOf(r).hr}
                   wpdf={wpdf}
                   hpdf={hpdf}
-                  label={r.orientation === 'portrait' ? t('portrait') : t('landscape')}
+                  label={`${r.orientation === 'portrait' ? t('portrait') : t('landscape')}${r.singles ? ` · ${t('packSingles')}` : ''}`}
                   cutMarks={cutMarks}
-                  shape={binding ? productionShape(binding) : undefined}
+                  shape={r.singles ? { kind: 'single' } : binding ? productionShape(binding) : undefined}
                   bleed={bleed}
                 />
               ))}

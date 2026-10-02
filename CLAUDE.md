@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 209 tests — MUST stay green
+npm test         # vitest, 211 tests — MUST stay green
 npm run lint
 ```
 
@@ -180,6 +180,12 @@ of the job's bleed (ImpoZilla clips the gutter bleed to 2 mm whatever the job ca
 ⚠️ `totalPagesPerSheet` is **productions per sheet face**, not pages — a pair or a spread
 carries two (`pagesPerProduction`). Compare layouts in PAGES or a pair looks half as good
 as it is.
+
+⚠️ **Since v2.4 singles are part of the ordinary calculation for perfect binding** (dk,
+2026-10-02): `calculate()` and `SinglePaperCheck` impose pairs AND singles on every sheet, tag
+results with `pagesPerProduction` / `singles`, and `getBestResults` ranks by `resultPages`
+(tie → pairs). Anything that draws or checks the best block must take the singles production
+size when `result.singles` (Index's `layoutBlock`). The paragraph below is the older history.
 
 **The singles alternative** — `calcSinglesOptions` (which wraps
 `calcPerfectSinglesAlternative`). It **always returns a result for perfect

@@ -117,6 +117,11 @@ export interface ImpositionResult {
   gutterV?: number;
   /** Per outer side, how far the productions hang into the machine margin. */
   relief?: { short: number; long: number };
+  /** Pages one production carries (a pair 2, a single 1). Set by the caller;
+   *  ranking compares PAGES, so a pair is not half as good as a single. */
+  pagesPerProduction?: number;
+  /** Perfect binding laid out as single pages instead of pairs. */
+  singles?: boolean;
 }
 
 export interface CoverResult extends ImpositionResult {

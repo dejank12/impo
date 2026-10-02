@@ -8,6 +8,22 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v2.4 — 2026-10-02
+
+- **Perfect binding always weighs single pages** (dk: "it should always consider
+  singles when meki povez is chosen"). The main calculation, the compare table and
+  "Check specific paper size" try pairs AND singles on every sheet and rank them
+  in **pages**; a tie goes to pairs (shared spine gutter, cleaner cut). Singles used
+  to be only a side suggestion, never the result. 210 × 240, 3 mm bleed, HP Indigo
+  705 × 520: 4 pages in pairs, **6 singly**, now the top answer for that sheet
+  and labelled *· singles*. When singles win overall, the result says so: *Laid out
+  as single pages: 6 per sheet …, against 4 at best in pairs*.
+- Results carry `pagesPerProduction` / `singles`; `getBestResults` ranks by pages
+  (`resultPages`). The drawing, the export guard and the report use the singles
+  production size when singles won; the KBA power-of-two tip stays quiet then.
+- Same job, Indigo only: the best is 750 × 520 in pairs, 3 pairs = 6 pages, an exact
+  fit (3 × 246 = 738 mm of 738 printable) that the v2.2 rounding fix keeps.
+
 ## v2.3 — 2026-10-01
 
 "Check specific paper size" made readable. dk: "I don't understand this", for

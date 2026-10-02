@@ -45,7 +45,7 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode }: Props
     }
     const ppp = pagesPerProduction(binding);
     return [...best.values()].map(r => {
-      const perSheet = r.totalPagesPerSheet * ppp * sides;
+      const perSheet = r.totalPagesPerSheet * (r.pagesPerProduction ?? ppp) * sides;
       const sheets = perSheet > 0 ? Math.ceil((pdfPages * runSize) / perSheet) : Infinity;
       return { r, perSheet, sheets, clicks: sheets * sides };
     });
@@ -110,7 +110,7 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode }: Props
               <tr key={`${r.device.id}|${r.paper.id}`} className={`border-b last:border-0 ${sheets === fewest ? 'bg-primary/5 font-semibold' : ''}`}>
                 <td className="px-2 py-1 font-sans">{r.device.name}{sheets === fewest && <span className="ml-1.5 text-primary">· {t('cmpBest')}</span>}</td>
                 <td className="px-2 py-1">{r.paper.name}</td>
-                <td className="px-2 py-1">{r.cols} × {r.rows}</td>
+                <td className="px-2 py-1">{r.cols} × {r.rows}{r.singles ? ` · ${t('packSingles')}` : ''}</td>
                 <td className="px-2 py-1 text-right">{perSheet}</td>
                 <td className="px-2 py-1 text-right">{sheets.toLocaleString()}</td>
                 <td className="px-2 py-1 text-right">{clicks.toLocaleString()}</td>

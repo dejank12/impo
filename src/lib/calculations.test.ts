@@ -17,6 +17,7 @@ import {
   calcSinglesOptions,
   maxMarginRelief,
   getBestResults,
+  resultPages,
 } from './calculations';
 import { layoutSheet } from './sheetGeometry';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
@@ -693,4 +694,29 @@ it('reports the singles check even when pairs win — silence looked like a miss
   expect(opt!.pagesPaired).toBe(paired.totalPagesPerSheet * 2);
   // whichever way it went, the app now has something to say
   expect(typeof opt!.better).toBe('boolean');
+});
+
+describe('perfect binding: pairs and singles in one ranking (dk, 2026-10-02)', () => {
+  it('210 × 240 on HP Indigo 705 × 520: singles give 6 pages, pairs 4 — singles rank first', () => {
+    const pdf = { width: 210, height: 240, pages: 100 };
+    const dev = applyDeviceMode(defaultDevices.find(d => d.id === 'd2')!, 'duplex');
+    const sheet = defaultPaperSizes.find(p => p.deviceId === 'd2' && p.width === 705 && p.height === 520)!;
+    const pair = calcRealDimensions(pdf, 3, 'perfect');
+    const single = calcRealDimensions(pdf, 3, 'free-bind');
+    const all = [
+      ...calcImposition(pair.wr, pair.hr, dev, sheet, 3).map(r => ({ ...r, pagesPerProduction: 2 })),
+      ...calcImposition(single.wr, single.hr, dev, sheet, 3).map(r => ({ ...r, pagesPerProduction: 1, singles: true })),
+    ];
+    const best = getBestResults(all)[0];
+    expect(best.singles).toBe(true);
+    expect(resultPages(best)).toBe(6);
+    expect(Math.max(...all.filter(r => !r.singles).map(resultPages))).toBe(4);
+  });
+
+  it('a tie goes to pairs — they share the spine gutter and cut cleaner', () => {
+    const base = calcImposition(100, 100, defaultDevices[0], defaultPaperSizes.find(p => p.deviceId === defaultDevices[0].id)!, 0)[0];
+    const pairs = { ...base, totalPagesPerSheet: 2, pagesPerProduction: 2, waste: 30 };
+    const singles = { ...base, totalPagesPerSheet: 4, pagesPerProduction: 1, singles: true, waste: 10 };
+    expect(getBestResults([singles, pairs])[0].singles).toBeFalsy();
+  });
 });

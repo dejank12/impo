@@ -41,6 +41,7 @@ interface ResultsSectionProps {
   singleCheckCover?: ImpositionResult | null;
   singleCheckDeviceName?: string;
   singleCheckPaperName?: string;
+  singleCheckBlockDims?: { wr: number; hr: number };
   singlesAlt?: SinglesAlternative | null;
   pdfData?: ArrayBuffer | null;
   marginRelief?: MarginRelief | null;
@@ -68,6 +69,8 @@ interface ResultsSectionProps {
   packing?: PackingChoice | null;
   packingNote?: string | null;
   onUseOption?: (c: PackingChoice) => void;
+  /** When the best block came out as single pages: what the best pairs gave. */
+  pairsBestPages?: number;
   /** One scan of the book, shared with the paper-size check (owned by Index). */
   scanState: WhiteMarginScanState;
 }
@@ -76,12 +79,12 @@ const ResultsSection = ({
   blockResults, coverResults, wrBlock, hrBlock, wrCover, hrCover, wpdf, hpdf,
   blockSuggestions = [], coverSuggestions = [],
   pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, signatureSizes, pdfFileName,
-  singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName,
+  singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName, singleCheckBlockDims,
   singlesAlt = null, pdfData = null, marginRelief = null, onApplyRelief,
   mixedBlockResult, mixedCoverResult, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
   calculatedWith = null, currentInputs, advice = null,
-  layoutBinding, pdfInfo, packing = null, packingNote = null, onUseOption, scanState,
+  layoutBinding, pdfInfo, packing = null, packingNote = null, onUseOption, scanState, pairsBestPages,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
@@ -149,6 +152,7 @@ const ResultsSection = ({
       singleCheckCover,
       singleCheckDeviceName,
       singleCheckPaperName,
+      singleCheckBlockDims,
       mixedBlockResult,
       mixedCoverResult,
       lang,
@@ -266,6 +270,14 @@ const ResultsSection = ({
               bleed={bleed}
             />
           </div>
+          {bestBlock.singles && pairsBestPages !== undefined && (
+            <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm" data-testid="singles-won">
+              {t('singlesWon')
+                .replace('{singles}', String(bestBlock.totalPagesPerSheet))
+                .replace('{pairs}', String(pairsBestPages))
+                .replace('{sheet}', bestBlock.paper.name)}
+            </div>
+          )}
         </div>
       )}
 

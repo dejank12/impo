@@ -173,6 +173,7 @@ export const translations = {
     setSpreadNotMultiple: 'Every set must be a multiple of 4 — a sewn signature is folded sheets of 4 pages.',
     // v2.2 GUI
     useThis: 'Use this',
+    singlesWon: 'Laid out as single pages: {singles} pages per sheet on {sheet}, against {pairs} at best in pairs. Every page is cut on its own and the spine takes full bleed.',
     perSheetPairs: '{n} pairs = {p} pages',
     perSheetSpreads: '{n} spreads = {p} pages',
     freeBetweenColumns: 'Free space between columns:',
@@ -801,6 +802,7 @@ export const translations = {
     setSpreadNotMultiple: 'Svaka sveska mora biti deljiva sa 4 — šivena sveska su savijeni tabaci od 4 strane.',
     // v2.2 GUI
     useThis: 'Koristi ovo',
+    singlesWon: 'Raspoređeno pojedinačno: {singles} strana po tabaku na {sheet}, naspram najviše {pairs} u parovima. Svaka strana se seče posebno, a hrbat dobija pun prepust.',
     perSheetPairs: '{n} para = {p} strana',
     perSheetSpreads: '{n} raširenja = {p} strana',
     freeBetweenColumns: 'Slobodan prostor između kolona:',

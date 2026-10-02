@@ -240,7 +240,10 @@ const bestOf = (xs: PackingOption[]) => xs.reduce<PackingOption | null>((best, o
 
 export function adviseImposition(inp: AdvisorInput, limit = 8): AdvisorResult {
   const all = allPackingOptions(inp);
-  const isStandard = (o: PackingOption) => o.cls === 0 && o.variant === 'bound' && o.cutMarks === inp.cutMarks;
+  // Singles are part of the ordinary calculation for perfect binding (dk,
+  // 2026-10-02: "it should always consider singles"), so they set the
+  // baseline too — the list only shows what goes beyond that.
+  const isStandard = (o: PackingOption) => o.cls === 0 && !o.mixed && (o.variant === 'bound' || o.singles) && o.cutMarks === inp.cutMarks;
   const baseline = bestOf(all.filter(isStandard));
 
   const bySheet = new Map<string, PackingOption[]>();

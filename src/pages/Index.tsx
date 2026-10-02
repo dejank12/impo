@@ -22,7 +22,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
+import { resultPages, pagesPerProduction, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import PaperCatalogNotice from '@/components/PaperCatalogNotice';
 import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
@@ -256,6 +256,11 @@ const Index = () => {
   const [pendingChoice, setPendingChoice] = useState<PackingChoice | null>(null);
   const [recalcTick, setRecalcTick] = useState(0);
   const [allBlockResults, setAllBlockResults] = useState<ImpositionResult[]>([]);
+  // What the best PAIRS layout gives, so a singles win can say what it beat.
+  const bestPairsPages = useMemo(
+    () => Math.max(0, ...allBlockResults.filter(r => !r.singles).map(resultPages)),
+    [allBlockResults],
+  );
   // One white-margin scan of the book for every options list (results + paper-size check).
   const scanState = useWhiteMarginScan(pdfData, pdfInfo?.width ?? 0, pdfInfo?.height ?? 0, bleed);
   const [coverResults, setCoverResults] = useState<ImpositionResult[]>([]);
@@ -322,7 +327,8 @@ const Index = () => {
   // Power-of-two suggestion for the current best offset block result.
   const nextPow2Tip = useMemo(() => {
     const best = blockResults[0];
-    if (!best || best.device.kind !== 'offset' || !pdfInfo) return null;
+    // The tip reasons in pairs; a singles win is laid out differently.
+    if (!best || best.singles || best.device.kind !== 'offset' || !pdfInfo) return null;
     const dimsAt = (b: number) => calcRealDimensions(pdfInfo, b, binding);
     return suggestNextPow2(best.device, best.paper, dimsAt, bleed, cutMarks, best.totalPagesPerSheet);
   }, [blockResults, pdfInfo, binding, bleed, cutMarks]);
@@ -330,10 +336,14 @@ const Index = () => {
   // ── "Use this" (v2.2) ──────────────────────────────────────────────────
   // Production size under an applied option: singles lay a perfect-bound book
   // out page by page. Null = the binding's own production (realBlock).
-  const layoutBlock = useMemo(() => {
-    if (!pdfInfo || !packing?.singles) return null;
-    return calcRealDimensions(pdfInfo, bleed, 'free-bind');
-  }, [pdfInfo, bleed, packing]);
+  const singlesBlock = useMemo(
+    () => (pdfInfo ? calcRealDimensions(pdfInfo, bleed, 'free-bind') : null),
+    [pdfInfo, bleed],
+  );
+  // The best result decides how the block is drawn, checked and reported:
+  // perfect binding may come out as singles (v2.4) or be pinned to them.
+  const bestIsSingles = !!blockResults[0]?.singles;
+  const layoutBlock = (packing?.singles || bestIsSingles) ? singlesBlock : null;
 
   const mmTxt = (x: number) => `${Math.round(x * 10) / 10} mm`;
   const machineSheet = (c: PackingChoice) => {
@@ -420,7 +430,15 @@ const Index = () => {
     // are imposed on their own and keep the whole selection.
     const pin = packing;
     const selectedDev = allSelectedDev;
-    const blockDims = layoutBlock ?? realBlock;
+    const ppp = pagesPerProduction(binding);
+    // Perfect binding: pairs AND single pages on every sheet, whichever gives
+    // more pages wins (dk, 2026-10-02). An applied option decides for itself.
+    const layouts: { dims: { wr: number; hr: number }; singles: boolean; ppp: number }[] = pin
+      ? [{ dims: pin.singles ? singlesBlock! : realBlock, singles: !!pin.singles, ppp: pin.singles ? 1 : ppp }]
+      : binding === 'perfect' && singlesBlock
+        ? [{ dims: realBlock, singles: false, ppp }, { dims: singlesBlock, singles: true, ppp: 1 }]
+        : [{ dims: realBlock, singles: false, ppp }];
+    const blockDims = layouts[0].dims;
     const allBlock: ImpositionResult[] = [];
     const allCoverResults: ImpositionResult[] = [];
     const pinnedSheet = (dev: { id: string }, paper: { id: string }) => !pin || (dev.id === pin.deviceId && paper.id === pin.paperId);
@@ -428,8 +446,12 @@ const Index = () => {
       const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
       for (const paper of devPapers) {
         if (pinnedSheet(dev, paper)) {
-          allBlock.push(...calcImposition(blockDims.wr, blockDims.hr, dev, paper, cutMarks,
-            pin ? pin.relief : marginRelief ?? undefined, pin?.gaps));
+          for (const lay of layouts) {
+            for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, cutMarks,
+              pin ? pin.relief : marginRelief ?? undefined, pin?.gaps)) {
+              allBlock.push({ ...r, pagesPerProduction: lay.ppp, ...(lay.singles ? { singles: true } : {}) });
+            }
+          }
         }
         if (coverEnabled && realCover) {
           allCoverResults.push(...calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, dev, paper, cutMarks, marginRelief ?? undefined));
@@ -984,7 +1006,8 @@ const Index = () => {
               coverResults={coverResults}
               wrBlock={(layoutBlock ?? realBlock)?.wr || 0}
               hrBlock={(layoutBlock ?? realBlock)?.hr || 0}
-              layoutBinding={packing?.singles ? 'free-bind' : binding}
+              layoutBinding={layoutBlock ? 'free-bind' : binding}
+              pairsBestPages={bestIsSingles ? bestPairsPages : undefined}
               pdfInfo={pdfInfo}
               packing={packing}
               packingNote={packingSummary}
@@ -1011,6 +1034,7 @@ const Index = () => {
               singleCheckCover={singleCheckResults?.coverResult}
               singleCheckDeviceName={singleCheckResults?.deviceName}
               singleCheckPaperName={singleCheckResults?.paperName}
+              singleCheckBlockDims={singleCheckResults?.blockDims}
               singlesAlt={singlesAlt}
               pdfData={pdfData}
               marginRelief={marginRelief}
@@ -1035,7 +1059,7 @@ const Index = () => {
             {allBlockResults.length > 0 && (
               <CompareTable
                 results={allBlockResults}
-                binding={packing?.singles ? 'free-bind' : binding}
+                binding={binding}
                 pdfPages={pdfInfo.pages}
                 runSize={runSize}
                 deviceMode={deviceMode}
