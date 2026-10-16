@@ -18,6 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
 import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
 import { pagesOfSheets, pitstopRanges } from '@/lib/pageLists';
+import { classifySheetSides, groupBySides, type SidesLabel } from '@/lib/sheetSides';
 import { planSignatures } from '@/lib/signatureSpread';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
@@ -29,6 +30,7 @@ import { checkColorSplit, verifySplitOutput, fillVars } from '@/lib/exportGuard'
 import { toast } from 'sonner';
 import { useExportGuard } from './ExportGuardDialog';
 import { useLanguage } from '@/contexts/LanguageContext';
+import type { TranslationKey } from '@/lib/translations';
 import FileDropZone from './FileDropZone';
 import { configurePdfjsWorker } from '@/lib/pdfWorker';
 
@@ -424,6 +426,14 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setAnalyzing(false);
     }
   };
+
+  // 4/4 · 4/1 · 1/1 per sheet (v2.6) — read off the same sheets as the split.
+  const sheetSides = useMemo(
+    () => (sheetResults && pageResults ? classifySheetSides(sheetResults, pageResults) : []),
+    [sheetResults, pageResults],
+  );
+  const sidesGroups = useMemo(() => groupBySides(sheetSides), [sheetSides]);
+  const SIDES_HINT: Record<SidesLabel, TranslationKey> = { '4/4': 'sides44', '4/1': 'sides41', '4/0': 'sides40', '1/1': 'sides11', '1/0': 'sides10' };
 
   const colorSheets = sheetResults?.filter(s => s.isColor) ?? [];
   const kSheets = sheetResults?.filter(s => !s.isColor) ?? [];
@@ -1059,6 +1069,52 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <SummaryCard label={t('totalSheets')} value={sheetResults.length} className="" />
               </div>
 
+              {/* Sheet sides: 4/4 · 4/1 · 1/1 */}
+              {sidesGroups.length > 0 && (
+                <div className="rounded-lg border p-4 space-y-3" data-testid="sheet-sides">
+                  <div>
+                    <div className="text-sm font-semibold">{t('sidesTitle')}</div>
+                    <div className="text-xs text-muted-foreground">{t('sidesLead')}</div>
+                  </div>
+                  <div className="grid gap-2">
+                    {sidesGroups.map(g => {
+                      const color = g.label.startsWith('4');
+                      const front = g.sheets.filter(s => s.colorSide === 'front').map(s => s.sheetNumber);
+                      const back = g.sheets.filter(s => s.colorSide === 'back').map(s => s.sheetNumber);
+                      const pages = g.sheets.flatMap(s => s.pages).filter(p => p <= effectivePageCount);
+                      return (
+                        <div key={g.label} className={`rounded-md border p-3 ${color ? 'border-orange-500/30 bg-orange-500/5' : 'border-emerald-500/30 bg-emerald-500/5'}`}>
+                          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            <span className="font-mono text-lg font-bold">{g.label}</span>
+                            <span className="text-sm font-semibold">{g.sheets.length} {t('sheets')}</span>
+                            <span className="text-xs text-muted-foreground">{t(SIDES_HINT[g.label])}</span>
+                          </div>
+                          <div className="mt-1 text-sm font-mono text-muted-foreground">
+                            {t('sidesSheets')}: {formatNumberRanges(g.sheets.map(s => s.sheetNumber))}
+                          </div>
+                          {g.label === '4/1' && (
+                            <div className="text-xs text-muted-foreground">
+                              {t('sidesFrontBack').replace('{f}', front.length ? formatNumberRanges(front) : '—').replace('{b}', back.length ? formatNumberRanges(back) : '—')}
+                            </div>
+                          )}
+                          <SheetPageList
+                            label={t('sheetPagesLabel')}
+                            hint={t('pitstopHint')}
+                            pages={pages}
+                            borderClass={color ? 'border-orange-500/20' : 'border-emerald-500/20'}
+                            copyKey={`sides-${g.label}`}
+                            copiedListKey={copiedListKey}
+                            onCopy={copyPitstopList}
+                            copyLabel={t('apfillCopyList')}
+                            copiedLabel={t('apfillCopied')}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {apfillOnly && offSizePages.length > 0 && (
                 <Alert className="border-amber-500/50 bg-amber-500/5">
                   <AlertTriangle className="h-4 w-4 text-amber-500" />
@@ -1127,6 +1183,22 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       bwPairs: bwPairsStr,
                       insertionGuide,
                       insertionString: insertionGuide.map(e => `${e.afterBwPage}/${e.insertCount}/`).join(', '),
+                      bindingLabel: t(({ 'perfect': 'perfect', 'perfect-sawing': 'perfectSawing', 'hardcover': 'hardcover', 'saddle-stitch': 'saddleStitch', 'free-bind': 'freeBind', 'spiral': 'spiral' } as const)[binding]),
+                      sides: sidesGroups.map(g => {
+                        const front = g.sheets.filter(s => s.colorSide === 'front').map(s => s.sheetNumber);
+                        const back = g.sheets.filter(s => s.colorSide === 'back').map(s => s.sheetNumber);
+                        return {
+                          label: g.label,
+                          hint: t(SIDES_HINT[g.label]),
+                          count: g.sheets.length,
+                          sheets: formatNumberRanges(g.sheets.map(s => s.sheetNumber)),
+                          pages: pitstopRanges(g.sheets.flatMap(s => s.pages).filter(p => p <= effectivePageCount)),
+                          frontBack: g.label === '4/1'
+                            ? t('sidesFrontBack').replace('{f}', front.length ? formatNumberRanges(front) : '—').replace('{b}', back.length ? formatNumberRanges(back) : '—')
+                            : undefined,
+                        };
+                      }),
+                      t,
                     });
                     } finally {
                       setExporting(null);

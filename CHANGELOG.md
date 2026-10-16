@@ -8,6 +8,28 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v2.6 — 2026-10-16
+
+- **Color Whisperer: sheet sides as 4/4 · 4/1 · 1/1** (asked for by users).
+  Each sheet is read front / back: a perfect-bound leaf is odd page front, even
+  page back; a saddle or sewn sheet carries its outer pair on the front and its
+  inner pair on the back. A last leaf with nothing behind it reads 4/0 or 1/0.
+  Every group shows its sheets, which side carries the colour for 4/1, and the
+  pages with a PitStop Copy button. 4/4 + 4/1 + 4/0 is exactly the COLOR split
+  (`src/lib/sheetSides.ts`, tested against the split on every binding).
+- **The analysis report, redesigned.**
+  - Header: Imposinator logo, title, file, pages, binding, date; Birograf logo top
+    right.
+  - Number tiles: sheets, colour, black only, 4/4, 4/1, 1/1.
+  - A 4/4 · 4/1 · 1/1 table.
+  - Colour-coded COLOR and BW blocks.
+  - The Fiery guide as a real table kept on one page.
+  - "Page n / N" footer. In the app's language (was English only).
+- **Fixed: the Birograf logo was squashed.** Its 747 × 330 artwork was forced into a
+  25 × 8 mm box, and the 903 × 742 robot into a square. Both are now placed by their
+  real proportions.
+- **Report size: 3.7 MB → 0.28 MB.** Each logo is embedded once, not once per page.
+
 ## v2.5 — 2026-10-02
 
 - **Sheets are laid out symmetrically, the ImpoZilla way** (dk: "we always try

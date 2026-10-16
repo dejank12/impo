@@ -4,6 +4,7 @@ import { installReportFont } from './pdfFont';
 import imposinatorLogoUrl from '@/assets/imposinator_logo.png';
 import birografLogoUrl from '@/assets/birograf_logo.png';
 import { SheetColorResult, BindingType } from './types';
+import type { TranslationKey } from './translations';
 
 export function downloadBlob(data: Uint8Array | ArrayBuffer, filename: string, mime = 'application/pdf') {
   const blob = new Blob([data instanceof ArrayBuffer ? data : (data as any).buffer ?? data], { type: mime });
@@ -43,10 +44,21 @@ export async function splitPdfByColor(
   };
 }
 
+export interface SidesRow {
+  label: string;        // '4/4', '4/1', '1/1', '4/0', '1/0'
+  hint: string;         // 'colour on both sides' …
+  count: number;
+  sheets: string;       // sheet ranges
+  pages: string;        // PitStop page list
+  frontBack?: string;   // 4/1 only: which sheets carry colour on which side
+}
+
 interface AnalysisData {
   fileName: string;
   totalPages: number;
   binding: BindingType;
+  /** The binding as the operator reads it, in the app's language. */
+  bindingLabel: string;
   colorSheetCount: number;
   bwSheetCount: number;
   totalSheets: number;
@@ -61,6 +73,10 @@ interface AnalysisData {
   bwPairs: string;
   insertionGuide: { afterBwPage: number; insertCount: number }[];
   insertionString: string;
+  /** 4/4 · 4/1 · 1/1 groups, in press order (v2.6). */
+  sides: SidesRow[];
+  /** Translator for the report's own labels (the app's language). */
+  t: (key: TranslationKey) => string;
 }
 
 async function loadImageAsBase64(url: string): Promise<string> {
@@ -74,7 +90,25 @@ async function loadImageAsBase64(url: string): Promise<string> {
   });
 }
 
+type RGB = [number, number, number];
+const RED: RGB = [218, 30, 40];       // Birograf red
+const INK: RGB = [36, 36, 36];
+const MUTED: RGB = [112, 112, 112];
+const LINE: RGB = [224, 224, 224];
+const ORANGE: RGB = [234, 88, 12];
+const ORANGE_SOFT: RGB = [255, 243, 235];
+const GREEN: RGB = [22, 145, 74];
+const GREEN_SOFT: RGB = [236, 249, 241];
+const GREY_SOFT: RGB = [245, 245, 245];
+
+/**
+ * Color Whisperer report, redesigned 2026-10-16 (dk: "it's ugly, put the logo,
+ * the Birograf logo is deformed"). Both logos are now placed by their real
+ * aspect ratio — the old footer forced the 747 × 330 Birograf artwork into a
+ * 25 × 8 mm box and the 903 × 742 robot into a square.
+ */
 export async function exportAnalysisPdf(data: AnalysisData) {
+  const t = data.t;
   const [imposinatorLogo, birografLogo] = await Promise.all([
     loadImageAsBase64(imposinatorLogoUrl).catch(() => ''),
     loadImageAsBase64(birografLogoUrl).catch(() => ''),
@@ -84,98 +118,207 @@ export async function exportAnalysisPdf(data: AnalysisData) {
   // Serbian file names reach this report; see pdfFont.ts for why that matters.
   const font = await installReportFont(doc);
   const W = doc.internal.pageSize.getWidth();
-  const margin = 15;
-  const contentW = W - margin * 2;
-  let y = margin;
+  const H = doc.internal.pageSize.getHeight();
+  const M = 15;
+  const CW = W - 2 * M;
+  const FOOT = 18;                 // reserved at the bottom of every page
+  let y = M;
 
-  const addLine = (text: string, fontSize = 10, bold = false) => {
-    if (y > 270) {
-      doc.addPage();
-      y = margin;
-    }
-    doc.setFontSize(fontSize);
-    doc.setFont(font.family, bold ? 'bold' : 'normal');
-    const lines = doc.splitTextToSize(font.text(text), contentW);
-    doc.text(lines, margin, y);
-    y += lines.length * fontSize * 0.4 + 2;
+  const color = (c: RGB) => doc.setTextColor(c[0], c[1], c[2]);
+  const fill = (c: RGB) => doc.setFillColor(c[0], c[1], c[2]);
+  const draw = (c: RGB) => doc.setDrawColor(c[0], c[1], c[2]);
+  const style = (s: 'normal' | 'bold' | 'italic', size: number, c: RGB = INK) => {
+    doc.setFont(font.family, s); doc.setFontSize(size); color(c);
+  };
+  const text = (s: string, x: number, yy: number, opts?: Parameters<typeof doc.text>[3]) => doc.text(font.text(s), x, yy, opts);
+  const wrap = (s: string, w: number): string[] => doc.splitTextToSize(font.text(s || '—'), w);
+  const lineH = (size: number) => size * 0.42;
+
+  /** Place an image inside a box WITHOUT stretching it. Returns the drawn width. */
+  const logo = (img: string, x: number, yy: number, maxW: number, maxH: number, align: 'left' | 'right' = 'left') => {
+    if (!img) return 0;
+    try {
+      const p = doc.getImageProperties(img);
+      const s = Math.min(maxW / p.width, maxH / p.height);
+      const w = p.width * s, h = p.height * s;
+      // The alias embeds each logo ONCE however often it is drawn (header +
+      // every footer); without it the report was 3.7 MB.
+      const alias = img === imposinatorLogo ? 'imposinator-logo' : 'birograf-logo';
+      doc.addImage(img, 'PNG', align === 'right' ? x - w : x, yy + (maxH - h) / 2, w, h, alias, 'FAST');
+      return w;
+    } catch { return 0; }
   };
 
-  const addGap = (h = 4) => { y += h; };
+  const ensure = (need: number) => {
+    if (y + need > H - FOOT) { doc.addPage(); y = M; }
+  };
 
-  // Title
-  addLine('Color Whisperer — Ink Analysis Report', 16, true);
-  addGap(6);
+  const section = (title: string, accent: RGB) => {
+    ensure(18);
+    y += 4;
+    fill(accent); doc.rect(M, y - 3.8, 1.2, 5, 'F');
+    style('bold', 11.5); text(title, M + 3.5, y);
+    y += 7;
+  };
 
-  // Summary
-  addLine(`File: ${data.fileName}`, 10);
-  addLine(`Pages: ${data.totalPages}    Binding: ${data.binding}`, 10);
-  addLine(`Total sheets: ${data.totalSheets}    Color: ${data.colorSheetCount}    K-only: ${data.bwSheetCount}`, 10);
-  addGap(6);
+  /** A label/value block with a coloured edge — the two splits. */
+  const splitBox = (title: string, count: number, accent: RGB, soft: RGB, rows: [string, string][]) => {
+    const inner = CW - 8;
+    const body = rows.map(([k, v]) => ({ k, lines: wrap(v, inner) }));
+    const h = 9 + body.reduce((a, r) => a + 4 + r.lines.length * lineH(9.5) + 1.5, 0);
+    ensure(h + 3);
+    fill(soft); doc.roundedRect(M, y, CW, h, 1.5, 1.5, 'F');
+    fill(accent); doc.rect(M, y, 1.4, h, 'F');
+    style('bold', 11, accent); text(title, M + 5, y + 6.2);
+    style('bold', 11, INK); text(String(count), M + CW - 4, y + 6.2, { align: 'right' });
+    let yy = y + 11;
+    for (const r of body) {
+      style('bold', 7.5, MUTED); text(r.k.toUpperCase(), M + 5, yy);
+      yy += 3.8;
+      style('normal', 9.5); doc.text(r.lines, M + 5, yy);
+      yy += r.lines.length * lineH(9.5) + 1.5;
+    }
+    y += h + 4;
+  };
 
-  // Sheet ranges
-  addLine('Color sheets', 11, true);
-  addLine(data.colorSheetRanges || '—');
-  addLine('Pages on those sheets (PitStop):', 9, true);
-  addLine(data.colorSheetPages || '—', 9);
-  addGap();
-  addLine('K-only sheets', 11, true);
-  addLine(data.bwSheetRanges || '—');
-  addLine('Pages on those sheets (PitStop):', 9, true);
-  addLine(data.bwSheetPages || '—', 9);
-  addGap(6);
+  // ── Header ────────────────────────────────────────────────────────────
+  const robotW = logo(imposinatorLogo, M, y - 2, 30, 25);
+  const tx = M + (robotW ? robotW + 5 : 0);
+  logo(birografLogo, W - M, y, 36, 13, 'right');
+  style('bold', 20, RED); text('Color Whisperer', tx, y + 7);
+  style('normal', 11, MUTED); text(t('reportTitle'), tx, y + 13);
+  style('bold', 9.5); text(wrap(data.fileName, W - M - 42 - tx)[0] ?? '', tx, y + 19.5);
+  y += 26;
+  draw(RED); doc.setLineWidth(0.6); doc.line(M, y, W - M, y);
+  y += 5;
+  const now = new Date();
+  const meta = [
+    `${t('reportPages')}: ${data.totalPages}`,
+    `${t('reportBinding')}: ${data.bindingLabel}`,
+    `${t('reportDate')}: ${now.toLocaleDateString('sr-Latn-RS')} ${now.toLocaleTimeString('sr-Latn-RS', { hour: '2-digit', minute: '2-digit' })}`,
+  ];
+  style('normal', 9, MUTED); text(meta.join('     ·     '), M, y);
+  y += 6;
 
-  // Pages
-  addLine('Color pages', 11, true);
-  addLine(data.colorPages || '—');
-  addGap();
-  addLine('Color page PAIRS', 11, true);
-  addLine(data.colorPairs || '—');
-  addGap();
-  addLine('BW pages', 11, true);
-  addLine(data.bwPages || '—');
-  addGap();
-  addLine('BW page PAIRS', 11, true);
-  addLine(data.bwPairs || '—');
-  addGap(6);
+  // ── Tiles ─────────────────────────────────────────────────────────────
+  const tiles: { v: number; k: string; c: RGB; soft: RGB }[] = [
+    { v: data.totalSheets, k: t('reportSheets'), c: INK, soft: GREY_SOFT },
+    { v: data.colorSheetCount, k: t('reportColor'), c: ORANGE, soft: ORANGE_SOFT },
+    { v: data.bwSheetCount, k: t('reportKOnly'), c: GREEN, soft: GREEN_SOFT },
+    ...data.sides.map(s => ({ v: s.count, k: s.label, c: s.label.startsWith('4') ? ORANGE : GREEN, soft: GREY_SOFT })),
+  ];
+  const gap = 3;
+  const tw = (CW - gap * (tiles.length - 1)) / tiles.length;
+  tiles.forEach((tile, i) => {
+    const x = M + i * (tw + gap);
+    fill(tile.soft); doc.roundedRect(x, y, tw, 19, 1.5, 1.5, 'F');
+    style('bold', 17, tile.c); text(String(tile.v), x + tw / 2, y + 10, { align: 'center' });
+    style(tile.k.includes('/') ? 'bold' : 'normal', 8, tile.k.includes('/') ? INK : MUTED);
+    text(tile.k, x + tw / 2, y + 15.5, { align: 'center' });
+  });
+  y += 25;
 
-  // Fiery insertion guide
-  if (data.insertionGuide.length > 0) {
-    addLine('Fiery Insertion Guide', 11, true);
-    addGap(2);
-    addLine('#     After BW page     Insert', 9, true);
-    data.insertionGuide.forEach((entry, i) => {
-      addLine(`${String(i + 1).padStart(2)}    ${String(entry.afterBwPage).padStart(10)}          ${entry.insertCount} ${entry.insertCount === 1 ? 'page' : 'pages'}`, 9);
-    });
-    addGap(4);
-    addLine('Summary string:', 9, true);
-    addLine(data.insertionString, 9);
+  // ── Sheet sides table ─────────────────────────────────────────────────
+  if (data.sides.length) {
+    section(t('sidesTitle'), RED);
+    style('normal', 8.5, MUTED); text(t('sidesLead'), M, y); y += 5;
+    const cols = [18, 14, 58, CW - 18 - 14 - 58];   // label | count | sheets | pages
+    const head = ['', t('reportCount'), t('reportSheetList'), t('reportPitstop')];
+    ensure(8);
+    fill(GREY_SOFT); doc.rect(M, y - 4, CW, 6.5, 'F');
+    style('bold', 8, MUTED);
+    let cx = M + 2;
+    head.forEach((h, i) => { text(h, cx, y); cx += cols[i]; });
+    y += 4.5;
+    for (const r of data.sides) {
+      const sheetsTxt = r.frontBack ? `${r.sheets}\n${r.frontBack}` : r.sheets;
+      const sheetLines = doc.splitTextToSize(font.text(sheetsTxt), cols[2] - 3);
+      const pageLines = doc.splitTextToSize(font.text(r.pages || '—'), cols[3] - 2);
+      const rows = Math.max(2, sheetLines.length, pageLines.length);
+      const h = rows * lineH(9) + 4;
+      ensure(h);
+      const accent = r.label.startsWith('4') ? ORANGE : GREEN;
+      fill(accent); doc.rect(M, y - 1, 1, h - 1.5, 'F');
+      style('bold', 12, accent); text(r.label, M + 2.5, y + 4);
+      style('normal', 7, MUTED); doc.text(doc.splitTextToSize(font.text(r.hint), cols[0] + cols[1] - 6), M + 2.5, y + 8);
+      style('bold', 10); text(String(r.count), M + cols[0] + 2, y + 4);
+      style('normal', 9); doc.text(sheetLines, M + cols[0] + cols[1] + 2, y + 4);
+      doc.text(pageLines, M + cols[0] + cols[1] + cols[2] + 2, y + 4);
+      y += h;
+      draw(LINE); doc.setLineWidth(0.2); doc.line(M, y - 1, W - M, y - 1);
+      y += 1.5;
+    }
+    y += 2;
   }
 
-  // Draw branded footer on every page
-  const pageCount = (doc as any).internal.getNumberOfPages();
+  // ── The two splits ────────────────────────────────────────────────────
+  section(`${t('reportColorSplit')} / ${t('reportBwSplit')}`, RED);
+  splitBox(t('reportColorSplit'), data.colorSheetCount, ORANGE, ORANGE_SOFT, [
+    [t('reportSheetList'), data.colorSheetRanges],
+    [t('reportPitstop'), data.colorSheetPages],
+  ]);
+  splitBox(t('reportBwSplit'), data.bwSheetCount, GREEN, GREEN_SOFT, [
+    [t('reportSheetList'), data.bwSheetRanges],
+    [t('reportPitstop'), data.bwSheetPages],
+  ]);
+
+  // ── Per page ──────────────────────────────────────────────────────────
+  section(t('reportPerPage'), RED);
+  for (const [k, v] of [
+    [t('reportColorPages'), data.colorPages],
+    [t('reportColorPairs'), data.colorPairs],
+    [t('reportBwPages'), data.bwPages],
+    [t('reportBwPairs'), data.bwPairs],
+  ] as [string, string][]) {
+    const lines = wrap(v, CW - 46);
+    ensure(lines.length * lineH(9) + 3);
+    style('bold', 8.5, MUTED); text(k, M, y);
+    style('normal', 9); doc.text(lines, M + 46, y);
+    y += lines.length * lineH(9) + 2.5;
+  }
+
+  // ── Fiery ─────────────────────────────────────────────────────────────
+  if (data.insertionGuide.length > 0) {
+    // Keep the guide in one piece when it fits on a page: a table whose last
+    // rows sit alone on the next page, with no heading, is easy to misread.
+    const guideH = 18 + 6.5 + data.insertionGuide.length * 5.6 + 2 + wrap(data.insertionString, CW - 8).length * lineH(9) + 12;
+    if (guideH <= H - FOOT - M) ensure(guideH);
+    section(t('reportFiery'), RED);
+    const c1 = 14, c2 = 50;
+    ensure(8);
+    fill(GREY_SOFT); doc.rect(M, y - 4, CW, 6.5, 'F');
+    style('bold', 8, MUTED);
+    text('#', M + 2, y); text(t('reportFieryAfter'), M + c1, y); text(t('reportFieryInsert'), M + c1 + c2, y);
+    y += 5;
+    data.insertionGuide.forEach((e, i) => {
+      ensure(6);
+      if (i % 2 === 1) { fill([250, 250, 250]); doc.rect(M, y - 4, CW, 5.6, 'F'); }
+      style('normal', 9, MUTED); text(String(i + 1), M + 2, y);
+      style('bold', 9.5); text(String(e.afterBwPage), M + c1, y);
+      style('normal', 9.5); text(`${e.insertCount}`, M + c1 + c2, y);
+      y += 5.6;
+    });
+    y += 2;
+    const lines = wrap(data.insertionString, CW - 8);
+    ensure(lines.length * lineH(9) + 12);
+    fill(GREY_SOFT); doc.roundedRect(M, y, CW, lines.length * lineH(9) + 10, 1.5, 1.5, 'F');
+    style('bold', 7.5, MUTED); text(t('reportFieryString').toUpperCase(), M + 4, y + 4.5);
+    style('normal', 9); doc.text(lines, M + 4, y + 8.5);
+    y += lines.length * lineH(9) + 12;
+  }
+
+  // ── Footer on every page ──────────────────────────────────────────────
+  const pageCount = (doc as unknown as { internal: { getNumberOfPages(): number } }).internal.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
-    const footerY = 279;
-    // Separator line
-    doc.setDrawColor(180);
-    doc.setLineWidth(0.3);
-    doc.line(margin, footerY - 4, W - margin, footerY - 4);
-    // Left: Imposinator logo + text
-    if (imposinatorLogo) {
-      try { doc.addImage(imposinatorLogo, 'PNG', margin, footerY - 3, 8, 8); } catch {}
-    }
-    doc.setFontSize(7);
-    doc.setFont(font.family, 'bold');
-    doc.setTextColor(80);
-    doc.text('BiroGraf Imposinator', margin + 10, footerY + 1);
-    doc.setFont(font.family, 'italic');
-    doc.setFontSize(6);
-    doc.text('Hasta la vista, waste.', margin + 10, footerY + 4);
-    // Right: BiroGraf logo
-    if (birografLogo) {
-      try { doc.addImage(birografLogo, 'PNG', W - margin - 25, footerY - 3, 25, 8); } catch {}
-    }
-    doc.setTextColor(0);
+    const fy = H - 12;
+    draw(LINE); doc.setLineWidth(0.3); doc.line(M, fy - 3, W - M, fy - 3);
+    const rw = logo(imposinatorLogo, M, fy - 1.5, 9, 8);
+    style('bold', 7.5, INK); text('BiroGraf Imposinator', M + rw + 2.5, fy + 1.8);
+    style('italic', 6.5, MUTED); text('Hasta la vista, waste.', M + rw + 2.5, fy + 5);
+    style('normal', 7.5, MUTED);
+    text(t('reportPage').replace('{n}', String(i)).replace('{total}', String(pageCount)), W / 2, fy + 3, { align: 'center' });
+    logo(birografLogo, W - M, fy - 1, 20, 7, 'right');
   }
 
   const pdfBytes = doc.output('arraybuffer');

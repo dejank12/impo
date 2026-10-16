@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 213 tests — MUST stay green
+npm test         # vitest, 219 tests — MUST stay green
 npm run lint
 ```
 
@@ -262,6 +262,14 @@ A staleness banner (`:754`) compares `lastCalcParams` to current inputs.
   0:06 during a run that took 17 s.
 - **Ghostscript `inkcov` was tried and rejected** — black generation/UCR inflated K ~4× on
   RGB-source pages. Do not reintroduce the gs path.
+
+### Sheet sides: 4/4 · 4/1 · 1/1 (v2.6)
+`classifySheetSides` (`src/lib/sheetSides.ts`) reads each composed sheet front/back: 4-page
+sheets = outer pair front, inner pair back (same model as `composeSides`); 2-page leaves = lower
+page front; a lone page = 4/0 or 1/0. A side is colour when any page on it is — so the
+4-groups are exactly the COLOR split (test). The report (`exportAnalysisPdf`) takes a `t` and
+the grouped rows; logos go through its `logo()` helper, which keeps the aspect ratio and embeds
+each image once by alias — never `addImage` with a fixed w × h box.
 
 ### Two page lists, and only one of them is the one to print
 `colorPages` / `bwPages` are the **per-page ink flags** — useful for judging the
