@@ -5,6 +5,7 @@ import imposinatorLogoUrl from '@/assets/imposinator_logo.png';
 import birografLogoUrl from '@/assets/birograf_logo.png';
 import { SheetColorResult, BindingType } from './types';
 import type { TranslationKey } from './translations';
+import type { CoverageSummary, Cmyk } from './coverageSummary';
 
 export function downloadBlob(data: Uint8Array | ArrayBuffer, filename: string, mime = 'application/pdf') {
   const blob = new Blob([data instanceof ArrayBuffer ? data : (data as any).buffer ?? data], { type: mime });
@@ -75,6 +76,8 @@ interface AnalysisData {
   insertionString: string;
   /** 4/4 · 4/1 · 1/1 groups, in press order (v2.6). */
   sides: SidesRow[];
+  /** Ink coverage — the same figures as the screen (summariseCoverage). */
+  coverage?: CoverageSummary | null;
   /** Translator for the report's own labels (the app's language). */
   t: (key: TranslationKey) => string;
 }
@@ -100,6 +103,12 @@ const ORANGE_SOFT: RGB = [255, 243, 235];
 const GREEN: RGB = [22, 145, 74];
 const GREEN_SOFT: RGB = [236, 249, 241];
 const GREY_SOFT: RGB = [245, 245, 245];
+// Process colours for the coverage figures (text-safe shades).
+const CYAN: RGB = [0, 140, 200];
+const MAGENTA: RGB = [210, 0, 120];
+const YELLOW: RGB = [190, 150, 0];
+const YELLOW_BAR: RGB = [245, 200, 0];
+const LINE_TEXT: RGB = [190, 190, 190];
 
 /**
  * Color Whisperer report, redesigned 2026-10-16 (dk: "it's ugly, put the logo,
@@ -251,6 +260,61 @@ export async function exportAnalysisPdf(data: AnalysisData) {
     y += 2;
   }
 
+  // ── Ink coverage ──────────────────────────────────────────────────────
+  const cov = data.coverage;
+  if (cov) {
+    section(t('reportCoverage'), RED);
+    style('normal', 8.5, MUTED); text(t('reportCoverageLead'), M, y); y += 5;
+    // Five tiles: C, M, Y, K, total — the averages over all pages.
+    const ch: { k: string; v: number; c: RGB; bar: RGB }[] = [
+      { k: 'C', v: cov.all.cyan, c: CYAN, bar: CYAN },
+      { k: 'M', v: cov.all.magenta, c: MAGENTA, bar: MAGENTA },
+      { k: 'Y', v: cov.all.yellow, c: YELLOW, bar: YELLOW_BAR },
+      { k: 'K', v: cov.all.black, c: INK, bar: INK },
+      { k: t('reportTotal'), v: cov.all.total, c: RED, bar: RED },
+    ];
+    ensure(24);
+    const cw2 = (CW - 3 * 4) / 5;
+    ch.forEach((c, i) => {
+      const x = M + i * (cw2 + 3);
+      fill(GREY_SOFT); doc.roundedRect(x, y, cw2, 19, 1.5, 1.5, 'F');
+      // A meter, not a stray mark: grey track, filled share of 100 % (400 % for the total).
+      const bw = cw2 - 8;
+      fill(LINE); doc.roundedRect(x + 4, y + 16.2, bw, 1.4, 0.7, 0.7, 'F');
+      fill(c.bar); doc.roundedRect(x + 4, y + 16.2, Math.max(1.4, bw * Math.min(1, c.v / (i === 4 ? 400 : 100))), 1.4, 0.7, 0.7, 'F');
+      style('bold', 15, c.c); text(`${c.v.toFixed(1)}%`, x + cw2 / 2, y + 8.5, { align: 'center' });
+      style('bold', 8, MUTED); text(c.k, x + cw2 / 2, y + 13.2, { align: 'center' });
+    });
+    y += 24;
+    // Colour pages vs black-only pages, side by side in one small table.
+    const rows: [string, Cmyk | null][] = [
+      [t('reportCoverageAll'), cov.all], [t('reportCoverageColor'), cov.color], [t('reportCoverageBw'), cov.bw],
+    ];
+    const colX = [M + 2, M + 62, M + 84, M + 106, M + 128, M + 156];
+    ensure(8 + rows.length * 6);
+    fill(GREY_SOFT); doc.rect(M, y - 4, CW, 6.5, 'F');
+    style('bold', 8, MUTED);
+    ['', 'C', 'M', 'Y', 'K', t('reportTotal')].forEach((h, i) => text(h, colX[i], y));
+    y += 5.5;
+    for (const [label, v] of rows) {
+      if (!v) continue;
+      style('bold', 9); text(label, colX[0], y);
+      style('normal', 9.5);
+      color(CYAN); text(v.cyan.toFixed(2), colX[1], y);
+      color(MAGENTA); text(v.magenta.toFixed(2), colX[2], y);
+      color(YELLOW); text(v.yellow.toFixed(2), colX[3], y);
+      color(INK); text(v.black.toFixed(2), colX[4], y);
+      style('bold', 9.5, RED); text(`${v.total.toFixed(2)} %`, colX[5], y);
+      y += 6;
+    }
+    if (cov.heaviest) {
+      style('normal', 8.5, MUTED);
+      text(t('reportCoverageHeaviest').replace('{page}', String(cov.heaviest.page)).replace('{total}', cov.heaviest.total.toFixed(1)), M, y + 1);
+      y += 6;
+    }
+    y += 2;
+  }
+
   // ── The two splits ────────────────────────────────────────────────────
   section(`${t('reportColorSplit')} / ${t('reportBwSplit')}`, RED);
   splitBox(t('reportColorSplit'), data.colorSheetCount, ORANGE, ORANGE_SOFT, [
@@ -305,6 +369,33 @@ export async function exportAnalysisPdf(data: AnalysisData) {
     style('bold', 7.5, MUTED); text(t('reportFieryString').toUpperCase(), M + 4, y + 4.5);
     style('normal', 9); doc.text(lines, M + 4, y + 8.5);
     y += lines.length * lineH(9) + 12;
+  }
+
+  // ── Appendix: coverage per page ───────────────────────────────────────
+  if (cov && cov.pages.length) {
+    doc.addPage(); y = M;
+    section(t('reportCoveragePerPage'), RED);
+    const cx = [M + 2, M + 16, M + 46, M + 66, M + 86, M + 106, M + 126, M + 150];
+    const head = () => {
+      fill(GREY_SOFT); doc.rect(M, y - 4, CW, 6.5, 'F');
+      style('bold', 8, MUTED);
+      [t('reportCovPage'), t('reportCovType'), 'C', 'M', 'Y', 'K', t('reportTotal'), t('reportCovArea')].forEach((h, i) => text(h, cx[i], y));
+      y += 5.2;
+    };
+    head();
+    cov.pages.forEach((p, i) => {
+      if (y + 5 > H - FOOT) { doc.addPage(); y = M + 4; head(); }
+      if (i % 2 === 1) { fill([250, 250, 250]); doc.rect(M, y - 3.7, CW, 4.9, 'F'); }
+      style('bold', 8.5); text(String(p.page), cx[0], y);
+      style('normal', 8, p.isColor ? ORANGE : GREEN); text(p.isColor ? t('reportColor') : t('reportKOnly'), cx[1], y);
+      style('normal', 8.5);
+      // Zeros greyed so the real values stand out.
+      const ch = (v: number, c: RGB, x: number) => { color(v === 0 ? LINE_TEXT : c); text(v.toFixed(2), x, y); };
+      ch(p.cyan, CYAN, cx[2]); ch(p.magenta, MAGENTA, cx[3]); ch(p.yellow, YELLOW, cx[4]); ch(p.black, INK, cx[5]);
+      style('bold', 8.5); text(p.total.toFixed(2), cx[6], y);
+      style('normal', 8.5, MUTED); text(p.inkedArea !== undefined ? `${p.inkedArea.toFixed(1)} %` : '—', cx[7], y);
+      y += 4.9;
+    });
   }
 
   // ── Footer on every page ──────────────────────────────────────────────

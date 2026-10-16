@@ -19,6 +19,7 @@ import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetC
 import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
 import { pagesOfSheets, pitstopRanges } from '@/lib/pageLists';
 import { classifySheetSides, groupBySides, type SidesLabel } from '@/lib/sheetSides';
+import { summariseCoverage } from '@/lib/coverageSummary';
 import { planSignatures } from '@/lib/signatureSpread';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
@@ -478,30 +479,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     [kOnlyCandidates]
   );
 
-  const avgCoverage = useMemo(() => {
-    if (!pageResults || pageResults.length === 0) return null;
-    let c = 0, m = 0, y = 0, k = 0, n = 0;
-    for (const p of pageResults) {
-      if (
-        p.cyan === undefined &&
-        p.magenta === undefined &&
-        p.yellow === undefined &&
-        p.black === undefined &&
-        p.kInk === undefined
-      ) continue;
-      c += p.cyan ?? 0;
-      m += p.magenta ?? 0;
-      y += p.yellow ?? 0;
-      k += p.black ?? (p.kInk !== undefined ? p.kInk * 100 : 0);
-      n++;
-    }
-    if (n === 0) return null;
-    const cyan = c / n;
-    const magenta = m / n;
-    const yellow = y / n;
-    const black = k / n;
-    return { cyan, magenta, yellow, black, total: cyan + magenta + yellow + black };
-  }, [pageResults]);
+  // Shared with the report (v2.7): the screen and the PDF quote one average.
+  const coverage = useMemo(() => summariseCoverage(pageResults), [pageResults]);
+  const avgCoverage = coverage?.all ?? null;
 
   // Reset dismiss when new analysis runs
   useEffect(() => {
@@ -1198,6 +1178,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                             : undefined,
                         };
                       }),
+                      coverage,
                       t,
                     });
                     } finally {

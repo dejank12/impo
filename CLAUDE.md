@@ -40,7 +40,7 @@ is client-side and persisted to **localStorage**.
 npm install
 npm run dev      # Vite on port 8080  (9300/5180 = WO app, 9400/5190 = rk-bundle — don't reuse)
 npm run build
-npm test         # vitest, 219 tests — MUST stay green
+npm test         # vitest, 222 tests — MUST stay green
 npm run lint
 ```
 
@@ -262,6 +262,10 @@ A staleness banner (`:754`) compares `lastCalcParams` to current inputs.
   0:06 during a run that took 17 s.
 - **Ghostscript `inkcov` was tried and rejected** — black generation/UCR inflated K ~4× on
   RGB-source pages. Do not reintroduce the gs path.
+
+### Coverage figures (v2.7)
+`summariseCoverage` (`src/lib/coverageSummary.ts`) is the ONLY place the averages are computed —
+the screen's average card and the report both read it. Don't re-average in a component.
 
 ### Sheet sides: 4/4 · 4/1 · 1/1 (v2.6)
 `classifySheetSides` (`src/lib/sheetSides.ts`) reads each composed sheet front/back: 4-page

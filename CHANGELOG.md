@@ -8,6 +8,16 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v2.7 — 2026-10-16
+
+- **Ink coverage in the Color Whisperer report.**
+  - A coverage section: average C, M, Y, K and total as tiles with meters, the
+    same averages split into all / colour / black-only pages, and the heaviest page.
+  - An appendix with every page's C, M, Y, K, total and inked area; the header
+    repeats on each page and zeros are greyed.
+- **One source for the averages:** `src/lib/coverageSummary.ts` (tested) feeds both
+  the screen's "Average ink coverage" and the report, so they cannot disagree.
+
 ## v2.6 — 2026-10-16
 
 - **Color Whisperer: sheet sides as 4/4 · 4/1 · 1/1** (asked for by users).
