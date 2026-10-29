@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings } from './types';
-import { OptimizationSuggestion, calcInterGaps, PERFECT_SPINE_GAP_MM, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
+import { OptimizationSuggestion, calcInterGaps, pagesPerProduction, productionShape, getGutter, PERFECT_SPINE_GAP_MM, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
 import { layoutSheet, layoutMixedSheet } from './sheetGeometry';
 import { installReportFont } from './pdfFont';
 import { Lang, TranslationKey, translations } from './translations';
@@ -40,6 +40,12 @@ interface ExportData {
   coverSettings?: CoverSettings;
   /** An applied packing option ("Use this"), one line — printed under the block. */
   packingNote?: string | null;
+  /** What the applied option asks of the file ("≥ 3 mm …"), if anything. */
+  packingNeeds?: string | null;
+  /** The applied option is a mixed-orientation layout: it, not the grid, is the result. */
+  packingMixed?: boolean;
+  /** Binding the block is LAID OUT as ('free-bind' when singles). */
+  layoutBinding?: BindingType;
 }
 
 const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
@@ -151,7 +157,8 @@ export async function exportResultsPdf(data: ExportData) {
   const h = data.pdfHeight;
   const b = data.bleed;
   const blockLines: string[] = [];
-  switch (data.binding) {
+  const laidOutAs = data.layoutBinding ?? data.binding;
+  switch (laidOutAs) {
     case 'perfect':
       blockLines.push(`Wr = 2 x Wpdf + ${PERFECT_SPINE_GAP_MM} + 2 x bleed = 2 x ${w} + ${PERFECT_SPINE_GAP_MM} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`);
       blockLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`);
@@ -174,7 +181,7 @@ export async function exportResultsPdf(data: ExportData) {
     y += 5;
   }
 
-  labelValue(t('pdfRealBlockSize'), `${data.wrBlock.toFixed(1)} x ${data.hrBlock.toFixed(1)} mm`);
+  labelValue(t('pdfRealBlockSize'), `${data.wrBlock.toFixed(1)} x ${data.hrBlock.toFixed(1)} mm${laidOutAs !== data.binding ? ` — ${t('pdfSinglesNote')}` : ''}`);
   y += 3;
 
   // --- Signature ---
@@ -405,12 +412,27 @@ export async function exportResultsPdf(data: ExportData) {
     y += sh + 6;
   };
 
-  const drawResult = (title: string, result: ImpositionResult, wr: number, hr: number, suggestions: OptimizationSuggestion[]) => {
+  /** "4 pairs = 8 pages per sheet" — a production of a pair or spread carries
+   *  two pages; the report used to call 4 pairs "4 pages". */
+  const perSheetText = (result: ImpositionResult, layout: BindingType) => {
+    const ppp = result.pagesPerProduction ?? (result.singles ? 1 : pagesPerProduction(layout));
+    const n = result.totalPagesPerSheet;
+    if (ppp === 1) return `${n} ${t('pdfPagesPerSheet')}`;
+    const kind = productionShape(layout).kind === 'pair' ? 'perSheetPairs' : 'perSheetSpreads';
+    return `${t(kind).replace('{n}', String(n)).replace('{p}', String(n * ppp))} (${t('pdfPagesPerSheet')})`;
+  };
+  const choiceLines = () => {
+    if (data.packingNote) labelValue(t('pdfChoice'), data.packingNote);
+    if (data.packingNeeds) labelValue(t('pdfChoiceNeeds'), data.packingNeeds);
+  };
+
+  const drawResult = (title: string, result: ImpositionResult, wr: number, hr: number, suggestions: OptimizationSuggestion[], layout: BindingType = data.binding, showChoice = false) => {
     sectionTitle(title);
+    if (showChoice) choiceLines();
     labelValue(t('pdfDevice'), result.device.name);
     labelValue(t('pdfSheet'), `${result.paper.name} (${result.paper.width} x ${result.paper.height} mm)`);
     labelValue(t('pdfOrientation'), result.orientation === 'portrait' ? t('portrait') : t('landscape'));
-    labelValue(t('pdfLayout'), `${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
+    labelValue(t('pdfLayout'), `${result.cols} x ${result.rows} = ${perSheetText(result, result.singles ? 'free-bind' : layout)}`);
     labelValue(t('pdfWaste'), `${result.waste}%`);
     labelValue(t('pdfPrintableArea'), `${result.printableWidth.toFixed(1)} x ${result.printableHeight.toFixed(1)} mm`);
     labelValue(t('pdfUsedArea'), `${result.usedWidth.toFixed(1)} x ${result.usedHeight.toFixed(1)} mm`);
@@ -433,10 +455,22 @@ export async function exportResultsPdf(data: ExportData) {
 
     const pwLabel = result.orientation === 'portrait' ? wr : hr;
     const phLabel = result.orientation === 'portrait' ? hr : wr;
-    checkPage(15);
-    drawText(`${t('pdfColumns')} = floor(${result.printableWidth.toFixed(1)} / ${pwLabel.toFixed(1)}) = ${result.cols}`, margin + 5, y); y += 5;
-    drawText(`${t('pdfRows')} = floor(${result.printableHeight.toFixed(1)} / ${phLabel.toFixed(1)}) = ${result.rows}`, margin + 5, y); y += 5;
-    drawText(`${t('pdfTotal')} = ${result.cols} x ${result.rows} = ${result.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`, margin + 5, y); y += 5;
+    // The formula the count was actually made with: with a gap g between
+    // productions (offset gutter, or a chosen narrower gap — negative, the
+    // bleeds overlap) it is floor((P + g) / (W + g)), not floor(P / W).
+    const gH = result.gutterH ?? getGutter(result.device);
+    const gV = result.gutterV ?? getGutter(result.device);
+    const fit = (P: number, Wd: number, g: number) => g === 0
+      ? `floor(${P.toFixed(1)} / ${Wd.toFixed(1)})`
+      : `floor((${P.toFixed(1)} ${g < 0 ? '-' : '+'} ${Math.abs(g).toFixed(1)}) / (${Wd.toFixed(1)} ${g < 0 ? '-' : '+'} ${Math.abs(g).toFixed(1)}))`;
+    checkPage(20);
+    drawText(`${t('pdfColumns')} = ${fit(result.printableWidth, pwLabel, gH)} = ${result.cols}`, margin + 5, y); y += 5;
+    drawText(`${t('pdfRows')} = ${fit(result.printableHeight, phLabel, gV)} = ${result.rows}`, margin + 5, y); y += 5;
+    if (gH !== 0 || gV !== 0) {
+      const gs = [...new Set([gH, gV].filter(g => g !== 0).map(g => g.toFixed(1)))].join(' / ');
+      drawText(t('pdfGapFormula').replace('{g}', gs), margin + 5, y); y += 5;
+    }
+    drawText(`${t('pdfTotal')} = ${result.cols} x ${result.rows} = ${perSheetText(result, result.singles ? 'free-bind' : layout)}`, margin + 5, y); y += 5;
 
     // visualization
     drawSheetViz(result, wr, hr);
@@ -459,9 +493,15 @@ export async function exportResultsPdf(data: ExportData) {
     }
   };
 
-  if (data.bestBlock) {
-    drawResult(t('pdfSecBestBlock'), data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions);
-    if (data.packingNote) labelValue(t('packingActive').replace(': {what}', '').replace(' {what}', ''), data.packingNote);
+  const chosen = !!data.packingNote;
+  const blockLayout = data.layoutBinding ?? data.binding;
+  if (chosen && data.packingMixed && data.mixedBlockResult) {
+    // The user picked a mixed-orientation layout: it IS the result. The plain
+    // grid on the same sheet follows only for comparison.
+    drawMixed(t('pdfSecChosenBlock'), data.mixedBlockResult, true);
+    if (data.bestBlock) drawResult(t('pdfSecGridSameSheet'), data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions, blockLayout);
+  } else if (data.bestBlock) {
+    drawResult(chosen ? t('pdfSecChosenBlock') : t('pdfSecBestBlock'), data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions, blockLayout, chosen);
   }
   if (data.bestCover && data.wrCover && data.hrCover) {
     drawResult(t('pdfSecBestCover'), data.bestCover, data.wrCover, data.hrCover, data.coverSuggestions);
@@ -477,16 +517,17 @@ export async function exportResultsPdf(data: ExportData) {
       doc.setFontSize(10); setFont('bold');
       checkPage(8); drawText(`${t('block')}:`, margin, y); y += 5;
       setFont('normal'); doc.setFontSize(9);
-      labelValue(t('pdfLayout'), `${data.singleCheckBlock.cols} x ${data.singleCheckBlock.rows} = ${data.singleCheckBlock.totalPagesPerSheet} ${t('pdfPagesPerSheet')}`);
+      // The check's own production size — the singles size when singles won there.
+      const sd = data.singleCheckBlockDims ?? { wr: data.wrBlock, hr: data.hrBlock };
+      labelValue(t('pdfLayout'), `${data.singleCheckBlock.cols} x ${data.singleCheckBlock.rows} = ${perSheetText(data.singleCheckBlock, data.singleCheckBlock.singles ? 'free-bind' : data.binding)}`);
       labelValue(t('pdfOrientation'), data.singleCheckBlock.orientation === 'portrait' ? t('portrait') : t('landscape'));
       labelValue(t('pdfWaste'), `${data.singleCheckBlock.waste}%`);
       {
-        const sd = data.singleCheckBlockDims ?? { wr: data.wrBlock, hr: data.hrBlock };
         const { gapH, gapV } = calcInterGaps(data.singleCheckBlock, sd.wr, sd.hr, data.cutMarks);
         if (data.singleCheckBlock.cols > 1) labelValue(t('gapBetweenColumns').replace(':', ''), `${gapH.toFixed(1)} mm`);
         if (data.singleCheckBlock.rows > 1) labelValue(t('gapBetweenRows').replace(':', ''), `${gapV.toFixed(1)} mm`);
       }
-      drawSheetViz(data.singleCheckBlock, data.wrBlock, data.hrBlock);
+      drawSheetViz(data.singleCheckBlock, sd.wr, sd.hr);
     }
     if (data.singleCheckCover) {
       y += 2;
@@ -507,11 +548,19 @@ export async function exportResultsPdf(data: ExportData) {
     }
   }
 
-  const drawMixed = (title: string, mixed: MixedImpositionResult) => {
+  // A function declaration, so the headline can draw a chosen mixed layout
+  // before this point in the file.
+  function drawMixed(title: string, mixed: MixedImpositionResult, showChoice = false) {
     sectionTitle(title);
+    if (showChoice) choiceLines();
+    const mwr = mixed === data.mixedBlockResult ? data.wrBlock : (data.wrCover ?? data.wrBlock);
+    const mhr = mixed === data.mixedBlockResult ? data.hrBlock : (data.hrCover ?? data.hrBlock);
+    // The split is quoted from the layout that is drawn — the result's own
+    // splitPosition predates the centred layout and disagreed with the picture.
+    const ML = layoutMixedSheet(mixed, mwr, mhr, data.cutMarks);
     labelValue(t('pdfDevice'), mixed.device.name);
     labelValue(t('pdfSheet'), `${mixed.paper.name} (${mixed.paper.width} x ${mixed.paper.height} mm)`);
-    labelValue(t('pdfSplit'), `${mixed.splitDirection === 'horizontal' ? t('horizontal') : t('vertical')} @ ${mixed.splitPosition.toFixed(1)} mm`);
+    labelValue(t('pdfSplit'), `${mixed.splitDirection === 'horizontal' ? t('horizontal') : t('vertical')} @ ${ML.cutPos.toFixed(1)} mm`);
     labelValue(t('pdfZoneA'), `${mixed.zoneA.cols} x ${mixed.zoneA.rows} ${mixed.zoneA.orientation === 'portrait' ? t('portrait') : t('landscape')} (${mixed.zoneA.cols * mixed.zoneA.rows} ${t('pdfPagesWord')})`);
     labelValue(t('pdfZoneB'), `${mixed.zoneB.cols} x ${mixed.zoneB.rows} ${mixed.zoneB.orientation === 'portrait' ? t('portrait') : t('landscape')} (${mixed.zoneB.cols * mixed.zoneB.rows} ${t('pdfPagesWord')})`);
     labelValue(t('pdfTotalPerSheet'), `${mixed.totalPagesPerSheet}`);
@@ -536,9 +585,9 @@ export async function exportResultsPdf(data: ExportData) {
       drawMixedSheetViz(mixed, wr, hr);
     }
     y += 4;
-  };
+  }
 
-  if (data.mixedBlockResult) drawMixed(t('pdfSecMixedBlock'), data.mixedBlockResult);
+  if (data.mixedBlockResult && !(chosen && data.packingMixed)) drawMixed(t('pdfSecMixedBlock'), data.mixedBlockResult);
   if (data.mixedCoverResult) drawMixed(t('pdfSecMixedCover'), data.mixedCoverResult);
 
   // Footer on every page, added last so the total is known.

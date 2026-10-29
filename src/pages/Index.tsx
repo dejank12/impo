@@ -1011,6 +1011,9 @@ const Index = () => {
               pdfInfo={pdfInfo}
               packing={packing}
               packingNote={packingSummary}
+              packingNeeds={packing && (packing.need.side > 0 || packing.need.headFoot > 0)
+                ? [packing.need.side > 0 ? `≥ ${mmTxt(packing.need.side)} ${t('packAcross')}` : '', packing.need.headFoot > 0 ? `≥ ${mmTxt(packing.need.headFoot)} ${t('packDown')}` : ''].filter(Boolean).join(', ')
+                : null}
               onUseOption={setPendingChoice}
               scanState={scanState}
               wrCover={realCover ? realCover.wr + 2 * lamination : undefined}

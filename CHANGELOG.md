@@ -8,6 +8,30 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v2.8 — 2026-10-29
+
+**Fixed: the report did not show the imposition the user picked.** A user picked
+another option and the app said so, but the PDF did not follow. Checked by
+exporting each kind of choice and reading the PDF back:
+- **Mixed choice:** the report's headline was still the plain grid (2 × 2 = 4,
+  52 % waste); the chosen mixed layout (6 per sheet) only appeared on page 2.
+  The chosen layout now LEADS, as "Block imposition — your choice", and the
+  grid follows as "For comparison". The same order applies on screen and in the CSV.
+- **Every choice:** the section is titled "your choice" (not "Best"), and lists
+  the chosen settings and the white the file must have.
+- **Singles choice:** the block-size line printed the pair formula
+  (`2 x 176 + 4 + 2 x 3 = 182`). It now reads `176 + 2 x 3 = 182`, laid out as
+  single pages.
+- **Pairs:** "2 x 2 = 4 pages per sheet" was 4 pairs; it now reads
+  "4 pairs = 8 pages".
+- **Fit calculation:** it now shows the formula the count used, with the gap:
+  `floor((508 − 4) / (256 − 4))` for a chosen narrower gap. The offset gutter is
+  handled the same way.
+- **Mixed split:** the split position is taken from the drawn layout (it read
+  182 mm next to a 223 mm drawing).
+- **Paper-size check in the report:** the sheet is drawn with its own production
+  size (singles were drawn as pairs).
+
 ## v2.7 — 2026-10-16
 
 - **Ink coverage in the Color Whisperer report.**

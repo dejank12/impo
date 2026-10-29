@@ -68,6 +68,8 @@ interface ResultsSectionProps {
   /** The applied "Use this" option, and its one-line description for the report. */
   packing?: PackingChoice | null;
   packingNote?: string | null;
+  /** What the applied option asks of the file, for the report. */
+  packingNeeds?: string | null;
   onUseOption?: (c: PackingChoice) => void;
   /** When the best block came out as single pages: what the best pairs gave. */
   pairsBestPages?: number;
@@ -84,7 +86,7 @@ const ResultsSection = ({
   mixedBlockResult, mixedCoverResult, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
   calculatedWith = null, currentInputs, advice = null,
-  layoutBinding, pdfInfo, packing = null, packingNote = null, onUseOption, scanState, pairsBestPages,
+  layoutBinding, pdfInfo, packing = null, packingNote = null, packingNeeds = null, onUseOption, scanState, pairsBestPages,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
@@ -106,8 +108,13 @@ const ResultsSection = ({
 
   const exportCSV = () => void guard(reportIssues(), writeCSV, t('guardOkReport'));
   const writeCSV = () => {
+    const mixedRow = mixedChosen && mixedBlockResult
+      ? [['Block (your choice, mixed)', mixedBlockResult.device.name, `${mixedBlockResult.paper.name} (${mixedBlockResult.paper.width}×${mixedBlockResult.paper.height})`,
+          `A ${mixedBlockResult.zoneA.cols}×${mixedBlockResult.zoneA.rows} + B ${mixedBlockResult.zoneB.cols}×${mixedBlockResult.zoneB.rows}`, String(mixedBlockResult.totalPagesPerSheet), 'mixed', String(mixedBlockResult.waste)]]
+      : [];
     const rows = [
       ['Type', 'Device', 'Paper', 'Layout', 'Pages/Sheet', 'Orientation', 'Waste %'],
+      ...mixedRow,
       ...(bestBlock ? [['Block', bestBlock.device.name, `${bestBlock.paper.name} (${bestBlock.paper.width}×${bestBlock.paper.height})`,
         `${bestBlock.cols}×${bestBlock.rows}`, String(bestBlock.totalPagesPerSheet), bestBlock.orientation, String(bestBlock.waste)]] : []),
       ...(bestCover ? [['Cover', bestCover.device.name, `${bestCover.paper.name} (${bestCover.paper.width}×${bestCover.paper.height})`,
@@ -158,8 +165,29 @@ const ResultsSection = ({
       lang,
       coverSettings,
       packingNote,
+      packingNeeds,
+      packingMixed: !!packing?.mixed,
+      layoutBinding,
     });
   };
+
+  // A mixed-orientation choice is the result, so it is shown first; the plain
+  // grid on the same sheet follows for comparison (v2.8).
+  const mixedChosen = !!packing?.mixed && !!mixedBlockResult;
+  const mixedBlockSection = (title: string) => mixedBlockResult && (
+    <div className="space-y-3">
+      <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{title}</h4>
+      <div className="max-w-md">
+        <MixedSheetVisualization
+          result={mixedBlockResult}
+          wr={wrBlock}
+          hr={hrBlock}
+          label={t('mixed')}
+          cutMarks={cutMarks}
+        />
+      </div>
+    </div>
+  );
 
   if (!bestBlock && !bestCover) {
     return (
@@ -254,9 +282,13 @@ const ResultsSection = ({
         </div>
       </div>
 
+      {mixedChosen && mixedBlockSection(t('chosenImposition'))}
+
       {bestBlock && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('bookBlockImposition')}</h4>
+          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+            {mixedChosen ? t('gridSameSheet') : packing ? t('chosenImposition') : t('bookBlockImposition')}
+          </h4>
           <div className="max-w-md">
             <SheetVisualization
               result={bestBlock}
@@ -295,20 +327,8 @@ const ResultsSection = ({
       )}
 
 
-      {mixedBlockResult && (
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('bookBlockMixed')}</h4>
-          <div className="max-w-md">
-            <MixedSheetVisualization
-              result={mixedBlockResult}
-              wr={wrBlock}
-              hr={hrBlock}
-              label={t('mixed')}
-              cutMarks={cutMarks}
-            />
-          </div>
-        </div>
-      )}
+
+      {!mixedChosen && mixedBlockSection(t('bookBlockMixed'))}
 
       {bestCover && (
         <div className="space-y-3">
