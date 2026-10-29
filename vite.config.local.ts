@@ -3,7 +3,6 @@ import react from "@vitejs/plugin-react-swc";
 import { viteSingleFile } from "vite-plugin-singlefile";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { homedir } from "node:os";
 import path from "path";
 import { APP_VERSION } from "./src/version";
 
@@ -69,13 +68,14 @@ const embedBinaries = (): Plugin => {
   };
 };
 
-// Mirror the finished file to Desktop\Imposinator_app — a stable "_latest"
+// Mirror the finished file to the sibling ..\imposinator-builds folder
+// (D:\My-Claude-Apps\birograf\imposinator-builds) — a stable "_latest"
 // alias plus a dated, sha-stamped copy per build. Copy failure never fails the build.
 const copyToDesktop = (): Plugin => ({
   name: "imposinator-copy-to-desktop",
   closeBundle() {
     const src = path.join(process.cwd(), "dist-local", "index.html");
-    const appDir = path.join(homedir(), "Desktop", "Imposinator_app");
+    const appDir = path.resolve(__dirname, "..", "imposinator-builds");
     const versionsDir = path.join(appDir, "Imposinator_versions");
     const targets = [
       path.join(appDir, "Imposinator_latest.html"),

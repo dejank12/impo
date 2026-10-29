@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options { "url": "file:///C:/Users/kdeja/Desktop/Imposinator_app/Imposinator_latest.html" }
+// @vitest-environment-options { "url": "file:///D:/My-Claude-Apps/birograf/imposinator-builds/Imposinator_latest.html" }
 import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { BrowserRouter, HashRouter, Route, Routes } from 'react-router-dom';

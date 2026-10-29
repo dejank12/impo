@@ -9,7 +9,7 @@ second tab that measures **ink coverage** from the actual PDF.
 Tagline baked into the reports: *"Hasta la vista, waste."*
 
 It is a **calculator, not an imposer.** It does not produce imposed print-ready PDFs — that is
-**ImpoZilla**'s job (`C:\Users\kdeja\Desktop\ImpoZilla_app\imposer-app`, the Kodak Preps replacement).
+**ImpoZilla**'s job (`D:\My-Claude-Apps\birograf\impozilla\imposer-app`, the Kodak Preps replacement).
 Do not confuse the two.
 
 ## Lovable sync — READ THIS FIRST
@@ -44,7 +44,7 @@ npm test         # vitest, 222 tests — MUST stay green
 npm run lint
 ```
 
-The repo lives at `C:\Users\kdeja\Desktop\lovable-apps\imposinator-git`.
+The repo lives at `D:\My-Claude-Apps\birograf\imposinator`.
 ⚠️ **Never put it under a path containing a space.** It sat in `…\lovable apps\…`
 for a while and Vite 5.4 could not load a single module from there — the dev
 server came up, served raw untransformed TSX, and the page stayed blank with
@@ -67,7 +67,7 @@ stamp is `dev` under the dev server and falls back to `nogit` where git is unava
 
 ### Portable single-file build (`npm run build:local`)
 Like ImpoZilla_latest.html: ONE self-contained `dist-local/index.html` (~18 MB), copied
-to `Desktop\Imposinator_app\Imposinator_latest.html` plus a versioned copy in
+to `D:\My-Claude-Apps\birograf\imposinator-builds\Imposinator_latest.html` plus a versioned copy in
 `Imposinator_versions\Imposinator_v<APP_VERSION>.html` (same naming as ImpoZilla, so a
 rebuild of the same version overwrites its archive on purpose). Double-click, no server, works offline (Google Fonts falls back
 to system fonts). Config is `vite.config.local.ts`; the default `vite.config.ts` that dev
@@ -539,8 +539,9 @@ ink-analysis changes need manual verification with a real PDF.
 - State which files changed and whether a rebuild is needed.
 
 ## Sibling projects
-`C:\Users\kdeja\Desktop\` — `RK-prenos-2026-08-07\rk-bundle` (RK calc-engine clone,
-quoting), `WO-app-dev` (Orderzilla, work orders), `ImpoZilla_app\imposer-app`
-(**ImpoZilla**, the real imposer).
+`D:\My-Claude-Apps\birograf\` (all apps moved off the Desktop 2026-10-29) —
+`rk\prenos-2026-08-07\rk-bundle` (RK calc-engine clone, quoting),
+`impozilla\imposer-app` (**ImpoZilla**, the real imposer), `coverlab`, `hp-sheetsense`.
+`WO-app-dev` (Orderzilla, work orders) was not on the Desktop at the move; location unknown.
 Intended chain: RK clone (quote) → WO app (work order) → ImpoZilla (impose for press).
 Imposinator is the estimating-side calculator that feeds the decision.
