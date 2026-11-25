@@ -908,6 +908,28 @@ export function getBestResults(results: ImpositionResult[]): ImpositionResult[] 
   });
 }
 
+/** Whole sheets one run needs on this result: ⌈pages ÷ pages per sheet⌉ × copies. */
+export function sheetsForRun(r: ImpositionResult, pdfPages: number, runSize: number, sides: number): number {
+  const perSheet = resultPages(r) * sides;
+  return perSheet > 0 ? Math.ceil(pdfPages / perSheet) * runSize : Infinity;
+}
+
+/**
+ * "Best" in Imposinator Easy (v3.2) = cheapest for THIS run: fewest sheets,
+ * then pairs over singles, then least waste, then the smaller sheet. Ranking by
+ * pages per sheet alone always crowned the biggest sheet — an 18-page book went
+ * to the B1 offset press at 24.5 % waste while an Indigo sheet did the same 500
+ * sheets at 10.2 %. Same rule as the compare table's "best" row.
+ */
+export function rankForRun(results: ImpositionResult[], pdfPages: number, runSize: number, sides: number): ImpositionResult[] {
+  return [...results].sort((a, b) =>
+    sheetsForRun(a, pdfPages, runSize, sides) - sheetsForRun(b, pdfPages, runSize, sides) ||
+    // dk's rule: at the same cost pairs win — shared spine gutter, cleaner cut.
+    (a.singles ? 1 : 0) - (b.singles ? 1 : 0) ||
+    a.waste - b.waste ||
+    a.paper.width * a.paper.height - b.paper.width * b.paper.height);
+}
+
 export function calcSignatureSplit(
   pages: number,
   paperThickness: number,

@@ -19,6 +19,8 @@ import {
   getBestResults,
   resultPages,
   coverShape,
+  rankForRun,
+  sheetsForRun,
 } from './calculations';
 import { layoutSheet } from './sheetGeometry';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
@@ -745,5 +747,20 @@ describe('coverShape — a cover slot drawn part by part (2026-11-25)', () => {
   }
   it('a single-page cover (saddle, free, spiral) is just a page', () => {
     expect(coverShape(pdf, 3, 'saddle-stitch', 2).kind).toBe('single');
+  });
+});
+
+describe('rankForRun — best = cheapest for this run (v3.2)', () => {
+  it('an 18-page A5 book: an Indigo sheet beats B1 offset at the same 500 sheets, on waste', () => {
+    const pdf = { width: 148, height: 210, pages: 18 };
+    const d = calcRealDimensions(pdf, 3, 'free-bind');
+    const all = defaultDevices.flatMap(dev => defaultPaperSizes.filter(p => p.deviceId === dev.id)
+      .flatMap(p => calcImposition(d.wr, d.hr, applyDeviceMode(dev, 'duplex'), p, 3).map(r => ({ ...r, pagesPerProduction: 1 }))));
+    const byPages = getBestResults(all)[0];
+    const byRun = rankForRun(all, 18, 500, 2)[0];
+    expect(byPages.device.kind).toBe('offset');               // the old rule picked the B1 press
+    expect(byRun.device.kind).toBe('digital');                 // the new one does not
+    expect(sheetsForRun(byRun, 18, 500, 2)).toBeLessThanOrEqual(sheetsForRun(byPages, 18, 500, 2));
+    expect(byRun.waste).toBeLessThan(byPages.waste);
   });
 });

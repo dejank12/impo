@@ -45,7 +45,12 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
     for (const r of results) {
       const k = `${r.device.id}|${r.paper.id}`;
       const cur = best.get(k);
-      if (!cur || r.totalPagesPerSheet > cur.totalPagesPerSheet || (r.totalPagesPerSheet === cur.totalPagesPerSheet && r.waste < cur.waste)) best.set(k, r);
+      // One layout per sheet, chosen in PAGES (4 pairs = 8 singles), pairs
+      // winning a tie, then less waste — the main result's rule.
+      const pages = (x: ImpositionResult) => x.totalPagesPerSheet * (x.pagesPerProduction ?? pagesPerProduction(binding));
+      if (!cur || pages(r) > pages(cur) ||
+          (pages(r) === pages(cur) && ((r.singles ? 1 : 0) < (cur.singles ? 1 : 0) ||
+            ((r.singles ? 1 : 0) === (cur.singles ? 1 : 0) && r.waste < cur.waste)))) best.set(k, r);
     }
     const ppp = pagesPerProduction(binding);
     return [...best.values()].map(r => {
@@ -70,12 +75,20 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
     return [...rows].sort((a, b) => {
       const ka = key(a), kb = key(b);
       const c = typeof ka === 'string' ? ka.localeCompare(kb as string) : (ka as number) - (kb as number);
-      return sort.asc ? c : -c;
+      if (c !== 0) return sort.asc ? c : -c;
+      // Ties (the same number of sheets on several sizes): less waste first.
+      return a.r.waste - b.r.waste;
     });
   }, [rows, sort]);
 
   if (rows.length === 0) return null;
-  const fewest = Math.min(...rows.map(r => r.sheets));
+  // ONE best row: fewest sheets, then least waste, then the smaller sheet. An 18-page
+  // book fits whole on seven Indigo sizes — all 500 sheets — and every one of
+  // them used to say "best".
+  const best = [...rows].sort((a, b) =>
+    a.sheets - b.sheets || (a.r.singles ? 1 : 0) - (b.r.singles ? 1 : 0) || a.r.waste - b.r.waste ||
+    a.r.paper.width * a.r.paper.height - b.r.paper.width * b.r.paper.height)[0];
+  const bestKey = best ? `${best.r.device.id}|${best.r.paper.id}` : null;
 
   const head = (col: Col, label: TranslationKey, right = false) => (
     <th className={`px-2 py-1.5 font-medium ${right ? 'text-right' : 'text-left'}`}>
@@ -117,9 +130,9 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
                 onClick={onSelect ? () => onSelect(r.device.id, r.paper.id) : undefined}
                 title={onSelect ? t('cmpClickRow') : undefined}
                 data-testid="cmp-row"
-                className={`border-b last:border-0 ${onSelect ? 'cursor-pointer hover:bg-muted/60' : ''} ${selectedKey === `${r.device.id}|${r.paper.id}` ? 'ring-2 ring-inset ring-primary bg-primary/10' : sheets === fewest ? 'bg-primary/5 font-semibold' : ''}`}
+                className={`border-b last:border-0 ${onSelect ? 'cursor-pointer hover:bg-muted/60' : ''} ${selectedKey === `${r.device.id}|${r.paper.id}` ? 'ring-2 ring-inset ring-primary bg-primary/10' : `${r.device.id}|${r.paper.id}` === bestKey ? 'bg-primary/5 font-semibold' : ''}`}
               >
-                <td className="px-2 py-1 font-sans">{r.device.name}{sheets === fewest && <span className="ml-1.5 text-primary">· {t('cmpBest')}</span>}</td>
+                <td className="px-2 py-1 font-sans">{r.device.name}{`${r.device.id}|${r.paper.id}` === bestKey && <span className="ml-1.5 text-primary">· {t('cmpBest')}</span>}</td>
                 <td className="px-2 py-1">{r.paper.name}</td>
                 <td className="px-2 py-1">{r.cols} × {r.rows}{r.singles ? ` · ${t('packSingles')}` : ''}</td>
                 <td className="px-2 py-1 text-right">{perSheet}</td>

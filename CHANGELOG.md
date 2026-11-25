@@ -8,6 +8,19 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v3.2 — 2026-11-25
+
+- **One "best", and the same one everywhere.** dk: "why multiple best". An 18-page book
+  fits whole on seven Indigo sizes, all 500 sheets, and every tied row said "best".
+  "Best" now means the cheapest for this run, in one rule (`rankForRun`): fewest sheets,
+  then pairs over singles, then least waste, then the smaller sheet. The answer card, the
+  compare table and the report all use it. Tied rows sort by waste.
+- **Fixed: the answer card ranked by pages per sheet**, which always crowns B1. That 18-page
+  book went to the KBA at 24.5 % waste; it now goes to Indigo 680 × 490 (the same 500 sheets,
+  10.2 % waste).
+- **Fixed: the compare table picked each sheet's layout by counting productions,** so
+  8 singles beat 4 pairs at the same 8 pages. It counts pages now, pairs winning a tie.
+
 ## v3.1 — 2026-11-25
 
 - **Covers are drawn as covers.** A cover slot showed one book page floating in the middle

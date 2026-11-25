@@ -22,7 +22,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { resultPages, pagesPerProduction, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
+import { rankForRun, resultPages, pagesPerProduction, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
 import PaperCatalogNotice from '@/components/PaperCatalogNotice';
 import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
@@ -534,7 +534,9 @@ const Index = () => {
         }
       }
     }
-    const sortedBlock = getBestResults(allBlock);
+    // Best = cheapest for this run (fewest sheets → least waste), the same rule
+    // as the compare table — not "most pages per sheet", which always picks B1.
+    const sortedBlock = rankForRun(getBestResults(allBlock), pdfInfo.pages, runSize, deviceMode === 'duplex' ? 2 : 1);
     setAllBlockResults(allBlock);
     // The singles check now lives in the "every option" list (v2.2).
     setSinglesAlt(null);
@@ -604,7 +606,7 @@ const Index = () => {
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pdfInfo, realBlock, realCover, bleed, binding, selectedPaperId, papers, devices, selectedDeviceIds,
-      deviceMode, paperSizes, cutMarks, mixedOrientations, marginRelief, packing, coverEnabled, lamination, coverSettings]);
+      deviceMode, paperSizes, cutMarks, mixedOrientations, marginRelief, packing, coverEnabled, lamination, coverSettings, runSize]);
 
 
   // Profile UI dialog state (for rename).
