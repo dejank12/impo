@@ -45,10 +45,17 @@ export function pagesPerProduction(binding: BindingType): number {
  * 180°; `spread` is a sheet that folds down the middle (saddle, sawing,
  * hardcover) so both pages read the same way up.
  */
+export type CoverPart = 'flap' | 'back' | 'spine' | 'front';
+
 export type ProductionShape =
   | { kind: 'single' }
   | { kind: 'pair'; gapMm: number }
-  | { kind: 'spread' };
+  | { kind: 'spread' }
+  /** A cover laid flat: its parts left to right (trim widths, mm), the
+   *  margin around them (bleed, or the board margin of a case) and their
+   *  height. Drawn as back | spine | front instead of one book page floating
+   *  in the middle of the slot (dk, 2026-11-25). */
+  | { kind: 'cover'; parts: { part: CoverPart; w: number }[]; outer: number; innerH: number };
 
 export function productionShape(binding: BindingType): ProductionShape {
   switch (binding) {
@@ -83,6 +90,54 @@ export function calcRealDimensions(
       return { wr: 2 * w + 2 * bleed, hr: h + 2 * bleed };
     case 'saddle-stitch':
       return { wr: 2 * w + 2 * bleed, hr: h + 2 * bleed };
+  }
+}
+
+/**
+ * What one cover slot holds, part by part — the same arithmetic as
+ * calcCoverDimensions, split up: the parts plus 2 × outer always add up to the
+ * cover's wr (+ 2 × lamination), and innerH + 2 × outer to its hr. A
+ * single-page cover (saddle, free, spiral) is just a page.
+ */
+export function coverShape(
+  pdf: PdfInfo,
+  bleed: number,
+  binding: BindingType,
+  spineThickness: number,
+  settings?: CoverSettings,
+  lamination = 0,
+): ProductionShape {
+  const { width: w, height: h } = pdf;
+  const rt = spineThickness;
+  const D = DEFAULT_COVER_SETTINGS;
+  switch (binding) {
+    case 'perfect': {
+      const extra = settings?.perfect?.spineExtra ?? D.perfect.spineExtra;
+      const flap = settings?.perfect?.flapsEnabled ? (settings.perfect.flapWidth ?? defaultFlapWidth(w)) : 0;
+      const parts: { part: CoverPart; w: number }[] = [
+        ...(flap ? [{ part: 'flap' as const, w: flap }] : []),
+        { part: 'back', w }, { part: 'spine', w: rt + extra }, { part: 'front', w },
+        ...(flap ? [{ part: 'flap' as const, w: flap }] : []),
+      ];
+      return { kind: 'cover', parts, outer: bleed + lamination, innerH: h };
+    }
+    case 'perfect-sawing': {
+      const mult = settings?.perfectSawing?.spineMultiplier ?? D.perfectSawing.spineMultiplier;
+      const extra = settings?.perfectSawing?.spineExtra ?? D.perfectSawing.spineExtra;
+      return { kind: 'cover', parts: [{ part: 'back', w }, { part: 'spine', w: mult * rt + extra }, { part: 'front', w }], outer: bleed + lamination, innerH: h };
+    }
+    case 'hardcover': {
+      const s = resolveHardcover(settings);
+      const board = w + s.edgeInset + s.wrap;
+      return {
+        kind: 'cover',
+        parts: [{ part: 'back', w: board }, { part: 'spine', w: rt * s.spineMultiplier + hardcoverSpineAllowance(settings) }, { part: 'front', w: board }],
+        outer: s.boardMargin + lamination,
+        innerH: h + s.heightExtra,
+      };
+    }
+    default:
+      return { kind: 'single' };
   }
 }
 

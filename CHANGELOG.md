@@ -8,6 +8,16 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v3.1 — 2026-11-25
+
+- **Covers are drawn as covers.** A cover slot showed one book page floating in the middle
+  of empty blue bands (dk: "explain image"). It is now drawn part by part:
+  flap? | back | **spine** (tinted) | front | flap?, at their real widths (`coverShape`,
+  the same arithmetic as `calcCoverDimensions`; a test pins that the parts add up to the
+  cover for perfect, sawing, hardcover, flaps and lamination). The cover number sits on
+  the front, and the figure reads "4 covers", not "4 spreads = 8 pages". Covers for
+  saddle, free and spiral binding stay a single page.
+
 ## v3.0 — 2026-11-25 · Imposinator Easy (fork)
 
 A separate app, forked from Imposinator v2.8 (`D:\My-Claude-Apps\birograf\imposinator`)

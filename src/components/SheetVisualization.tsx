@@ -1,5 +1,5 @@
 import { ImpositionResult, MixedImpositionResult } from '@/lib/types';
-import { calcInterGaps, type ProductionShape } from '@/lib/calculations';
+import { calcInterGaps, type ProductionShape, type CoverPart } from '@/lib/calculations';
 import { layoutSheet, layoutMixedSheet } from '@/lib/sheetGeometry';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -34,7 +34,16 @@ export function splitProduction(
   pageW: number | undefined,
   pageH: number | undefined,
   landscape: boolean
-): { x: number; y: number; w: number; h: number; turned: boolean }[] {
+): { x: number; y: number; w: number; h: number; turned: boolean; part?: CoverPart }[] {
+  // A cover lays its parts out flat: flap? | back | spine | front | flap?
+  if (shape.kind === 'cover') {
+    const total = shape.parts.reduce((a, p) => a + p.w, 0);
+    if (total + 2 * shape.outer > w + 0.05 || shape.innerH + 2 * shape.outer > h + 0.05) return [];
+    let x = (w - total) / 2;
+    const y = (h - shape.innerH) / 2;
+    const own = shape.parts.map(p => { const c = { x, y, w: p.w, h: shape.innerH, turned: false, part: p.part }; x += p.w; return c; });
+    return landscape ? own.map(c => ({ ...c, x: h - c.y - c.h, y: c.x, w: c.h, h: c.w })) : own;
+  }
   // Without the PDF's trim size there is nothing honest to draw inside.
   if (!pageW || !pageH) return [];
   // Work in the production's OWN frame (w x h) — pages always sit side by side
@@ -87,7 +96,7 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
     ? { fill: 'hsl(var(--destructive) / 0.12)', line: 'hsl(var(--destructive))', text: 'hsl(var(--destructive))' }
     : { fill: 'hsl(var(--primary) / 0.12)', line: 'hsl(var(--primary))', text: 'hsl(var(--primary))' };
 
-  const cellsPerProduction = shape.kind === 'single' ? 1 : 2;
+  const cellsPerProduction = shape.kind === 'single' || shape.kind === 'cover' ? 1 : 2;
   const numSize = Math.max(7, Math.min(16, (Math.min(L.pageW / cellsPerProduction, L.pageH) * scale) * 0.4));
 
   // Outer crop ticks: one pair per production edge, sitting in the sheet margin
@@ -161,15 +170,22 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
                   const cy = py + c.y * scale;
                   const cw = c.w * scale;
                   const ch = c.h * scale;
+                  // Cover parts: the spine tinted, flaps faint, the number on the front.
+                  const fill = c.part === 'spine' ? 'hsl(var(--primary) / 0.28)'
+                    : c.part === 'flap' ? 'hsl(var(--background) / 0.45)' : 'hsl(var(--background) / 0.85)';
+                  const label = !c.part || c.part === 'front' ? String(n) : c.part === 'back' ? t('coverBackShort') : '';
                   return (
                     <g key={ci}>
                       <rect x={cx} y={cy} width={cw} height={ch}
-                        fill="hsl(var(--background) / 0.85)" stroke={stroke.line} strokeWidth={0.5} />
-                      <text x={cx + cw / 2} y={cy + ch / 2} textAnchor="middle" dominantBaseline="central"
-                        fontSize={numSize} fontWeight={600} fill={stroke.text}
-                        transform={c.turned ? `rotate(180 ${cx + cw / 2} ${cy + ch / 2})` : undefined}>
-                        {n}
-                      </text>
+                        fill={fill} stroke={stroke.line} strokeWidth={0.5} strokeDasharray={c.part === 'flap' ? '2 2' : undefined} />
+                      {label && (
+                        <text x={cx + cw / 2} y={cy + ch / 2} textAnchor="middle" dominantBaseline="central"
+                          fontSize={c.part === 'back' ? numSize * 0.6 : numSize} fontWeight={c.part === 'back' ? 400 : 600}
+                          fill={c.part === 'back' ? 'hsl(var(--muted-foreground))' : stroke.text}
+                          transform={c.turned ? `rotate(180 ${cx + cw / 2} ${cy + ch / 2})` : undefined}>
+                          {label}
+                        </text>
+                      )}
                     </g>
                   );
                 })}
@@ -210,6 +226,8 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
             // when it meant two pairs (dk, 2026-10-01).
             shape.kind === 'single'
               ? totalPagesPerSheet
+              : shape.kind === 'cover'
+              ? t('perSheetCovers').replace('{n}', String(totalPagesPerSheet))
               : t(shape.kind === 'pair' ? 'perSheetPairs' : 'perSheetSpreads')
                   .replace('{n}', String(totalPagesPerSheet)).replace('{p}', String(totalPagesPerSheet * 2))
           }</span>

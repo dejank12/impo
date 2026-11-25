@@ -18,6 +18,7 @@ import {
   maxMarginRelief,
   getBestResults,
   resultPages,
+  coverShape,
 } from './calculations';
 import { layoutSheet } from './sheetGeometry';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
@@ -718,5 +719,31 @@ describe('perfect binding: pairs and singles in one ranking (dk, 2026-10-02)', (
     const pairs = { ...base, totalPagesPerSheet: 2, pagesPerProduction: 2, waste: 30 };
     const singles = { ...base, totalPagesPerSheet: 4, pagesPerProduction: 1, singles: true, waste: 10 };
     expect(getBestResults([singles, pairs])[0].singles).toBeFalsy();
+  });
+});
+
+describe('coverShape — a cover slot drawn part by part (2026-11-25)', () => {
+  const pdf = { width: 176, height: 250, pages: 120 };
+  const cases: [string, Parameters<typeof coverShape>[2], Parameters<typeof coverShape>[4], number][] = [
+    ['perfect', 'perfect', undefined, 0],
+    ['perfect + flaps + lamination', 'perfect', { perfect: { flapsEnabled: true, flapWidth: 90 } }, 5],
+    ['sawing', 'perfect-sawing', undefined, 0],
+    ['hardcover', 'hardcover', undefined, 3],
+  ];
+  for (const [name, binding, settings, lam] of cases) {
+    it(`${name}: parts + 2 × outer = the cover's width, innerH + 2 × outer = its height`, () => {
+      const rt = calcSpineThickness(120, 0.1);
+      const shape = coverShape(pdf, 3, binding, rt, settings, lam);
+      const dims = calcCoverDimensions(pdf, 3, binding, rt, settings);
+      expect(shape.kind).toBe('cover');
+      if (shape.kind !== 'cover') return;
+      const total = shape.parts.reduce((a, p) => a + p.w, 0);
+      expect(total + 2 * shape.outer).toBeCloseTo(dims.wr + 2 * lam, 6);
+      expect(shape.innerH + 2 * shape.outer).toBeCloseTo(dims.hr + 2 * lam, 6);
+      expect(shape.parts.map(p => p.part).filter(p => p !== 'flap')).toEqual(['back', 'spine', 'front']);
+    });
+  }
+  it('a single-page cover (saddle, free, spiral) is just a page', () => {
+    expect(coverShape(pdf, 3, 'saddle-stitch', 2).kind).toBe('single');
   });
 });

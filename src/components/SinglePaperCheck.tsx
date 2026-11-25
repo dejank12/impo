@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, PdfInfo, BindingType, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcCoverDimensions, calcSpineThickness, applyDeviceMode, productionShape, calcRealDimensions, getBestResults, pagesPerProduction } from '@/lib/calculations';
+import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcCoverDimensions, calcSpineThickness, applyDeviceMode, productionShape, coverShape, calcRealDimensions, getBestResults, pagesPerProduction } from '@/lib/calculations';
 import { adviseImposition, type PackingChoice } from '@/lib/packingAdvisor';
 import type { WhiteMarginScanState } from '@/hooks/useWhiteMarginScan';
 import PackingAdvisor from './PackingAdvisor';
@@ -256,6 +256,9 @@ const SinglePaperCheck = ({
                   hpdf={hpdf}
                   label={r.orientation === 'portrait' ? t('portrait') : t('landscape')}
                   cutMarks={cutMarks}
+                  shape={pdfInfo && binding && bleed !== undefined && pdfPages && paperThickness
+                    ? coverShape(pdfInfo, bleed, binding, calcSpineThickness(pdfPages, paperThickness), coverSettings, lamination)
+                    : undefined}
                 />
               ))}
             </div>

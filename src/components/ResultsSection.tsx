@@ -1,5 +1,5 @@
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
-import { pagesPerProduction, OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, productionShape } from '@/lib/calculations';
+import { pagesPerProduction, OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, productionShape, coverShape } from '@/lib/calculations';
 import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Download, FileText, AlertTriangle, Layers, Lightbulb } from 'lucide-react';
@@ -351,6 +351,9 @@ const ResultsSection = ({
               hpdf={hpdf}
               label={t('best')}
               cutMarks={cutMarks}
+              shape={pdfInfo && spineThickness !== undefined
+                ? coverShape(pdfInfo, bleed, binding, spineThickness, coverSettings, lamination)
+                : undefined}
             />
           </div>
           <SuggestionsList suggestions={coverSuggestions} />
