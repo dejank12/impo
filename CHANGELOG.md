@@ -8,6 +8,38 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v3.0 — 2026-11-25 · Imposinator Easy (fork)
+
+A separate app, forked from Imposinator v2.8 (`D:\My-Claude-Appsirograf\imposinator`)
+so the shop keeps the original while this one is tried out. dk: "make it simpler, easier,
+more natural" — all eight ideas:
+
+1. **No Calculate button.** Results follow every change, a beat after the last one.
+2. **Drop the PDF and done.** Bleed is read from the PDF (TrimBox inside a bigger
+   MediaBox) and said so. Rarely changed settings (bleed, cut marks, run size, mixed,
+   machines) are folded into "Settings", with a one-line summary. A profile that never
+   chose machines starts with all of them.
+3. **One answer first.** An answer card: machine · sheet, layout, pages per sheet,
+   sheets and clicks (impressions on offset) for the run, waste, and "N better
+   options →". The options list is folded until asked for.
+4. **Click a compare-table row** to open that machine × sheet (drawings + its options)
+   instead of picking it from two dropdowns.
+5. **Job on the left, answer on the right** on wide screens. Narrow screens stack them,
+   with the answer first once a job is loaded.
+6. **Saved and recent jobs.** Every job is remembered (last 8). "Save" keeps one by name.
+   One click reopens binding, paper, bleed, cut marks, machines and run size (not the PDF
+   bytes — drop it again for the white-margin check).
+7. **Color Whisperer in one step.** The analysis starts as soon as the PDF is read.
+8. **Shop terms + hover tips.** Cut marks are krstići everywhere (were "cajtne" in older
+   strings), press sheets are tabaci, prepust (not napust), klamovanje; long explanations
+   are ⓘ hover tips.
+
+Fixed on the way (also present in the original):
+- **Offset signature plan** counted a pair as one page: 15 signatures / 7,500 sheets where
+  the job needs 8 / 4,000.
+- **Sheets for the run** now count whole sheets per copy (120 pp at 16 per sheet = 8 sheets
+  a copy). The answer card, the compare table and the signature plan agree.
+
 ## v2.8 — 2026-10-29
 
 **Fixed: the report did not show the imposition the user picked.** A user picked

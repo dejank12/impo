@@ -1062,7 +1062,8 @@ const Index = () => {
             )}
           </aside>
 
-          <div className="space-y-6 min-w-0">
+          {/* Narrow screens stack the columns; with a job loaded the answer goes first. */}
+          <div className={`space-y-6 min-w-0 ${pdfInfo ? 'order-first lg:order-none' : ''}`}>
             {!pdfInfo && (
               <div className="rounded-xl border-2 border-dashed p-10 text-center text-muted-foreground" data-testid="empty-state">
                 <div className="text-lg font-semibold text-foreground">{t('emptyTitle')}</div>

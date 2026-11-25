@@ -33,6 +33,7 @@ import { useExportGuard } from './ExportGuardDialog';
 import { useLanguage } from '@/contexts/LanguageContext';
 import type { TranslationKey } from '@/lib/translations';
 import FileDropZone from './FileDropZone';
+import InfoTip from './InfoTip';
 import { configurePdfjsWorker } from '@/lib/pdfWorker';
 
 const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color" page is flagged as a K-only candidate
@@ -427,6 +428,17 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
       setAnalyzing(false);
     }
   };
+
+  // One step (Imposinator Easy, v3.0): the analysis starts as soon as a PDF is
+  // read — once per file; the button stays for running it again.
+  const autoRanFor = useRef<ArrayBuffer | null>(null);
+  useEffect(() => {
+    if (!pdfData || pdfPages <= 0 || pageResults || analyzing || apfillOverride) return;
+    if (autoRanFor.current === pdfData) return;
+    autoRanFor.current = pdfData;
+    void handleAnalyze();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfData, pdfPages, pageResults, analyzing, apfillOverride]);
 
   // 4/4 · 4/1 · 1/1 per sheet (v2.6) — read off the same sheets as the split.
   const sheetSides = useMemo(
@@ -1053,8 +1065,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               {sidesGroups.length > 0 && (
                 <div className="rounded-lg border p-4 space-y-3" data-testid="sheet-sides">
                   <div>
-                    <div className="text-sm font-semibold">{t('sidesTitle')}</div>
-                    <div className="text-xs text-muted-foreground">{t('sidesLead')}</div>
+                    <div className="flex items-center gap-1.5 text-sm font-semibold">{t('sidesTitle')}<InfoTip text={t('sidesLead')} /></div>
                   </div>
                   <div className="grid gap-2">
                     {sidesGroups.map(g => {

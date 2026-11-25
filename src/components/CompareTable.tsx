@@ -5,6 +5,7 @@ import { fillVars } from '@/lib/exportGuard';
 import { pagesPerProduction } from '@/lib/calculations';
 import type { BindingType, DeviceMode, ImpositionResult } from '@/lib/types';
 import type { TranslationKey } from '@/lib/translations';
+import InfoTip from './InfoTip';
 
 interface Props {
   /** Every result from the last Calculate (all devices × sheets × orientations). */
@@ -31,7 +32,7 @@ interface Row {
 /**
  * Pages per sheet always crowns the biggest sheet (B1 carries more than SRA3),
  * so it cannot pick a press on its own. This table puts the run beside it:
- * sheets = ⌈pages × copies ÷ pages per sheet⌉, clicks = sheets × sides — the
+ * sheets = ⌈pages ÷ pages per sheet⌉ × copies, clicks = sheets × sides — the
  * numbers the job is costed on. One row per machine × sheet, its best layout.
  */
 const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelect, selectedKey = null }: Props) => {
@@ -49,7 +50,8 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
     const ppp = pagesPerProduction(binding);
     return [...best.values()].map(r => {
       const perSheet = r.totalPagesPerSheet * (r.pagesPerProduction ?? ppp) * sides;
-      const sheets = perSheet > 0 ? Math.ceil((pdfPages * runSize) / perSheet) : Infinity;
+      // Whole sheets per copy (a copy's half-empty last sheet is still a sheet).
+      const sheets = perSheet > 0 ? Math.ceil(pdfPages / perSheet) * runSize : Infinity;
       return { r, perSheet, sheets, clicks: sheets * sides };
     });
   }, [results, binding, pdfPages, runSize, sides]);
@@ -90,8 +92,7 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
 
   return (
     <div className="rounded-lg border bg-card p-4 space-y-2 text-sm" data-testid="compare-table">
-      <div className="flex items-center gap-2 font-semibold"><Table2 className="h-4 w-4 text-primary" />{t('cmpTitle')}</div>
-      <div className="text-muted-foreground text-xs">{t('cmpLead')}</div>
+      <div className="flex items-center gap-2 font-semibold"><Table2 className="h-4 w-4 text-primary" />{t('cmpTitle')}<InfoTip text={t('cmpLead')} /></div>
       {onSelect && <div className="text-xs text-primary">{t('cmpClickRow')}</div>}
       <div className="text-xs font-mono text-muted-foreground">
         {fillVars(t('cmpRun'), { run: runSize, pages: pdfPages, sides: t(sides === 2 ? 'cmpDuplex' : 'cmpSimplex') })}

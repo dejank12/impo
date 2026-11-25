@@ -13,6 +13,7 @@ import type { BindingType, PdfInfo } from '@/lib/types';
 import type { WhiteMarginScanState } from '@/hooks/useWhiteMarginScan';
 import type { TranslationKey } from '@/lib/translations';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
+import InfoTip from './InfoTip';
 
 interface Props {
   advice: AdvisorResult | null;
@@ -148,6 +149,7 @@ const PackingAdvisor = ({ advice, pdf, bleed, binding, cutMarks, scanState, acti
       <div className="flex items-center gap-2 font-semibold">
         <Sparkles className="h-4 w-4 text-primary" />
         {title ?? t('packTitle')}
+        <InfoTip text={lead ?? t('packLead')} />
         {better.length > 0 && <Badge variant="secondary">{better.length}</Badge>}
         {onToggle && (
           <Button size="sm" variant="ghost" className="ml-auto h-7" onClick={onToggle} data-testid="options-toggle">
@@ -156,7 +158,6 @@ const PackingAdvisor = ({ advice, pdf, bleed, binding, cutMarks, scanState, acti
         )}
       </div>
       {collapsed ? null : <>
-      <div className="text-muted-foreground">{lead ?? t('packLead')}</div>
       <div className="font-mono text-xs rounded bg-muted/50 px-2 py-1.5">
         {fillVars(t('packNow'), { pages: baseline.pages, device: baseline.device.name, sheet: baseline.paper.name })}
       </div>

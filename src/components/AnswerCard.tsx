@@ -36,7 +36,10 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
   const productions = mixed ? mixed.totalPagesPerSheet : best!.totalPagesPerSheet;
   const pagesFace = mixed ? productions * ppp : resultPages({ ...best!, pagesPerProduction: ppp });
   const perSheet = pagesFace * sides;
-  const sheets = perSheet > 0 ? Math.ceil((pdfPages * runSize) / perSheet) : 0;
+  // Whole sheets per copy: a copy cannot borrow the half-empty last sheet of
+  // the next one (120 pp at 16 per sheet = 7.5 → 8 sheets a copy). Same count
+  // as the signature plan.
+  const sheets = perSheet > 0 ? Math.ceil(pdfPages / perSheet) * runSize : 0;
   const device = (mixed ?? best)!.device;
   const paper = (mixed ?? best)!.paper;
   const waste = (mixed ?? best)!.waste;

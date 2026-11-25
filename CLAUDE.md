@@ -1,4 +1,19 @@
-# CLAUDE.md — Imposinator
+# CLAUDE.md — Imposinator Easy (fork)
+
+> **This is the EASY FORK** (v3.0+, 2026-11-25), at `D:\My-Claude-Appsirograf\imposinator-easy`.
+> The original Imposinator lives at `D:\My-Claude-Appsirograf\imposinator` (GitHub
+> `birograf-imposinator`, Lovable) and is NOT touched from here. This repo has **no
+> `origin` yet** — it gets its own GitHub repo / Lovable project. Portable builds go to
+> `D:\My-Claude-Appsirograf\imposinator-easy-builds\ImposinatorEasy_latest.html`.
+> Preview: `imposinator-easy` (port 8092) in `D:\My-Claude-Apps\.claude\launch.json`.
+> Differences from the original: results are LIVE (an effect calls `calculate()` 120 ms after
+> any input change — the explicit run is still the only producer); two-column layout;
+> `AnswerCard`, `JobsPicker` + `lib/savedJobs.ts` (`easy-jobs` in localStorage), compare-row
+> → `SinglePaperCheck` selection, Color Whisperer auto-runs. Both apps share `file://`
+> localStorage when opened from disk, so keep stored formats compatible.
+> Everything below is the original's notes and still applies unless it says otherwise.
+
+# Imposinator (original notes)
 
 ## What this is
 An **imposition calculator** for Birograf Comp DOO (Serbian print shop, Zemun). Sole
