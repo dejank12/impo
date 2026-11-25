@@ -10,7 +10,7 @@ which is what tells a stale portable file from a fresh one.
 
 ## v3.0 — 2026-11-25 · Imposinator Easy (fork)
 
-A separate app, forked from Imposinator v2.8 (`D:\My-Claude-Appsirograf\imposinator`)
+A separate app, forked from Imposinator v2.8 (`D:\My-Claude-Apps\birograf\imposinator`)
 so the shop keeps the original while this one is tried out. dk: "make it simpler, easier,
 more natural" — all eight ideas:
 
