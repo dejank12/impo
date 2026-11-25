@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, PdfInfo, BindingType, CoverSettings, DeviceMode } from '@/lib/types';
 import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcCoverDimensions, calcSpineThickness, applyDeviceMode, productionShape, calcRealDimensions, getBestResults, pagesPerProduction } from '@/lib/calculations';
 import { adviseImposition, type PackingChoice } from '@/lib/packingAdvisor';
@@ -45,17 +45,28 @@ interface SinglePaperCheckProps {
   scanState?: WhiteMarginScanState;
   activeChoice?: PackingChoice | null;
   onUseOption?: (c: PackingChoice) => void;
+  /** Opened from a compare-table row (v3.0): device + sheet, and a nonce so a
+   *  second click on the same row still opens and scrolls. */
+  selection?: { deviceId: string; paperId: string; nonce: number } | null;
 }
 
 const SinglePaperCheck = ({
   devices, paperSizes, deviceMode = 'duplex', wrBlock, hrBlock, wrCover, hrCover, cutMarks, coverEnabled, wpdf, hpdf, onResultsChange, mixedOrientations,
   pdfInfo, bleed, binding, lamination = 0, coverSettings, pdfPages, paperThickness,
-  scanState, activeChoice = null, onUseOption,
+  scanState, activeChoice = null, onUseOption, selection = null,
 }: SinglePaperCheckProps) => {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [selectedPaperId, setSelectedPaperId] = useState<string>('');
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!selection) return;
+    setSelectedDeviceId(selection.deviceId);
+    setSelectedPaperId(selection.paperId);
+    setOpen(true);
+    setTimeout(() => rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }, [selection]);
 
   const filteredPapers = useMemo(
     () => paperSizes.filter(p => p.deviceId === selectedDeviceId),
@@ -147,7 +158,7 @@ const SinglePaperCheck = ({
   }, [blockResults, coverResultsList, selectedDevice, selectedPaper, onResultsChange, singlesDims, wrBlock, hrBlock]);
 
   return (
-    <div className="rounded-lg border-2 border-primary/40 bg-primary/5 p-4 mt-2">
+    <div ref={rootRef} className="rounded-lg border-2 border-primary/40 bg-primary/5 p-4 mt-2" data-testid="paper-check">
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger className="flex items-center gap-2 w-full text-left py-1 group">
           <Search className="h-5 w-5 text-primary" />

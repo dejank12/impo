@@ -29,6 +29,8 @@ import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
 import { adviseImposition, type AdvisorResult, type PackingChoice } from '@/lib/packingAdvisor';
 import JobBar from '@/components/JobBar';
 import AnswerCard from '@/components/AnswerCard';
+import JobsPicker from '@/components/JobsPicker';
+import { readJobs, rememberRecent, saveJob, deleteJob, type SavedJob } from '@/lib/savedJobs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
@@ -351,6 +353,42 @@ const Index = () => {
     writeLS('easy-machines-init', '1');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ── Saved & recent jobs (v3.0) ──
+  const [jobs, setJobs] = useState<SavedJob[]>(() => readJobs());
+  const jobSnapshot = () => pdfInfo ? {
+    pdf: { width: pdfInfo.width, height: pdfInfo.height, pages: pdfInfo.pages, fileName: pdfInfo.fileName },
+    binding, paperId: selectedPaperId, bleed, cutMarks, deviceIds: selectedDeviceIds, deviceMode,
+    runSize, coverEnabled, lamination, mixed: mixedOrientations,
+  } : null;
+  // Every job you work on is remembered, a moment after the last change.
+  useEffect(() => {
+    const snap = jobSnapshot();
+    if (!snap) return;
+    const id = setTimeout(() => setJobs(rememberRecent(snap)), 800);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfInfo, binding, selectedPaperId, bleed, cutMarks, selectedDeviceIds, deviceMode, runSize, coverEnabled, lamination, mixedOrientations]);
+  const loadJob = (j: SavedJob) => {
+    setPdfData(null);
+    setPdfInfo({ width: j.pdf.width, height: j.pdf.height, pages: j.pdf.pages, fileName: j.pdf.fileName });
+    setBinding(j.binding);
+    if (papers.some(p => p.id === j.paperId)) setSelectedPaperId(j.paperId);
+    setCutMarks(j.cutMarks);
+    setSelectedDeviceIds(j.deviceIds.filter(id => devices.some(d => d.id === id)));
+    setDeviceMode(j.deviceMode);
+    setRunSize(j.runSize);
+    setCoverEnabled(j.coverEnabled);
+    setLamination(j.lamination);
+    setMixedOrientations(j.mixed);
+    // Bleed last: the PDF-box effect clears its note for a job with no file.
+    setTimeout(() => setBleed(j.bleed), 0);
+    toast.info(fillVars(t('jobsLoaded'), { name: j.name }));
+  };
+
+  // Compare-table row → the paper-size check opens on that machine × sheet.
+  const [sheetPick, setSheetPick] = useState<{ deviceId: string; paperId: string; nonce: number } | null>(null);
+  const pickSheet = (deviceId: string, paperId: string) => setSheetPick({ deviceId, paperId, nonce: Date.now() });
 
   // The options list is folded behind the answer card; its button opens it.
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -768,6 +806,14 @@ const Index = () => {
             No Calculate button — results follow every change. */}
         <div className="grid gap-6 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)] items-start">
           <aside className="space-y-5 lg:sticky lg:top-14 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-2">
+            <JobsPicker
+              jobs={jobs}
+              canSave={!!pdfInfo}
+              defaultName={(pdfInfo?.fileName ?? '').replace(/\.pdf$/i, '')}
+              onLoad={loadJob}
+              onSave={name => { const snap = jobSnapshot(); if (snap) setJobs(saveJob(snap, name)); }}
+              onDelete={id => setJobs(deleteJob(id))}
+            />
             <section className="space-y-2">
               <SectionLabel title={t('bookPdf')} />
               <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} onData={d => { setPdfData(d); setMarginRelief(null); }} />
@@ -1113,6 +1159,8 @@ const Index = () => {
                 pdfPages={pdfInfo.pages}
                 runSize={runSize}
                 deviceMode={deviceMode}
+                onSelect={pickSheet}
+                selectedKey={sheetPick ? `${sheetPick.deviceId}|${sheetPick.paperId}` : null}
               />
             )}
     
@@ -1168,6 +1216,7 @@ const Index = () => {
                 scanState={scanState}
                 activeChoice={packing}
                 onUseOption={setPendingChoice}
+                selection={sheetPick}
               />
             )}
               </>
