@@ -28,6 +28,9 @@ import PaperCatalogNotice from '@/components/PaperCatalogNotice';
 import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
 import { adviseImposition, type AdvisorResult, type PackingChoice } from '@/lib/packingAdvisor';
 import JobBar from '@/components/JobBar';
+import AnswerCard from '@/components/AnswerCard';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { useWhiteMarginScan } from '@/hooks/useWhiteMarginScan';
 import CompareTable from '@/components/CompareTable';
@@ -333,6 +336,41 @@ const Index = () => {
     return suggestNextPow2(best.device, best.paper, dimsAt, bleed, cutMarks, best.totalPagesPerSheet);
   }, [blockResults, pdfInfo, binding, bleed, cutMarks]);
 
+  // ── Imposinator Easy (v3.0) ─────────────────────────────────────────────
+  // Settings block open/closed, remembered per browser.
+  const [settingsOpen, setSettingsOpenState] = useState<boolean>(() => readLS('easy-settings-open') === '1');
+  const setSettingsOpen = (o: boolean) => { setSettingsOpenState(o); writeLS('easy-settings-open', o ? '1' : '0'); };
+  const settingsSummary = `${t('settingsSummaryBleed')} ${bleed} · ${t('settingsSummaryMarks')} ${cutMarks} · ${selectedDeviceIds.length} ${t('settingsSummaryMachines')} · ${t('settingsSummaryRun')} ${runSize}`;
+
+  // No button means no "tick the machines, then press Calculate" moment: a
+  // profile that has never chosen machines starts with all of them, once.
+  useEffect(() => {
+    if (selectedDeviceIds.length === 0 && devices.length > 0 && readLS('easy-machines-init') !== '1') {
+      setSelectedDeviceIds(devices.map(d => d.id));
+    }
+    writeLS('easy-machines-init', '1');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The options list is folded behind the answer card; its button opens it.
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const showOptions = () => {
+    setOptionsOpen(true);
+    setTimeout(() => document.querySelector('[data-testid=packing-advisor]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
+  // Bleed read from the PDF: a TrimBox inside a bigger MediaBox is the bleed.
+  // Only set when the file states it plainly (symmetric, 0.5–10 mm).
+  const [bleedFromPdf, setBleedFromPdf] = useState<number | null>(null);
+  useEffect(() => {
+    if (!pdfInfo || pdfInfo.boxSource !== 'TrimBox' || !pdfInfo.mediaBox) { setBleedFromPdf(null); return; }
+    const bx = (pdfInfo.mediaBox.width - pdfInfo.width) / 2;
+    const by = (pdfInfo.mediaBox.height - pdfInfo.height) / 2;
+    const b = Math.round(Math.min(bx, by) * 2) / 2;
+    if (b >= 0.5 && b <= 10 && Math.abs(bx - by) < 0.6) { setBleedFromPdf(b); setBleed(b); }
+    else setBleedFromPdf(null);
+  }, [pdfInfo]);
+
   // ── "Use this" (v2.2) ──────────────────────────────────────────────────
   // Production size under an applied option: singles lay a perfect-bound book
   // out page by page. Null = the binding's own production (realBlock).
@@ -520,8 +558,16 @@ const Index = () => {
     }
   };
 
-  // Dynamic step numbering
-  let step = 1;
+  // No Calculate button (v3.0): the result follows every input, a beat after
+  // the last change. The explicit run is still the one place results are made.
+  useEffect(() => {
+    if (!pdfInfo || !realBlock) return;
+    const id = setTimeout(() => calculate(), 120);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfInfo, realBlock, realCover, bleed, binding, selectedPaperId, papers, devices, selectedDeviceIds,
+      deviceMode, paperSizes, cutMarks, mixedOrientations, marginRelief, packing, coverEnabled, lamination, coverSettings]);
+
 
   // Profile UI dialog state (for rename).
   const [renameOpen, setRenameOpen] = useState(false);
@@ -550,13 +596,13 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card">
-        <div className="container max-w-4xl py-6">
+        <div className="container max-w-7xl py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <img src={imposinatorLogo} alt="Imposinator" className="h-10 w-auto" />
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator</h1>
+                  <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator <span className="text-primary">Easy</span></h1>
                   <span
                     className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
                     title={`${t('appVersion')} · ${t('builtOn')} ${BUILD_STAMP}`}
@@ -689,7 +735,7 @@ const Index = () => {
         </DialogContent>
       </Dialog>
 
-      <main className="container max-w-4xl py-8">
+      <main className="container max-w-7xl py-6">
         <Tabs defaultValue="imposition" className="space-y-6">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="imposition" className="gap-2">
@@ -702,7 +748,7 @@ const Index = () => {
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="imposition" className="space-y-8">
+          <TabsContent value="imposition" className="space-y-6">
         <JobBar
           fileName={pdfInfo?.fileName}
           trim={pdfInfo ? { w: pdfInfo.width, h: pdfInfo.height } : undefined}
@@ -717,45 +763,37 @@ const Index = () => {
           canCalculate={!!canCalculate}
           onCalculate={calculate}
         />
-        {/* Step — PDF Import */}
-        <section className="space-y-3">
-          <StepHeader number={step++} title={t('bookPdf')} />
-          <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} onData={d => { setPdfData(d); setMarginRelief(null); }} />
-        </section>
 
-        {!pdfInfo && (
-          <p className="text-sm text-muted-foreground italic px-1">
-            {t('unlockHint')}
-          </p>
-        )}
-
-        <div
-          className={!pdfInfo ? 'space-y-8 opacity-50 pointer-events-none select-none' : 'space-y-8'}
-          aria-disabled={!pdfInfo}
-          {...(!pdfInfo ? { inert: '' as unknown as boolean } : {})}
-        >
-            {/* Step — Bleed */}
-            <section className="space-y-3">
-              <StepHeader number={step++} title={t('bleed')} />
-              <NumberInput value={bleed} onChange={setBleed} min={0} max={20} step={0.5} label={t('bleedSize')} />
+        {/* Imposinator Easy (v3.0): the job on the left, the answer on the right.
+            No Calculate button — results follow every change. */}
+        <div className="grid gap-6 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)] items-start">
+          <aside className="space-y-5 lg:sticky lg:top-14 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-2">
+            <section className="space-y-2">
+              <SectionLabel title={t('bookPdf')} />
+              <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} onData={d => { setPdfData(d); setMarginRelief(null); }} />
+              {bleedFromPdf !== null && (
+                <div className="text-xs text-muted-foreground" data-testid="bleed-from-pdf">
+                  {fillVars(t('bleedFromPdf'), { b: bleedFromPdf })}
+                </div>
+              )}
             </section>
 
-            {/* Step — Binding */}
-            <section className="space-y-3">
-              <StepHeader number={step++} title={t('bindingType')} />
-              <BindingSelector value={binding} onChange={setBinding} />
+            {pdfInfo && (
+              <>
+                <section className="space-y-2">
+                  <SectionLabel title={t('bindingType')} />
+                  <BindingSelector value={binding} onChange={setBinding} />
               {realBlock && (
                 <div className="rounded-lg bg-muted/50 p-3 font-mono text-sm">
                   <span className="text-muted-foreground">{t('realBlock')} </span>
                   <span className="font-semibold">{realBlock.wr.toFixed(1)} × {realBlock.hr.toFixed(1)} mm</span>
                 </div>
               )}
-            </section>
+                </section>
 
-            {/* Step — Book block paper */}
-            <section className="space-y-3">
-              <StepHeader number={step++} title={t('bookBlockPaper')} />
-              <PaperCatalogNotice
+                <section className="space-y-2">
+                  <SectionLabel title={t('bookBlockPaper')} />
+                  <PaperCatalogNotice
                 papers={papers}
                 shop={defaultPapers}
                 onPapersChange={setPapers}
@@ -770,12 +808,11 @@ const Index = () => {
                 selectedDeviceIds={selectedDeviceIds}
                 onResetPapers={() => setPapers(defaultPapers)}
               />
-            </section>
+                </section>
 
-            {/* Step — Signature sets (only for sawing/hardcover) */}
-            {showSignature && selectedPaper && pdfInfo && (
+                {showSignature && selectedPaper && pdfInfo && (
               <section className="space-y-3">
-                <StepHeader number={step++} title={t('signatureSets')} />
+                <SectionLabel title={t('signatureSets')} />
                 <SignatureSection
                   pages={pdfInfo.pages}
                   paperThickness={selectedPaper.thickness}
@@ -790,10 +827,9 @@ const Index = () => {
               </section>
             )}
 
-            {/* Step — Cover */}
-            <section className="space-y-3">
-              <StepHeader number={step++} title={t('coverCalculation')} />
-              <CoverSection
+                <section className="space-y-2">
+                  <SectionLabel title={t('coverCalculation')} />
+                  <CoverSection
                 enabled={coverEnabled}
                 onEnabledChange={setCoverEnabled}
                 lamination={lamination}
@@ -935,28 +971,23 @@ const Index = () => {
                   })()}
                 </div>
               )}
-            </section>
+                </section>
 
-            {/* Step — Devices */}
-            <section className="space-y-3">
-              <StepHeader number={step++} title={t('printingDevices')} />
-              <DeviceSelector
-                devices={devices}
-                onDevicesChange={setDevices}
-                selectedIds={selectedDeviceIds}
-                onSelectedChange={setSelectedDeviceIds}
-                paperSizes={paperSizes}
-                onPaperSizesChange={setPaperSizes}
-                deviceMode={deviceMode}
-                onDeviceModeChange={setDeviceMode}
-              />
-            </section>
-
-            {/* Step — Cut marks */}
-            <section className="space-y-3">
-              <StepHeader number={step++} title={t('outsideCutMarks')} />
-              <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label={t('cutMarkDistance')} />
-              <div className="flex items-center gap-2 pt-1">
+                {/* Rarely changed: folded away, remembered per profile. */}
+                <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen} className="rounded-lg border bg-card">
+                  <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2.5 text-left" data-testid="settings-toggle">
+                    <SlidersHorizontal className="h-4 w-4 text-primary" />
+                    <span className="font-semibold text-sm">{t('settingsTitle')}</span>
+                    <span className="ml-auto truncate text-xs text-muted-foreground font-mono">{settingsSummary}</span>
+                    <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${settingsOpen ? 'rotate-180' : ''}`} />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="space-y-5 border-t px-3 py-4">
+                    <div className="grid grid-cols-2 gap-3">
+                      <NumberInput value={bleed} onChange={setBleed} min={0} max={20} step={0.5} label={t('bleedSize')} />
+                      <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label={t('cutMarkDistance')} />
+                    </div>
+                    <NumberInput value={runSize} onChange={setRunSize} min={1} max={100000} step={50} label={t('runSizeCopies')} />
+                    <div className="flex items-center gap-2 pt-1">
                 <Checkbox
                   id="mixed-orientations"
                   checked={mixedOrientations}
@@ -966,35 +997,49 @@ const Index = () => {
                   {t('tryMixedOrientations')}
                 </label>
               </div>
-            </section>
+                    <div className="space-y-2">
+                      <SectionLabel title={t('printingDevices')} />
+                      <DeviceSelector
+                devices={devices}
+                onDevicesChange={setDevices}
+                selectedIds={selectedDeviceIds}
+                onSelectedChange={setSelectedDeviceIds}
+                paperSizes={paperSizes}
+                onPaperSizesChange={setPaperSizes}
+                deviceMode={deviceMode}
+                onDeviceModeChange={setDeviceMode}
+              />
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              </>
+            )}
+          </aside>
 
-            {/* Step — Run size: offset signatures and the compare table both need it */}
-            <section className="space-y-3">
-              <StepHeader number={step++} title={t('runSizeCopies')} />
-              <NumberInput value={runSize} onChange={setRunSize} min={1} max={100000} step={50} label={t('runSizeCopies')} />
-            </section>
-
-            {/* Calculate button */}
-            <div className="pt-2 space-y-2">
-              <Button size="lg" className="w-full gap-2 text-base" disabled={!canCalculate} onClick={calculate}>
-                <Calculator className="h-5 w-5" />
-                {t('calculateImposition')}
-              </Button>
-              {lastCalcParams && (blockResults.length > 0 || coverResults.length > 0) && (() => {
-                const isStale = resultsStale;
-                const p = papers.find(pp => pp.id === lastCalcParams.paperId);
-                return (
-                  <div className={`text-xs font-mono px-3 py-2 rounded-md ${isStale ? 'bg-destructive/10 text-destructive' : 'bg-muted/50 text-muted-foreground'}`}>
-                    {isStale && <span className="font-semibold">{t('valuesChanged')}</span>}
-                    {t('resultsFor')} {lastCalcParams.pdfWidth}×{lastCalcParams.pdfHeight}mm, {lastCalcParams.pdfPages}p, {t('bleed').toLowerCase()} {lastCalcParams.bleed}mm, {t('outsideCutMarks').toLowerCase()} {lastCalcParams.cutMarks}mm, {p?.name || '—'}, {t(BINDING_LABEL_KEYS[lastCalcParams.binding])}
-                  </div>
-                );
-              })()}
-            </div>
-
-        {pdfInfo && (
-          <>
-            {packing && (
+          <div className="space-y-6 min-w-0">
+            {!pdfInfo && (
+              <div className="rounded-xl border-2 border-dashed p-10 text-center text-muted-foreground" data-testid="empty-state">
+                <div className="text-lg font-semibold text-foreground">{t('emptyTitle')}</div>
+                <div className="mt-1 text-sm">{t('emptyLead')}</div>
+              </div>
+            )}
+            {pdfInfo && selectedDeviceIds.length === 0 && (
+              <div className="rounded-lg border border-warning/50 bg-warning/5 p-4 text-sm">{t('noMachinesSelected')}</div>
+            )}
+            {pdfInfo && (
+              <>
+                <AnswerCard
+                  best={blockResults[0] ?? null}
+                  mixed={packing?.mixed ? mixedBlockResult : null}
+                  binding={binding}
+                  pdfPages={pdfInfo.pages}
+                  runSize={runSize}
+                  deviceMode={deviceMode}
+                  betterCount={advice?.better.length ?? 0}
+                  onShowOptions={showOptions}
+                  choice={packingSummary}
+                />
+    {packing && (
               <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/50 bg-primary/5 px-3 py-2 text-sm" data-testid="packing-banner">
                 <span className="flex-1">{fillVars(t('packingActive'), { what: packingSummary ?? '' })}</span>
                 <Button size="sm" variant="outline" onClick={undoPacking}>{t('packingBack')}</Button>
@@ -1016,6 +1061,8 @@ const Index = () => {
                 : null}
               onUseOption={setPendingChoice}
               scanState={scanState}
+              optionsOpen={optionsOpen}
+              onOptionsOpenChange={setOptionsOpen}
               wrCover={realCover ? realCover.wr + 2 * lamination : undefined}
               hrCover={realCover ? realCover.hr + 2 * lamination : undefined}
               wpdf={pdfInfo.width}
@@ -1058,7 +1105,7 @@ const Index = () => {
               advice={advice}
               currentInputs={{ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() }}
             />
-
+    
             {allBlockResults.length > 0 && (
               <CompareTable
                 results={allBlockResults}
@@ -1068,7 +1115,7 @@ const Index = () => {
                 deviceMode={deviceMode}
               />
             )}
-
+    
             <AlertDialog open={pendingChoice !== null} onOpenChange={o => { if (!o) setPendingChoice(null); }}>
               <AlertDialogContent className="max-w-lg">
                 <AlertDialogHeader>
@@ -1096,8 +1143,7 @@ const Index = () => {
               </AlertDialogContent>
             </AlertDialog>
 
-            {/* Single paper check */}
-            {(blockResults.length > 0 || coverResults.length > 0) && (
+        {(blockResults.length > 0 || coverResults.length > 0) && (
               <SinglePaperCheck
                 devices={devices.filter(d => selectedDeviceIds.includes(d.id))}
                 paperSizes={paperSizes}
@@ -1124,8 +1170,9 @@ const Index = () => {
                 onUseOption={setPendingChoice}
               />
             )}
-          </>
-        )}
+              </>
+            )}
+          </div>
         </div>
           </TabsContent>
 
@@ -1141,7 +1188,7 @@ const Index = () => {
         </Tabs>
       </main>
       <footer className="border-t bg-card mt-8">
-        <div className="container max-w-4xl py-6 flex items-center justify-center">
+        <div className="container max-w-7xl py-6 flex items-center justify-center">
           <img src={birografLogo} alt="BiroGraf" className="h-10 w-auto" />
         </div>
       </footer>
@@ -1149,13 +1196,9 @@ const Index = () => {
   );
 };
 
-const StepHeader = ({ number, title }: { number: number; title: string }) => (
-  <div className="flex items-center gap-3">
-    <span className="flex items-center justify-center w-7 h-7 rounded-full bg-primary text-primary-foreground text-sm font-semibold">
-      {number}
-    </span>
-    <h2 className="text-base font-semibold">{title}</h2>
-  </div>
+const SectionLabel = ({ title }: { title: string }) => (
+  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>
 );
+
 
 export default Index;

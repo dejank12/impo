@@ -1,5 +1,5 @@
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
-import { OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, productionShape } from '@/lib/calculations';
+import { pagesPerProduction, OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, productionShape } from '@/lib/calculations';
 import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Download, FileText, AlertTriangle, Layers, Lightbulb } from 'lucide-react';
@@ -75,6 +75,9 @@ interface ResultsSectionProps {
   pairsBestPages?: number;
   /** One scan of the book, shared with the paper-size check (owned by Index). */
   scanState: WhiteMarginScanState;
+  /** The options list is folded behind the answer card (v3.0). */
+  optionsOpen?: boolean;
+  onOptionsOpenChange?: (open: boolean) => void;
 }
 
 const ResultsSection = ({
@@ -86,7 +89,7 @@ const ResultsSection = ({
   mixedBlockResult, mixedCoverResult, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
   calculatedWith = null, currentInputs, advice = null,
-  layoutBinding, pdfInfo, packing = null, packingNote = null, packingNeeds = null, onUseOption, scanState, pairsBestPages,
+  layoutBinding, pdfInfo, packing = null, packingNote = null, packingNeeds = null, onUseOption, scanState, pairsBestPages, optionsOpen = true, onOptionsOpenChange,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
@@ -249,14 +252,18 @@ const ResultsSection = ({
             </div>
           )}
           {bestBlock && bestBlock.device.kind === 'offset' && (() => {
-            const ppSig = bestBlock.totalPagesPerSheet * 2;
+            // Pages per signature = productions × pages each carries × 2 sides.
+            // It counted a pair as ONE page (from before perfect binding imposed
+            // in pairs), which doubled the sheets: 7,500 instead of 3,750.
+            const ppp = bestBlock.pagesPerProduction ?? (bestBlock.singles ? 1 : pagesPerProduction(layoutBinding ?? binding));
+            const ppSig = bestBlock.totalPagesPerSheet * ppp * 2;
             const sigs = Math.ceil(pdfPages / ppSig);
             const sheets = sigs * (runSize ?? 1);
             return (
               <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1">
                 <div className="flex items-center gap-1.5 font-medium"><Layers className="h-3.5 w-3.5 text-primary" />{t('signaturePlan')}</div>
                 <div className="font-mono">
-                  {bestBlock.cols}×{bestBlock.rows} = {bestBlock.totalPagesPerSheet}-up → {ppSig} {t('pagesPerSignature')}
+                  {bestBlock.cols}×{bestBlock.rows} = {bestBlock.totalPagesPerSheet}-up{ppp > 1 ? ` × ${ppp}` : ''} × 2 → {ppSig} {t('pagesPerSignature')}
                 </div>
                 <div className="font-mono text-muted-foreground">
                   {pdfPages}pp ÷ {ppSig} = {sigs} {t('signaturesNeeded')}
@@ -323,6 +330,8 @@ const ResultsSection = ({
           scanState={scanState}
           active={packing}
           onUse={onUseOption}
+          collapsed={!optionsOpen}
+          onToggle={onOptionsOpenChange ? () => onOptionsOpenChange(!optionsOpen) : undefined}
         />
       )}
 

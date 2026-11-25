@@ -28,6 +28,9 @@ interface Props {
   /** Scoped use (one machine × sheet): its own heading and lead. */
   title?: string;
   lead?: string;
+  /** Folded to its heading line (v3.0); onToggle opens / closes it. */
+  collapsed?: boolean;
+  onToggle?: () => void;
 }
 
 const mm = (x: number) => (Math.round(x * 10) / 10).toString();
@@ -43,7 +46,7 @@ const sameChoice = (a: PackingChoice, b: PackingChoice) =>
  * file, whether the loaded PDF has it, and "Use this", which writes the option
  * into the settings (ImpoZilla's 💡 Suggestion → Apply).
  */
-const PackingAdvisor = ({ advice, pdf, bleed, binding, cutMarks, scanState, active = null, onUse, title, lead }: Props) => {
+const PackingAdvisor = ({ advice, pdf, bleed, binding, cutMarks, scanState, active = null, onUse, title, lead, collapsed = false, onToggle }: Props) => {
   const { t } = useLanguage();
   if (!advice || !advice.baseline) return null;
   const { baseline, better } = advice;
@@ -145,7 +148,14 @@ const PackingAdvisor = ({ advice, pdf, bleed, binding, cutMarks, scanState, acti
       <div className="flex items-center gap-2 font-semibold">
         <Sparkles className="h-4 w-4 text-primary" />
         {title ?? t('packTitle')}
+        {better.length > 0 && <Badge variant="secondary">{better.length}</Badge>}
+        {onToggle && (
+          <Button size="sm" variant="ghost" className="ml-auto h-7" onClick={onToggle} data-testid="options-toggle">
+            {collapsed ? t('optionsShow') : t('optionsHide')}
+          </Button>
+        )}
       </div>
+      {collapsed ? null : <>
       <div className="text-muted-foreground">{lead ?? t('packLead')}</div>
       <div className="font-mono text-xs rounded bg-muted/50 px-2 py-1.5">
         {fillVars(t('packNow'), { pages: baseline.pages, device: baseline.device.name, sheet: baseline.paper.name })}
@@ -208,6 +218,7 @@ const PackingAdvisor = ({ advice, pdf, bleed, binding, cutMarks, scanState, acti
           </div>
         );
       })}
+      </>}
     </div>
   );
 };
