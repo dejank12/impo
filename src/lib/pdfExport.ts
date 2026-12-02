@@ -3,7 +3,7 @@ import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositi
 import { OptimizationSuggestion, calcInterGaps, pagesPerProduction, productionShape, getGutter, PERFECT_SPINE_GAP_MM, DEFAULT_COVER_SETTINGS, calcRecommendedSpiralDiameter, resolveHardcover, hardcoverSpineAllowance } from './calculations';
 import { layoutSheet, layoutMixedSheet } from './sheetGeometry';
 import { installReportFont } from './pdfFont';
-import { Lang, TranslationKey, translations } from './translations';
+import { Lang, TranslationKey, translations, prodWord } from './translations';
 
 interface ExportData {
   pdfWidth: number;
@@ -419,7 +419,7 @@ export async function exportResultsPdf(data: ExportData) {
     const n = result.totalPagesPerSheet;
     if (ppp === 1) return `${n} ${t('pdfPagesPerSheet')}`;
     const kind = productionShape(layout).kind === 'pair' ? 'perSheetPairs' : 'perSheetSpreads';
-    return `${t(kind).replace('{n}', String(n)).replace('{p}', String(n * ppp))} (${t('pdfPagesPerSheet')})`;
+    return `${t(kind).replace('{n}', String(n)).replace('{prod}', prodWord(n)).replace('{p}', String(n * ppp))} (${t('pdfPagesPerSheet')})`;
   };
   const choiceLines = () => {
     if (data.packingNote) labelValue(t('pdfChoice'), data.packingNote);

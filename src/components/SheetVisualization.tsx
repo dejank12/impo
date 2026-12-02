@@ -2,6 +2,7 @@ import { ImpositionResult, MixedImpositionResult } from '@/lib/types';
 import { calcInterGaps, type ProductionShape, type CoverPart } from '@/lib/calculations';
 import { layoutSheet, layoutMixedSheet } from '@/lib/sheetGeometry';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { prodWord } from '@/lib/translations';
 
 interface SheetVisualizationProps {
   result: ImpositionResult;
@@ -249,7 +250,7 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
               : shape.kind === 'cover'
               ? t('perSheetCovers').replace('{n}', String(totalPagesPerSheet))
               : t(shape.kind === 'pair' ? 'perSheetPairs' : 'perSheetSpreads')
-                  .replace('{n}', String(totalPagesPerSheet)).replace('{p}', String(totalPagesPerSheet * 2))
+                  .replace('{n}', String(totalPagesPerSheet)).replace('{prod}', prodWord(totalPagesPerSheet)).replace('{p}', String(totalPagesPerSheet * 2))
           }</span>
         </div>
         <div className="text-muted-foreground">

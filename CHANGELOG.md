@@ -32,6 +32,8 @@ A third app, cloned from Imposinator Easy v3.2: the proof on the light table.
   and warnings, green/red for ok/error; dark scheme to match. Barlow for the
   interface, Barlow Condensed with tabular figures for numbers (embedded via
   @fontsource, no Google Fonts request). No ALL-CAPS labels, no "·"-joined meta.
+- Serbian: spreads on the sheet are called **produkcije** (was "raširenja"), declined by count —
+  1/5+ produkcija, 2–4 produkcije (`prodWord`) — on screen and in the PDF report.
 - **Color Whisperer sheet map**: every sheet as a small leaf, front and back
   halves coloured four-colour / black / blank, above the 4/4, 4/1, 1/1 groups.
 

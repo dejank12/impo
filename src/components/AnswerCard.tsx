@@ -1,5 +1,6 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
+import { prodWord } from '@/lib/translations';
 import { pagesPerProduction, productionShape, resultPages } from '@/lib/calculations';
 import type { BindingType, DeviceMode, ImpositionResult, MixedImpositionResult } from '@/lib/types';
 
@@ -45,7 +46,7 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
   const kind = best?.singles ? 'single' : productionShape(binding).kind;
   const perFace = ppp === 1 || kind === 'single'
     ? fillVars(t('answerPagesFace'), { p: pagesFace })
-    : fillVars(t(kind === 'pair' ? 'answerPairsFace' : 'answerSpreadsFace'), { n: productions, p: pagesFace });
+    : fillVars(t(kind === 'pair' ? 'answerPairsFace' : 'answerSpreadsFace'), { n: productions, p: pagesFace, prod: prodWord(productions) });
 
   return (
     <div className="space-y-3" data-testid="answer-card">

@@ -952,7 +952,7 @@ export const translations = {
 
     singlesWon: 'Raspoređeno pojedinačno: {singles} strana po tabaku na {sheet}, naspram najviše {pairs} u parovima. Svaka strana se seče posebno, a hrbat dobija pun prepust.',
     perSheetPairs: '{n} para = {p} strana',
-    perSheetSpreads: '{n} raširenja = {p} strana',
+    perSheetSpreads: '{n} {prod} = {p} strana',
     freeBetweenColumns: 'Slobodan prostor između kolona:',
     freeBetweenRows: 'Slobodan prostor između redova:',
     packTitleSheet: 'Opcije na ovom tabaku',
@@ -1027,7 +1027,7 @@ export const translations = {
     answerTitleChosen: 'Tvoj izbor za ovaj posao',
     answerPagesFace: '{p} strana po tabaku',
     answerPairsFace: '{n} para = {p} strana po tabaku',
-    answerSpreadsFace: '{n} raširenja = {p} strana po tabaku',
+    answerSpreadsFace: '{n} {prod} = {p} strana po tabaku',
     answerSheetsFor: 'tabaka za {run} primeraka',
     answerBetterOne: '1 bolja opcija',
     jobsOpen: 'Poslovi',
@@ -1468,3 +1468,10 @@ export const translations = {
 } as const;
 
 export type TranslationKey = keyof typeof translations.en;
+
+/** Serbian count form of "produkcija" (dk: spreads are called produkcije in the
+ *  shop): 2–4 take "produkcije", everything else "produkcija" (12–14 included). */
+export function prodWord(n: number): string {
+  const d = n % 10, h = n % 100;
+  return d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'produkcije' : 'produkcija';
+}
