@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { FileText, Edit3 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { FileText, Edit3, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -124,17 +124,73 @@ const PdfImport = ({ pdfInfo, onChange, onData }: PdfImportProps) => {
     setManualOpen(false);
   };
 
+  // Once a file is in, the drop zone shrinks to a chip (v4.0): the file, its
+  // trim and pages, and Replace — the big zone only invites the first file.
+  const replaceRef = useRef<HTMLInputElement>(null);
+  if (pdfInfo) {
+    const isTrim = pdfInfo.boxSource === 'TrimBox';
+    const mb = pdfInfo.mediaBox;
+    const showMb = mb && (Math.abs(mb.width - pdfInfo.width) > 0.1 || Math.abs(mb.height - pdfInfo.height) > 0.1);
+    return (
+      <div className="rounded-md border bg-card px-3 py-2" data-testid="file-chip">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <FileText className="h-5 w-5 shrink-0 text-primary" />
+          <div className="min-w-[9rem] flex-1">
+            <div className="truncate text-sm font-medium" title={pdfInfo.fileName}>{pdfInfo.fileName || t('enterBookDimensions')}</div>
+            <div className="font-mono text-sm text-muted-foreground">{pdfInfo.width} × {pdfInfo.height} mm, {pdfInfo.pages} {t('jobPages')}</div>
+          </div>
+          <input ref={replaceRef} type="file" accept=".pdf" className="hidden"
+            onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ''; }} />
+          <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={loading} onClick={() => replaceRef.current?.click()} data-testid="file-replace">
+            <Upload className="h-3.5 w-3.5" />{loading ? t('readingPdfBusy') : t('fileReplace')}
+          </Button>
+            <Dialog open={manualOpen} onOpenChange={setManualOpen}>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5" onClick={openManual}>
+            <Edit3 className="h-4 w-4" />
+            {t('enterManually')}
+          </Button>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t('enterBookDimensions')}</DialogTitle>
+            </DialogHeader>
+            <div className="grid grid-cols-3 gap-4 pt-2">
+              <div>
+                <label className="text-sm font-medium">{t('widthMm')}</label>
+                <Input type="number" value={manual.width} onChange={e => setManual(p => ({ ...p, width: +e.target.value }))} />
+              </div>
+              <div>
+                <label className="text-sm font-medium">{t('heightMm')}</label>
+                <Input type="number" value={manual.height} onChange={e => setManual(p => ({ ...p, height: +e.target.value }))} />
+              </div>
+              <div>
+                <label className="text-sm font-medium">{t('pagesLabel')}</label>
+                <Input type="number" value={manual.pages} onChange={e => setManual(p => ({ ...p, pages: +e.target.value }))} />
+              </div>
+            </div>
+            <Button onClick={applyManual} className="mt-4">{t('apply')}</Button>
+          </DialogContent>
+        </Dialog>
+        </div>
+        {pdfInfo.boxSource && (
+          <div className={`mt-1.5 text-xs ${isTrim ? 'text-muted-foreground' : 'text-warning'}`}>
+            {t('pdfBoxFrom')} {pdfInfo.boxSource}{isTrim ? '' : `, ${t('pdfBoxFallback')}`}
+            {showMb && <span className="text-muted-foreground">. {t('pdfMediaBoxLabel')} {mb!.width} × {mb!.height} mm</span>}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-4">
-      <FileDropZone
-        onFile={handleFile}
-        accept=".pdf"
-        extensions={['pdf']}
-        busy={loading}
-        busyLabel={t('readingPdfBusy')}
-        title={t('dropPdfTitle')}
-        hint={t('dropPdfHint')}
-      >
+    <FileDropZone
+      onFile={handleFile}
+      accept=".pdf"
+      extensions={['pdf']}
+      busy={loading}
+      busyLabel={t('readingPdfBusy')}
+      title={t('dropPdfTitle')}
+      hint={t('dropPdfHint')}
+    >
         <Dialog open={manualOpen} onOpenChange={setManualOpen}>
           <Button variant="outline" size="sm" className="gap-2" onClick={openManual}>
             <Edit3 className="h-4 w-4" />
@@ -161,49 +217,7 @@ const PdfImport = ({ pdfInfo, onChange, onData }: PdfImportProps) => {
             <Button onClick={applyManual} className="mt-4">{t('apply')}</Button>
           </DialogContent>
         </Dialog>
-      </FileDropZone>
-
-      {pdfInfo && (
-        <div className="rounded-lg border bg-card p-4">
-          <div className="flex items-center gap-3">
-            <FileText className="h-8 w-8 text-primary shrink-0" />
-            <div className="grid grid-cols-3 gap-4 font-mono text-sm">
-              <div>
-                <span className="text-muted-foreground text-xs block">{t('width')}</span>
-                <span className="font-semibold">{pdfInfo.width} mm</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground text-xs block">{t('height')}</span>
-                <span className="font-semibold">{pdfInfo.height} mm</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground text-xs block">{t('pagesLabel')}</span>
-                <span className="font-semibold">{pdfInfo.pages}</span>
-              </div>
-            </div>
-          </div>
-          {pdfInfo.boxSource && (() => {
-            const isTrim = pdfInfo.boxSource === 'TrimBox';
-            const mb = pdfInfo.mediaBox;
-            const showMb = mb && (Math.abs(mb.width - pdfInfo.width) > 0.1 || Math.abs(mb.height - pdfInfo.height) > 0.1);
-            return (
-              <div className={`mt-3 pt-2 border-t text-xs font-mono ${isTrim ? 'text-muted-foreground' : 'text-amber-600 dark:text-amber-400'}`}>
-                <div>
-                  {t('pdfBoxFrom')}{' '}
-                  <span className="font-semibold">{pdfInfo.boxSource}</span>
-                  {isTrim ? ` · ${t('pdfBoxTrimRecommended')}` : ` · ${t('pdfBoxFallback')}`}
-                </div>
-                {showMb && (
-                  <div className="text-muted-foreground">
-                    {t('pdfMediaBoxLabel')}: {mb!.width} × {mb!.height} mm
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-        </div>
-      )}
-    </div>
+    </FileDropZone>
   );
 };
 

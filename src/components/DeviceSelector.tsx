@@ -263,7 +263,7 @@ const DeviceSelector = ({
                                       </Button>
                                     </PopoverTrigger>
                                     <PopoverContent className="w-72 space-y-3">
-                                      <div className="text-xs font-medium text-muted-foreground uppercase">{t('printMode')}</div>
+                                      <div className="text-xs font-medium text-muted-foreground">{t('printMode')}</div>
                                       {(['simplex', 'duplex'] as const).map(mode => {
                                         const m = d.modes?.[mode];
                                         return (
@@ -371,7 +371,7 @@ const DeviceSelector = ({
                                       <Button variant="ghost" size="icon" className="h-8 w-8" title={t('advanced')}><Sliders className="h-3.5 w-3.5" /></Button>
                                     </PopoverTrigger>
                                     <PopoverContent className="w-72 space-y-2">
-                                      <div className="text-xs font-medium text-muted-foreground uppercase">{t('advanced')}</div>
+                                      <div className="text-xs font-medium text-muted-foreground">{t('advanced')}</div>
                                       {([
                                         ['minSheetWidth', t('minSheet') + ' W'],
                                         ['minSheetHeight', t('minSheet') + ' H'],
@@ -550,12 +550,12 @@ const DeviceSelector = ({
               <div className="text-sm font-medium flex items-center gap-2">
                 {d.name}
                 {d.colorMode === 'mono' && (
-                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                     {t('mono')}
                   </span>
                 )}
                 {d.modes && (
-                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                     {t(effMode as 'simplex' | 'duplex')}
                   </span>
                 )}

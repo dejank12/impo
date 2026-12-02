@@ -63,8 +63,8 @@ export function useExportGuard() {
           </div>
         )}
         {warns.length > 0 && (
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3" data-guard="warnings">
-            <div className="flex items-center gap-2 text-sm font-semibold text-amber-600 mb-1">
+          <div className="rounded-md border border-warning/40 bg-warning/5 p-3" data-guard="warnings">
+            <div className="flex items-center gap-2 text-sm font-semibold text-warning mb-1">
               <AlertTriangle className="h-4 w-4" /> {t('guardWarnings')} ({warns.length})
             </div>
             <ul className="list-disc pl-5 space-y-1">{warns.map(line)}</ul>

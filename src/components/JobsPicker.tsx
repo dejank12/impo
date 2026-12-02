@@ -58,13 +58,13 @@ const JobsPicker = ({ jobs, canSave, defaultName, onLoad, onSave, onDelete }: Pr
           {jobs.length === 0 && <div className="p-2 text-sm text-muted-foreground">{t('jobsEmpty')}</div>}
           {saved.length > 0 && (
             <>
-              <div className="flex items-center gap-1.5 px-2 pt-1 pb-1 text-xs font-semibold uppercase text-muted-foreground"><Star className="h-3 w-3" />{t('jobsSaved')}</div>
+              <div className="flex items-center gap-1.5 px-2 pt-1 pb-1 text-xs font-semibold text-muted-foreground"><Star className="h-3 w-3" />{t('jobsSaved')}</div>
               {saved.map(row)}
             </>
           )}
           {recent.length > 0 && (
             <>
-              <div className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs font-semibold uppercase text-muted-foreground"><Clock className="h-3 w-3" />{t('jobsRecent')}</div>
+              <div className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground"><Clock className="h-3 w-3" />{t('jobsRecent')}</div>
               {recent.map(row)}
             </>
           )}

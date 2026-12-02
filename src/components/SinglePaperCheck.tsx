@@ -203,7 +203,7 @@ const SinglePaperCheck = ({
 
         {blockResults.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('block')}</h4>
+            <h4 className="text-sm font-semibold text-foreground">{t('block')}</h4>
             <div className="grid gap-3 md:grid-cols-2">
               {blockResults.map((r, i) => (
                 <SheetVisualization
@@ -244,7 +244,7 @@ const SinglePaperCheck = ({
 
         {coverResultsList.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('cover')}</h4>
+            <h4 className="text-sm font-semibold text-foreground">{t('cover')}</h4>
             <div className="grid gap-3 md:grid-cols-2">
               {coverResultsList.map((r, i) => (
                 <SheetVisualization

@@ -19,6 +19,10 @@ interface SheetVisualizationProps {
   compact?: boolean;
   /** The job's bleed: with it, a narrowed gap is quoted trim to trim. */
   bleed?: number;
+  /** The proof (v4.0): dimension lines for the sheet and its margins. */
+  rulers?: boolean;
+  /** Just the drawing — no heading, no figures (thumbnails). */
+  bare?: boolean;
 }
 
 /**
@@ -72,8 +76,10 @@ const FREE_SPACE_MM = 20;
 /** Room around the sheet for the crop ticks to live in. */
 const VIZ_PAD = 8;
 
-const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, shape = { kind: 'single' }, size = 260, compact = false, bleed }: SheetVisualizationProps) => {
+const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, shape = { kind: 'single' }, size = 260, compact = false, bleed, rulers = false, bare = false }: SheetVisualizationProps) => {
   const { t } = useLanguage();
+  // Rulers need room outside the sheet for their dimension lines.
+  const pad = rulers ? 30 : VIZ_PAD;
   const { paper, cols, rows, orientation, waste, totalPagesPerSheet, device } = result;
 
   // Sheet is drawn short-side-horizontal — that is how calcImposition reasons
@@ -112,40 +118,38 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
     const left = Math.min(...L.pages.map(p => p.x));
     const right = Math.max(...L.pages.map(p => p.x + p.w));
     for (const x of xs) {
-      const px = VIZ_PAD + x * scale;
-      cropTicks.push({ x1: px, y1: VIZ_PAD + top * scale - 2, x2: px, y2: VIZ_PAD + top * scale - 2 - TICK });
-      cropTicks.push({ x1: px, y1: VIZ_PAD + bottom * scale + 2, x2: px, y2: VIZ_PAD + bottom * scale + 2 + TICK });
+      const px = pad + x * scale;
+      cropTicks.push({ x1: px, y1: pad + top * scale - 2, x2: px, y2: pad + top * scale - 2 - TICK });
+      cropTicks.push({ x1: px, y1: pad + bottom * scale + 2, x2: px, y2: pad + bottom * scale + 2 + TICK });
     }
     for (const y of ys) {
-      const py = VIZ_PAD + y * scale;
-      cropTicks.push({ x1: VIZ_PAD + left * scale - 2, y1: py, x2: VIZ_PAD + left * scale - 2 - TICK, y2: py });
-      cropTicks.push({ x1: VIZ_PAD + right * scale + 2, y1: py, x2: VIZ_PAD + right * scale + 2 + TICK, y2: py });
+      const py = pad + y * scale;
+      cropTicks.push({ x1: pad + left * scale - 2, y1: py, x2: pad + left * scale - 2 - TICK, y2: py });
+      cropTicks.push({ x1: pad + right * scale + 2, y1: py, x2: pad + right * scale + 2 + TICK, y2: py });
     }
   }
 
   return (
-    <div className={compact ? '' : 'rounded-lg border bg-card p-4 space-y-3'}>
-      {!compact && <div className="flex items-center justify-between">
+    <div className={compact || bare ? '' : 'space-y-3'}>
+      {!compact && !bare && !rulers && <div className="flex items-center justify-between">
         <div>
           <h4 className="font-semibold text-sm">{device.name}</h4>
           {label && <span className="text-xs text-primary font-medium">{label}</span>}
         </div>
-        <span className={`text-xs font-mono px-2 py-1 rounded-full ${
-          waste < 15 ? 'bg-accent/10 text-accent' : waste < 30 ? 'bg-warning/10 text-warning' : 'bg-destructive/10 text-destructive'
-        }`}>
+        <span className="text-sm font-mono text-muted-foreground">
           {waste}% {t('waste')}
         </span>
       </div>}
 
       <div className="flex justify-center">
-        <svg width={sw + 2 * VIZ_PAD} height={sh + 2 * VIZ_PAD} className="rounded">
+        <svg width={sw + 2 * pad} height={sh + 2 * pad} className="max-w-full h-auto" viewBox={`0 0 ${sw + 2 * pad} ${sh + 2 * pad}`}>
           {/* Sheet */}
-          <rect x={VIZ_PAD} y={VIZ_PAD} width={sw} height={sh} fill="hsl(var(--muted))"
-            stroke="hsl(var(--border))" strokeWidth={1} rx={2} />
+          <rect x={pad} y={pad} width={sw} height={sh} fill="hsl(var(--card))"
+            stroke="hsl(var(--foreground) / 0.35)" strokeWidth={1} />
           {/* Printable area (inside device margins) */}
           <rect
-            x={VIZ_PAD + L.usable.x * scale}
-            y={VIZ_PAD + L.usable.y * scale}
+            x={pad + L.usable.x * scale}
+            y={pad + L.usable.y * scale}
             width={L.usable.w * scale}
             height={L.usable.h * scale}
             fill="hsl(var(--background) / 0.65)"
@@ -154,8 +158,8 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
             strokeDasharray="3 2"
           />
           {ordered.map(({ p, n }) => {
-            const px = VIZ_PAD + p.x * scale;
-            const py = VIZ_PAD + p.y * scale;
+            const px = pad + p.x * scale;
+            const py = pad + p.y * scale;
             const pw = p.w * scale;
             const ph = p.h * scale;
             const cells = splitProduction(shape, wr, hr, wpdf, hpdf, orientation === 'landscape');
@@ -208,6 +212,22 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
               </g>
             );
           })}
+          {rulers && L.pages.length > 0 && (() => {
+            const left = Math.min(...L.pages.map(p => p.x));
+            const top = Math.min(...L.pages.map(p => p.y));
+            const right = Math.max(...L.pages.map(p => p.x + p.w));
+            const bottom = Math.max(...L.pages.map(p => p.y + p.h));
+            return (
+              <g data-testid="proof-rulers">
+                <Dim horizontal from={pad} to={pad + sw} at={pad - 12} label={L.sheetW} />
+                <Dim from={pad} to={pad + sh} at={pad - 12} label={L.sheetH} />
+                {left > 0.5 && <Dim horizontal from={pad} to={pad + left * scale} at={pad + sh + 14} label={left} />}
+                {L.sheetW - right > 0.5 && <Dim horizontal from={pad + right * scale} to={pad + sw} at={pad + sh + 14} label={L.sheetW - right} />}
+                {top > 0.5 && <Dim from={pad} to={pad + top * scale} at={pad + sw + 16} label={top} />}
+                {L.sheetH - bottom > 0.5 && <Dim from={pad + bottom * scale} to={pad + sh} at={pad + sw + 16} label={L.sheetH - bottom} />}
+              </g>
+            );
+          })()}
           {/* Crop ticks in the margins, at every production edge */}
           {cropTicks.map((tk, i) => (
             <line key={i} x1={tk.x1} y1={tk.y1} x2={tk.x2} y2={tk.y2}
@@ -216,7 +236,7 @@ const SheetVisualization = ({ result, wr, hr, wpdf, hpdf, label, cutMarks = 0, s
         </svg>
       </div>
 
-      {!compact && <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
+      {!compact && !bare && <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs font-mono">
         <div className="text-muted-foreground">
           {t('layout')} <span className="text-foreground font-semibold">{cols} × {rows}</span>
         </div>
@@ -296,9 +316,9 @@ const Dim = ({
 }) => {
   const color = accent ? 'hsl(var(--destructive))' : 'hsl(var(--muted-foreground))';
   const mid = (from + to) / 2;
-  const text = `${label.toFixed(1)} mm`;
+  const text = `${Number.isInteger(Math.round(label * 10) / 10) ? Math.round(label) : label.toFixed(1)} mm`;
   const stroke = { stroke: color, strokeWidth: 0.75 };
-  const font = { fontSize: 8.5, fill: color, fontFamily: 'ui-monospace, monospace' } as const;
+  const font = { fontSize: 11, fill: color, className: 'font-mono' } as const;
 
   if (horizontal) {
     return (
@@ -383,9 +403,7 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0, s
           <h4 className="font-semibold text-sm">{device.name}</h4>
           {label && <span className="text-xs text-primary font-medium">{label}</span>}
         </div>
-        <span className={`text-xs font-mono px-2 py-1 rounded-full ${
-          waste < 15 ? 'bg-accent/10 text-accent' : waste < 30 ? 'bg-warning/10 text-warning' : 'bg-destructive/10 text-destructive'
-        }`}>
+        <span className="text-sm font-mono text-muted-foreground">
           {waste}% {t('waste')}
         </span>
       </div>}

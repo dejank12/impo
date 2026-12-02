@@ -235,8 +235,8 @@ const SignatureSection = ({
               <span className="font-semibold text-foreground">{summarizeSizes(spread.sizes)}</span>
               {' = '}{spread.sizes.reduce((a, b) => a + b, 0)} {t('pages')}
               {spread.blanks > 0 && ` (+${spread.blanks} ${t('setSpreadBlank')})`}
-              {' · '}{spread.sizes.length} {t('sets')}
-              {' · '}{spread.edited ? t('setSpreadEdited') : t('setSpreadAuto')}
+              {', '}{spread.sizes.length} {t('sets')}
+              {', '}{spread.edited ? t('setSpreadEdited') : t('setSpreadAuto')}
             </div>
           )}
 
@@ -248,7 +248,7 @@ const SignatureSection = ({
                 const over = th > maxThickness + 1e-9;
                 return (
                   <span key={size}>
-                    {i > 0 && ' · '}
+                    {i > 0 && ', '}
                     <span className={over ? 'text-destructive font-medium' : ''}>
                       {size}pg {th.toFixed(2)} mm{over ? ' ⚠' : ''}
                     </span>

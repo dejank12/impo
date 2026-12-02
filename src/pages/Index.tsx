@@ -20,7 +20,9 @@ import SignatureSection from '@/components/SignatureSection';
 import { planSignatures } from '@/lib/signatureSpread';
 import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
-import SinglePaperCheck, { SingleCheckResults } from '@/components/SinglePaperCheck';
+import type { SingleCheckResults } from '@/components/SinglePaperCheck';
+import ProofStrip from '@/components/ProofStrip';
+import PackingAdvisor from '@/components/PackingAdvisor';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
 import { rankForRun, resultPages, pagesPerProduction, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
@@ -386,10 +388,19 @@ const Index = () => {
     toast.info(fillVars(t('jobsLoaded'), { name: j.name }));
   };
 
-  // Compare-table row → the paper-size check opens on that machine × sheet.
-  const [sheetPick, setSheetPick] = useState<{ deviceId: string; paperId: string; nonce: number } | null>(null);
-  const pickSheet = (deviceId: string, paperId: string) => setSheetPick({ deviceId, paperId, nonce: Date.now() });
+  // Sheet-table row → that machine × sheet goes on the proof (v4.0).
+  const pickSheetFromTable = (deviceId: string, paperId: string) => {
+    const r = stripSheets.find(x => x.device.id === deviceId && x.paper.id === paperId);
+    if (!r) return;
+    applyChoice({
+      deviceId, paperId, cutMarks: packing ? packing.prev.cutMarks : cutMarks, singles: !!r.singles, mixed: false,
+      expectPages: resultPages(r), cls: 0, need: { side: 0, headFoot: 0 }, trimGap: { short: 2 * bleed, long: 2 * bleed },
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
+  // Imposinator Proof (v4.0): one result per machine × sheet for the strip.
+  const [stripSheets, setStripSheets] = useState<ImpositionResult[]>([]);
   // The options list is folded behind the answer card; its button opens it.
   const [optionsOpen, setOptionsOpen] = useState(false);
   const showOptions = () => {
@@ -437,7 +448,7 @@ const Index = () => {
     if (c.singles) parts.push(t('applySingles'));
     if (c.mixed) parts.push(t('packMixed'));
     parts.push(`${t('applyCutMarks').toLowerCase()} ${mmTxt(c.cutMarks)}`);
-    return parts.join(' · ');
+    return parts.join(', ');
   };
   const packingSummary = packing ? describeChoice(packing) : null;
 
@@ -537,7 +548,30 @@ const Index = () => {
     // Best = cheapest for this run (fewest sheets → least waste), the same rule
     // as the compare table — not "most pages per sheet", which always picks B1.
     const sortedBlock = rankForRun(getBestResults(allBlock), pdfInfo.pages, runSize, deviceMode === 'duplex' ? 2 : 1);
-    setAllBlockResults(allBlock);
+    // The strip and the sheet table show every sheet at the STANDARD settings,
+    // also while one is pinned — otherwise picking a sheet would empty the strip.
+    const everySheet: ImpositionResult[] = [];
+    const stdLayouts = binding === 'perfect' && singlesBlock
+      ? [{ dims: realBlock, singles: false, ppp }, { dims: singlesBlock, singles: true, ppp: 1 }]
+      : [{ dims: realBlock, singles: false, ppp }];
+    const stdCut = pin ? pin.prev.cutMarks : cutMarks;
+    for (const dev of selectedDev) {
+      for (const paper of paperSizes.filter(p => p.deviceId === dev.id)) {
+        for (const lay of stdLayouts) {
+          for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, stdCut, marginRelief ?? undefined)) {
+            everySheet.push({ ...r, pagesPerProduction: lay.ppp, ...(lay.singles ? { singles: true } : {}) });
+          }
+        }
+      }
+    }
+    const sides = deviceMode === 'duplex' ? 2 : 1;
+    const perSheetBest = new Map<string, ImpositionResult>();
+    for (const r of rankForRun(getBestResults(everySheet), pdfInfo.pages, runSize, sides)) {
+      const k = `${r.device.id}|${r.paper.id}`;
+      if (!perSheetBest.has(k)) perSheetBest.set(k, r);
+    }
+    setStripSheets([...perSheetBest.values()]);
+    setAllBlockResults(everySheet);
     // The singles check now lives in the "every option" list (v2.2).
     setSinglesAlt(null);
     const sortedCover = getBestResults(allCoverResults);
@@ -642,7 +676,7 @@ const Index = () => {
               <img src={imposinatorLogo} alt="Imposinator" className="h-10 w-auto" />
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator <span className="text-primary">Easy</span></h1>
+                  <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator <span className="text-primary">Proof</span></h1>
                   <span
                     className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
                     title={`${t('appVersion')} · ${t('builtOn')} ${BUILD_STAMP}`}
@@ -817,7 +851,7 @@ const Index = () => {
               onDelete={id => setJobs(deleteJob(id))}
             />
             <section className="space-y-2">
-              <SectionLabel title={t('bookPdf')} />
+              {!pdfInfo && <SectionLabel title={t('bookPdf')} />}
               <PdfImport pdfInfo={pdfInfo} onChange={setPdfInfo} onData={d => { setPdfData(d); setMarginRelief(null); }} />
               {bleedFromPdf !== null && (
                 <div className="text-xs text-muted-foreground" data-testid="bleed-from-pdf">
@@ -944,8 +978,8 @@ const Index = () => {
                     </div>
                   )}
                   {selectedPaper && (
-                    <div className="mt-2 rounded-md border-2 border-amber-500/50 bg-amber-500/10 p-2 text-xs space-y-0.5">
-                      <div className="font-sans font-semibold text-amber-700 dark:text-amber-300">
+                    <div className="mt-2 rounded-md border-2 border-warning/50 bg-warning/10 p-2 text-xs space-y-0.5">
+                      <div className="font-sans font-semibold text-warning ">
                         {t('spineCalculatedFor')}
                       </div>
                       <div>
@@ -1077,6 +1111,9 @@ const Index = () => {
             )}
             {pdfInfo && (
               <>
+            {/* Results — the proof is the answer (v4.0) */}
+            <ResultsSection
+              proofHeader={
                 <AnswerCard
                   best={blockResults[0] ?? null}
                   mixed={packing?.mixed ? mixedBlockResult : null}
@@ -1084,18 +1121,30 @@ const Index = () => {
                   pdfPages={pdfInfo.pages}
                   runSize={runSize}
                   deviceMode={deviceMode}
-                  betterCount={advice?.better.length ?? 0}
-                  onShowOptions={showOptions}
-                  choice={packingSummary}
+                  chosen={!!packing}
+                  condition={packing && (packing.need.side > 0 || packing.need.headFoot > 0)
+                    ? fillVars(t('proofNeeds'), { mm: Math.round(Math.max(packing.need.side, packing.need.headFoot) * 10) / 10 })
+                    : null}
                 />
-    {packing && (
-              <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/50 bg-primary/5 px-3 py-2 text-sm" data-testid="packing-banner">
-                <span className="flex-1">{fillVars(t('packingActive'), { what: packingSummary ?? '' })}</span>
-                <Button size="sm" variant="outline" onClick={undoPacking}>{t('packingBack')}</Button>
-              </div>
-            )}
-            {/* Results */}
-            <ResultsSection
+              }
+              proofStrip={
+                <ProofStrip
+                  sheets={stripSheets}
+                  options={advice?.better ?? []}
+                  active={packing}
+                  pdf={pdfInfo}
+                  bleed={bleed}
+                  binding={binding}
+                  cutMarks={packing ? packing.prev.cutMarks : cutMarks}
+                  runSize={runSize}
+                  sides={deviceMode === 'duplex' ? 2 : 1}
+                  devices={devices}
+                  papers={paperSizes}
+                  onPick={applyChoice}
+                  onBack={undoPacking}
+                />
+              }
+              hideAdvisor
               blockResults={blockResults}
               coverResults={coverResults}
               wrBlock={(layoutBlock ?? realBlock)?.wr || 0}
@@ -1108,7 +1157,7 @@ const Index = () => {
               packingNeeds={packing && (packing.need.side > 0 || packing.need.headFoot > 0)
                 ? [packing.need.side > 0 ? `≥ ${mmTxt(packing.need.side)} ${t('packAcross')}` : '', packing.need.headFoot > 0 ? `≥ ${mmTxt(packing.need.headFoot)} ${t('packDown')}` : ''].filter(Boolean).join(', ')
                 : null}
-              onUseOption={setPendingChoice}
+              onUseOption={applyChoice}
               scanState={scanState}
               optionsOpen={optionsOpen}
               onOptionsOpenChange={setOptionsOpen}
@@ -1156,71 +1205,35 @@ const Index = () => {
             />
     
             {allBlockResults.length > 0 && (
-              <CompareTable
-                results={allBlockResults}
-                binding={binding}
-                pdfPages={pdfInfo.pages}
-                runSize={runSize}
-                deviceMode={deviceMode}
-                onSelect={pickSheet}
-                selectedKey={sheetPick ? `${sheetPick.deviceId}|${sheetPick.paperId}` : null}
-              />
-            )}
-    
-            <AlertDialog open={pendingChoice !== null} onOpenChange={o => { if (!o) setPendingChoice(null); }}>
-              <AlertDialogContent className="max-w-lg">
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t('applyTitle')}</AlertDialogTitle>
-                  <AlertDialogDescription>{t('applyIntro')}</AlertDialogDescription>
-                </AlertDialogHeader>
-                {pendingChoice && (
-                  <table className="w-full text-sm" data-testid="apply-diff">
-                    <tbody>
-                      {choiceDiff(pendingChoice).map(([label, from, to], i) => (
-                        <tr key={i} className="border-b last:border-0">
-                          <td className="py-1 pr-3 text-muted-foreground">{label}</td>
-                          <td className="py-1 pr-2 font-mono">{from}</td>
-                          <td className="py-1 pr-2">→</td>
-                          <td className="py-1 font-mono font-semibold">{to}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t('applyCancel')}</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => pendingChoice && applyChoice(pendingChoice)} data-testid="apply-confirm">{t('applyConfirm')}</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-
-        {(blockResults.length > 0 || coverResults.length > 0) && (
-              <SinglePaperCheck
-                devices={devices.filter(d => selectedDeviceIds.includes(d.id))}
-                paperSizes={paperSizes}
-                deviceMode={deviceMode}
-                wrBlock={realBlock?.wr || 0}
-                hrBlock={realBlock?.hr || 0}
-                wrCover={realCover ? realCover.wr + 2 * lamination : undefined}
-                hrCover={realCover ? realCover.hr + 2 * lamination : undefined}
-                cutMarks={cutMarks}
-                coverEnabled={coverEnabled}
-                wpdf={pdfInfo.width}
-                hpdf={pdfInfo.height}
-                onResultsChange={setSingleCheckResults}
-                mixedOrientations={mixedOrientations}
-                pdfInfo={pdfInfo}
-                bleed={bleed}
-                binding={binding}
-                lamination={lamination}
-                coverSettings={coverSettings}
-                pdfPages={pdfInfo.pages}
-                paperThickness={selectedPaper?.thickness}
-                scanState={scanState}
-                activeChoice={packing}
-                onUseOption={setPendingChoice}
-                selection={sheetPick}
-              />
+              <Tabs defaultValue="sheets" className="space-y-3" data-testid="proof-details">
+                <TabsList>
+                  <TabsTrigger value="sheets">{t('proofTabSheets')}</TabsTrigger>
+                  <TabsTrigger value="options">{t('proofTabOptions')}{advice?.better.length ? ` (${advice.better.length})` : ''}</TabsTrigger>
+                </TabsList>
+                <TabsContent value="sheets">
+                  <CompareTable
+                    results={allBlockResults}
+                    binding={binding}
+                    pdfPages={pdfInfo.pages}
+                    runSize={runSize}
+                    deviceMode={deviceMode}
+                    onSelect={pickSheetFromTable}
+                    selectedKey={packing && !packing.gaps && !packing.relief ? `${packing.deviceId}|${packing.paperId}` : null}
+                  />
+                </TabsContent>
+                <TabsContent value="options">
+                  <PackingAdvisor
+                    advice={advice}
+                    pdf={pdfInfo}
+                    bleed={bleed}
+                    binding={binding}
+                    cutMarks={packing ? packing.prev.cutMarks : cutMarks}
+                    scanState={scanState}
+                    active={packing}
+                    onUse={applyChoice}
+                  />
+                </TabsContent>
+              </Tabs>
             )}
               </>
             )}
@@ -1249,7 +1262,7 @@ const Index = () => {
 };
 
 const SectionLabel = ({ title }: { title: string }) => (
-  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>
+  <h2 className="text-sm font-semibold text-foreground">{title}</h2>
 );
 
 

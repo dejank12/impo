@@ -1,3 +1,4 @@
+import type React from 'react';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
 import { pagesPerProduction, OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, productionShape, coverShape } from '@/lib/calculations';
 import { exportResultsPdf } from '@/lib/pdfExport';
@@ -77,6 +78,11 @@ interface ResultsSectionProps {
   scanState: WhiteMarginScanState;
   /** The options list is folded behind the answer card (v3.0). */
   optionsOpen?: boolean;
+  /** Imposinator Proof (v4.0): the caption above the big proof, the strip below it. */
+  proofHeader?: React.ReactNode;
+  proofStrip?: React.ReactNode;
+  /** The options list lives in the details tabs instead. */
+  hideAdvisor?: boolean;
   onOptionsOpenChange?: (open: boolean) => void;
 }
 
@@ -89,7 +95,7 @@ const ResultsSection = ({
   mixedBlockResult, mixedCoverResult, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
   calculatedWith = null, currentInputs, advice = null,
-  layoutBinding, pdfInfo, packing = null, packingNote = null, packingNeeds = null, onUseOption, scanState, pairsBestPages, optionsOpen = true, onOptionsOpenChange,
+  layoutBinding, pdfInfo, packing = null, packingNote = null, packingNeeds = null, onUseOption, scanState, pairsBestPages, optionsOpen = true, onOptionsOpenChange, proofHeader, proofStrip, hideAdvisor = false,
 }: ResultsSectionProps) => {
   const { t, lang } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
@@ -179,7 +185,7 @@ const ResultsSection = ({
   const mixedChosen = !!packing?.mixed && !!mixedBlockResult;
   const mixedBlockSection = (title: string) => mixedBlockResult && (
     <div className="space-y-3">
-      <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{title}</h4>
+      <h4 className="text-sm font-semibold text-foreground">{title}</h4>
       <div className="max-w-md">
         <MixedSheetVisualization
           result={mixedBlockResult}
@@ -203,6 +209,56 @@ const ResultsSection = ({
   return (
     <div className="space-y-6">
       {guardDialog}
+      <div className="flex items-center justify-between">
+        {proofHeader ? <span /> : <h3 className="font-semibold text-lg">{t('bestResult')}</h3>}
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={exportPdf} className="gap-1.5">
+            <FileText className="h-3.5 w-3.5" />
+            {t('exportPdf')}
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportCSV} className="gap-1.5">
+            <Download className="h-3.5 w-3.5" />
+            {t('exportCsv')}
+          </Button>
+        </div>
+      </div>
+
+      {mixedChosen && mixedBlockSection(t('chosenImposition'))}
+
+      {bestBlock && (
+        <div className="space-y-4">
+          {proofHeader ?? (
+            <h4 className="text-sm font-semibold text-foreground">
+              {mixedChosen ? t('gridSameSheet') : packing ? t('chosenImposition') : t('bookBlockImposition')}
+            </h4>
+          )}
+          <div className={proofHeader ? 'rounded-md border bg-secondary/40 p-4 sm:p-6' : 'max-w-md'} data-testid={proofHeader ? 'proof' : undefined}>
+            <SheetVisualization
+              result={bestBlock}
+              wr={wrBlock}
+              hr={hrBlock}
+              wpdf={wpdf}
+              hpdf={hpdf}
+              label={proofHeader ? undefined : t('best')}
+              cutMarks={cutMarks}
+              shape={productionShape(layoutBinding ?? binding)}
+              bleed={bleed}
+              size={proofHeader ? 520 : 260}
+              rulers={!!proofHeader}
+            />
+          </div>
+          {proofStrip}
+          {bestBlock.singles && pairsBestPages !== undefined && (
+            <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm" data-testid="singles-won">
+              {t('singlesWon')
+                .replace('{singles}', String(bestBlock.totalPagesPerSheet))
+                .replace('{pairs}', String(pairsBestPages))
+                .replace('{sheet}', bestBlock.paper.name)}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Offset (KBA) info block */}
       {offsetDevice && (
         <div className="space-y-2">
@@ -275,52 +331,7 @@ const ResultsSection = ({
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-lg">{t('bestResult')}</h3>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={exportPdf} className="gap-1.5">
-            <FileText className="h-3.5 w-3.5" />
-            {t('exportPdf')}
-          </Button>
-          <Button variant="outline" size="sm" onClick={exportCSV} className="gap-1.5">
-            <Download className="h-3.5 w-3.5" />
-            {t('exportCsv')}
-          </Button>
-        </div>
-      </div>
-
-      {mixedChosen && mixedBlockSection(t('chosenImposition'))}
-
-      {bestBlock && (
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
-            {mixedChosen ? t('gridSameSheet') : packing ? t('chosenImposition') : t('bookBlockImposition')}
-          </h4>
-          <div className="max-w-md">
-            <SheetVisualization
-              result={bestBlock}
-              wr={wrBlock}
-              hr={hrBlock}
-              wpdf={wpdf}
-              hpdf={hpdf}
-              label={t('best')}
-              cutMarks={cutMarks}
-              shape={productionShape(layoutBinding ?? binding)}
-              bleed={bleed}
-            />
-          </div>
-          {bestBlock.singles && pairsBestPages !== undefined && (
-            <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm" data-testid="singles-won">
-              {t('singlesWon')
-                .replace('{singles}', String(bestBlock.totalPagesPerSheet))
-                .replace('{pairs}', String(pairsBestPages))
-                .replace('{sheet}', bestBlock.paper.name)}
-            </div>
-          )}
-        </div>
-      )}
-
-      {pdfInfo && (
+      {pdfInfo && !hideAdvisor && (
         <PackingAdvisor
           advice={advice}
           pdf={pdfInfo}
@@ -341,7 +352,7 @@ const ResultsSection = ({
 
       {bestCover && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('coverImposition')}</h4>
+          <h4 className="text-sm font-semibold text-foreground">{t('coverImposition')}</h4>
           <div className="max-w-md">
             <SheetVisualization
               result={bestCover}
@@ -362,7 +373,7 @@ const ResultsSection = ({
 
       {mixedCoverResult && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{t('coverMixed')}</h4>
+          <h4 className="text-sm font-semibold text-foreground">{t('coverMixed')}</h4>
           <div className="max-w-md">
             <MixedSheetVisualization
               result={mixedCoverResult}

@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode } from 'react';
+import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode, type CSSProperties } from 'react';
 import { FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
 import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
 import { pagesOfSheets, pitstopRanges } from '@/lib/pageLists';
-import { classifySheetSides, groupBySides, type SidesLabel } from '@/lib/sheetSides';
+import { classifySheetSides, groupBySides, type SidesLabel, type SheetSides } from '@/lib/sheetSides';
 import { summariseCoverage } from '@/lib/coverageSummary';
 import { planSignatures } from '@/lib/signatureSpread';
 import { parseApfillXls } from '@/lib/apfillImport';
@@ -695,8 +695,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             Import APFill .xls
           </Button>
           {apfillFileName && (
-            <div className="flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/5 px-3 py-1.5 text-xs">
-              <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />
+            <div className="flex items-center gap-2 rounded-md border border-success/40 bg-success/5 px-3 py-1.5 text-xs">
+              <CheckCircle className="h-3.5 w-3.5 text-success" />
               <span className="font-medium">{apfillFileName}</span>
               <span className="text-muted-foreground">({apfillOverride?.size ?? 0} pages)</span>
               <button
@@ -718,8 +718,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
           )}
         </FileDropZone>
         {apfillError && (
-          <Alert className="border-amber-500/50 bg-amber-500/5">
-            <AlertTriangle className="h-4 w-4 text-amber-500" />
+          <Alert className="border-warning/50 bg-warning/5">
+            <AlertTriangle className="h-4 w-4 text-warning" />
             <AlertDescription className="text-sm">{apfillError}</AlertDescription>
           </Alert>
         )}
@@ -765,7 +765,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       <span
                         className={`ml-2 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
                           detectedBoxSource === 'TrimBox'
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            ? 'bg-success/15 text-success '
                             : 'bg-muted text-muted-foreground'
                         }`}
                       >
@@ -776,7 +776,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       Math.abs(detectedPdfDimensions.w - pdfDimensions.w) > 0.05 ||
                       Math.abs(detectedPdfDimensions.h - pdfDimensions.h) > 0.05
                     ) && (
-                      <span className="ml-2 inline-flex items-center rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 text-[10px] font-medium">
+                      <span className="ml-2 inline-flex items-center rounded-md bg-warning/15 text-warning  px-1.5 py-0.5 text-[10px] font-medium">
                         {t('overrideActive')}
                       </span>
                     )}
@@ -853,8 +853,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             )}
 
             {colorSpace === 'RGB' && (
-              <Alert className="border-orange-500/50 bg-orange-500/5">
-                <AlertTriangle className="h-4 w-4 text-orange-500" />
+              <Alert className="border-warning/50 bg-warning/5">
+                <AlertTriangle className="h-4 w-4 text-warning" />
                 <AlertDescription className="text-sm">
                   {t('rgbWarning')} <strong>RGB</strong> {t('rgbWarning2')}
                 </AlertDescription>
@@ -871,8 +871,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             )}
 
             {rgbBlendGroup && (
-              <Alert className="border-amber-500/50 bg-amber-500/5">
-                <AlertTriangle className="h-4 w-4 text-amber-500" />
+              <Alert className="border-warning/50 bg-warning/5">
+                <AlertTriangle className="h-4 w-4 text-warning" />
                 <AlertDescription className="text-sm">
                   <strong>{t('rgbGroupTitle')}</strong> {t('rgbGroupBody')}
                   <span className="mt-1 block text-muted-foreground">{t('rgbGroupFix')}</span>
@@ -895,9 +895,9 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 </span>
               </div>
               {apfillIsMixed && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
+                <div className="rounded-lg border border-warning/40 bg-warning/5 p-4 space-y-3">
                   <div className="flex items-start gap-2">
-                    <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                    <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
                     <div className="space-y-1">
                       <div className="text-sm font-semibold">{t('apfillMixedSizesTitle')}</div>
                       <div className="text-xs text-muted-foreground">{t('apfillMixedSizesHint')}</div>
@@ -1007,8 +1007,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
               {/* Press K info banner */}
               {apfillOverride ? (
-                <Alert className="border-emerald-500/40 bg-emerald-500/5">
-                  <CheckCircle className="h-4 w-4 text-emerald-600" />
+                <Alert className="border-success/40 bg-success/5">
+                  <CheckCircle className="h-4 w-4 text-success" />
                   <AlertDescription className="text-sm">
                     {t('apfillAuthoritativeBanner')}
                   </AlertDescription>
@@ -1024,7 +1024,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
               {/* Safe K-only candidates advisory */}
               {kOnlyCandidates.length > 0 && !kCandidatesDismissed && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 relative">
+                <div className="rounded-lg border border-warning/40 bg-warning/5 p-4 relative">
                   <button
                     type="button"
                     onClick={() => setKCandidatesDismissed(true)}
@@ -1034,7 +1034,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     <X className="h-4 w-4" />
                   </button>
                   <div className="flex items-start gap-3">
-                    <Lightbulb className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+                    <Lightbulb className="h-5 w-5 text-warning shrink-0 mt-0.5" />
                     <div className="flex-1 space-y-2">
                       <div className="text-sm font-semibold">{t('kOnlyCandidatesTitle')}</div>
                       <div className="text-sm text-muted-foreground">
@@ -1056,17 +1056,18 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
               {/* Summary */}
               <div className="grid grid-cols-3 gap-4">
-                <SummaryCard label={t('colorSheets')} value={colorSheets.length} className="border-orange-500/30 bg-orange-500/5" />
-                <SummaryCard label={t('kOnlySheets')} value={kSheets.length} className="border-emerald-500/30 bg-emerald-500/5" />
+                <SummaryCard label={t('colorSheets')} value={colorSheets.length} className="border-primary/30 bg-primary/5" />
+                <SummaryCard label={t('kOnlySheets')} value={kSheets.length} className="border-border bg-secondary/50" />
                 <SummaryCard label={t('totalSheets')} value={sheetResults.length} className="" />
               </div>
 
-              {/* Sheet sides: 4/4 · 4/1 · 1/1 */}
+              {/* Sheet sides: 4/4, 4/1, 1/1 */}
               {sidesGroups.length > 0 && (
                 <div className="rounded-lg border p-4 space-y-3" data-testid="sheet-sides">
                   <div>
                     <div className="flex items-center gap-1.5 text-sm font-semibold">{t('sidesTitle')}<InfoTip text={t('sidesLead')} /></div>
                   </div>
+                  <SheetMap sheets={sheetSides} />
                   <div className="grid gap-2">
                     {sidesGroups.map(g => {
                       const color = g.label.startsWith('4');
@@ -1074,7 +1075,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       const back = g.sheets.filter(s => s.colorSide === 'back').map(s => s.sheetNumber);
                       const pages = g.sheets.flatMap(s => s.pages).filter(p => p <= effectivePageCount);
                       return (
-                        <div key={g.label} className={`rounded-md border p-3 ${color ? 'border-orange-500/30 bg-orange-500/5' : 'border-emerald-500/30 bg-emerald-500/5'}`}>
+                        <div key={g.label} className={`rounded-md border p-3 ${color ? 'border-primary/30 bg-primary/5' : 'border-border bg-secondary/50'}`}>
                           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                             <span className="font-mono text-lg font-bold">{g.label}</span>
                             <span className="text-sm font-semibold">{g.sheets.length} {t('sheets')}</span>
@@ -1092,7 +1093,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                             label={t('sheetPagesLabel')}
                             hint={t('pitstopHint')}
                             pages={pages}
-                            borderClass={color ? 'border-orange-500/20' : 'border-emerald-500/20'}
+                            borderClass={color ? 'border-primary/20' : 'border-border'}
                             copyKey={`sides-${g.label}`}
                             copiedListKey={copiedListKey}
                             onCopy={copyPitstopList}
@@ -1107,8 +1108,8 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               )}
 
               {apfillOnly && offSizePages.length > 0 && (
-                <Alert className="border-amber-500/50 bg-amber-500/5">
-                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                <Alert className="border-warning/50 bg-warning/5">
+                  <AlertTriangle className="h-4 w-4 text-warning" />
                   <AlertDescription className="text-sm">
                     {t('apfillOffSizePages')} ({offSizePages.length}):{' '}
                     <span className="font-mono">{formatNumberRanges(offSizePages)}</span>
@@ -1120,7 +1121,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
               <div className="flex flex-wrap gap-3">
                 <Button
                   variant="outline"
-                  className="gap-2 bg-orange-500 text-white hover:bg-orange-600 border-orange-500"
+                  className="gap-2 bg-warning text-white hover:bg-warning border-warning"
                   onClick={() => exportSplit('color')}
                   disabled={colorSheets.length === 0 || !pdfData || exporting !== null}
                   title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
@@ -1134,7 +1135,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 </Button>
                 <Button
                   variant="outline"
-                  className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600"
+                  className="gap-2 bg-success text-white hover:bg-success border-success"
                   onClick={() => exportSplit('bw')}
                   disabled={kSheets.length === 0 || !pdfData || exporting !== null}
                   title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
@@ -1206,14 +1207,14 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 </Button>
               </div>
               <div className="space-y-3">
-                <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
+                <div className="rounded-lg border border-primary/30 bg-primary/5 p-4">
                   <div className="text-sm font-semibold mb-1">{t('colorSheets')} ({colorSheets.length})</div>
                   <div className="text-sm font-mono text-muted-foreground">{formatRanges(colorSheets)}</div>
                   <SheetPageList
                     label={t('sheetPagesLabel')}
                     hint={t('pitstopHint')}
                     pages={colorSheetPages}
-                    borderClass="border-orange-500/20"
+                    borderClass="border-primary/20"
                     copyKey="pitstop-color"
                     copiedListKey={copiedListKey}
                     onCopy={copyPitstopList}
@@ -1221,14 +1222,14 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     copiedLabel={t('apfillCopied')}
                   />
                 </div>
-                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+                <div className="rounded-lg border border-border bg-secondary/50 p-4">
                   <div className="text-sm font-semibold mb-1">{t('kOnlySheets')} ({kSheets.length})</div>
                   <div className="text-sm font-mono text-muted-foreground">{formatRanges(kSheets)}</div>
                   <SheetPageList
                     label={t('sheetPagesLabel')}
                     hint={t('pitstopHint')}
                     pages={bwSheetPages}
-                    borderClass="border-emerald-500/20"
+                    borderClass="border-border"
                     copyKey="pitstop-bw"
                     copiedListKey={copiedListKey}
                     onCopy={copyPitstopList}
@@ -1245,21 +1246,21 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   {t('pageLevelDetail')}
                 </CollapsibleTrigger>
                 <CollapsibleContent className="pt-3 space-y-3">
-                   <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
+                   <div className="rounded-lg border border-primary/30 bg-primary/5 p-4">
                      <div className="text-sm font-semibold mb-1">{t('colorPages')} ({colorPages.length})</div>
                      <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(colorPages)}</div>
                      {colorPairsStr && (
-                       <div className="mt-2 pt-2 border-t border-orange-500/20">
+                       <div className="mt-2 pt-2 border-t border-primary/20">
                          <div className="text-sm font-semibold mb-1">{t('colorPagePairs')} ({colorSheets.length})</div>
                          <div className="text-xs font-mono text-muted-foreground">{colorPairsStr}</div>
                        </div>
                      )}
                    </div>
-                   <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+                   <div className="rounded-lg border border-border bg-secondary/50 p-4">
                      <div className="text-sm font-semibold mb-1">{t('bwPages')} ({bwPages.length})</div>
                      <div className="text-sm font-mono text-muted-foreground">{formatNumberRanges(bwPages)}</div>
                      {bwPairsStr && (
-                       <div className="mt-2 pt-2 border-t border-emerald-500/20">
+                       <div className="mt-2 pt-2 border-t border-border">
                          <div className="text-sm font-semibold mb-1">{t('bwPagePairs')} ({kSheets.length})</div>
                          <div className="text-xs font-mono text-muted-foreground">{bwPairsStr}</div>
                        </div>
@@ -1369,7 +1370,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
 
                             {fitsOk && scaledTotal !== null && (
                               <div className="rounded-lg border-2 border-primary/40 bg-primary/5 p-4">
-                                <div className="text-xs uppercase tracking-wide text-muted-foreground font-medium">
+                                <div className="text-xs text-muted-foreground font-medium">
                                   {t('scaledTotalCoverage')}
                                 </div>
                                 <div className="text-3xl font-bold font-mono text-primary mt-1">
@@ -1440,20 +1441,20 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {p.isColor ? (
                                 <>
-                                <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
+                                <Badge className="bg-warning/15 text-warning  border-warning/30 hover:bg-warning/20">
                                   {t('verdictColor')}
                                 </Badge>
                                 {kOnlyCandidatePages.has(p.pageNumber) && (
                                   <Badge
                                     title={t('kOnlyCandidatesBadgeTooltip')}
-                                    className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20"
+                                    className="bg-warning/15 text-warning  border-warning/30 hover:bg-warning/20"
                                   >
                                     {t('kOnlyCandidatesBadge')}
                                   </Badge>
                                 )}
                                 </>
                               ) : (
-                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
+                                <Badge className="bg-success/15 text-success  border-success/30 hover:bg-success/20">
                                   {t('verdictKOnly')}
                                 </Badge>
                               )}
@@ -1484,7 +1485,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                           </td>
                           <td className="py-1.5 px-3 font-mono text-muted-foreground">
                             {p.source === 'apfill-xls' ? (
-                              <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white">APFill</Badge>
+                              <Badge className="bg-success hover:bg-success text-white">APFill</Badge>
                             ) : p.source === 'mupdf-cmyk+gs-press-k' || p.source === 'mupdf-cmyk+gs-k'
                               ? t('sourcePressK')
                               : p.source === 'mupdf-cmyk'
@@ -1546,11 +1547,11 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                               <td className="py-1.5 px-3 font-mono text-right">{s.black.toFixed(2)}</td>
                               <td className="py-1.5 px-3">
                                 {s.isColor ? (
-                                  <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20">
+                                  <Badge className="bg-warning/15 text-warning  border-warning/30 hover:bg-warning/20">
                                     {t('verdictColor')}
                                   </Badge>
                                 ) : (
-                                  <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">
+                                  <Badge className="bg-success/15 text-success  border-success/30 hover:bg-success/20">
                                     {t('verdictKOnly')}
                                   </Badge>
                                 )}
@@ -1623,14 +1624,14 @@ const StepHeader = ({ number, title }: { number: number; title: string }) => (
 const ColorSpaceBadge = ({ colorSpace }: { colorSpace: DetectedColorSpace }) => {
   if (colorSpace === 'CMYK') {
     return (
-      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20 gap-1">
+      <Badge className="bg-success/15 text-success  border-success/30 hover:bg-success/20 gap-1">
         <CheckCircle className="h-3 w-3" /> CMYK
       </Badge>
     );
   }
   if (colorSpace === 'RGB') {
     return (
-      <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30 hover:bg-orange-500/20 gap-1">
+      <Badge className="bg-warning/15 text-warning  border-warning/30 hover:bg-warning/20 gap-1">
         <AlertTriangle className="h-3 w-3" /> RGB
       </Badge>
     );
@@ -1655,7 +1656,7 @@ const SummaryCard = ({ label, value, className }: { label: string; value: number
 const AvgChannelCard = ({ label, value, className }: { label: string; value: number; className: string }) => (
   <div className={`rounded-md border p-3 ${className}`}>
     <div className="flex items-baseline justify-between gap-2">
-      <span className="text-xs font-bold uppercase tracking-wider opacity-80">{label}</span>
+      <span className="text-xs font-bold opacity-80">{label}</span>
       <span className="text-lg font-bold font-mono">{value.toFixed(2)}%</span>
     </div>
   </div>
@@ -1740,12 +1741,12 @@ function ApfillRundownCard({
   const maxN = Math.max(auto.n, 8, effectiveN);
 
   return (
-    <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-4 space-y-4">
+    <div className="rounded-lg border border-success/40 bg-success/5 p-4 space-y-4">
       {/* Header */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
           <div className="font-semibold text-sm flex items-center gap-2">
-            <Droplets className="h-4 w-4 text-emerald-600" />
+            <Droplets className="h-4 w-4 text-success" />
             {t('apfillRundownTitle')}
           </div>
           <div className="text-xs text-muted-foreground mt-0.5">
@@ -1760,7 +1761,7 @@ function ApfillRundownCard({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <StatTile label={t('apfillColor')} value={rundown.colorPages.length} accent="text-rose-600 dark:text-rose-400" />
         <StatTile label={t('apfillKOnly')} value={rundown.kOnlyPages.length} accent="text-slate-700 dark:text-slate-300" />
-        <StatTile label={t('apfillBorderline')} value={rundown.borderlinePages.length} accent="text-amber-600 dark:text-amber-400" />
+        <StatTile label={t('apfillBorderline')} value={rundown.borderlinePages.length} accent="text-warning " />
         <StatTile label={t('apfillTotal')} value={rundown.total} accent="text-foreground" />
       </div>
 
@@ -1790,14 +1791,14 @@ function ApfillRundownCard({
 
       {/* HP Indigo coverage */}
       {rundown.pageSize && (
-        <div className="rounded-md border border-emerald-500/30 bg-background/60 p-3 space-y-3">
+        <div className="rounded-md border border-success/30 bg-background/60 p-3 space-y-3">
           <div className="flex items-baseline justify-between gap-2 flex-wrap">
             <div className="font-semibold text-sm">{t('apfillHpTitle')}</div>
             <div className="text-xs text-muted-foreground font-mono">{t('apfillHpSheet')}</div>
           </div>
 
           {auto.n === 0 ? (
-            <div className="text-xs text-amber-600 dark:text-amber-400">{t('apfillHpTooLarge')}</div>
+            <div className="text-xs text-warning ">{t('apfillHpTooLarge')}</div>
           ) : (
             <div className="flex items-center gap-2 flex-wrap text-sm">
               <div className="flex items-center gap-1">
@@ -1890,7 +1891,7 @@ function ApfillRundownCard({
         />
         <ChipRow
           label={`${t('apfillBorderline')} (${rundown.borderlinePages.length})`}
-          badgeClass="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40 border"
+          badgeClass="bg-warning/15 text-warning  border-warning/40 border"
           pages={rundown.borderlinePages}
           copyKey="borderline"
           copiedListKey={copiedListKey}
@@ -1900,7 +1901,7 @@ function ApfillRundownCard({
           content={renderChips(
             rundown.borderlinePages,
             t('apfillNoBorderline'),
-            'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300',
+            'bg-warning/10 border-warning/30 text-warning ',
           )}
           badgeTitle={t('apfillBorderlineHint')}
         />
@@ -1912,7 +1913,7 @@ function ApfillRundownCard({
 const StatTile = ({ label, value, accent }: { label: string; value: number; accent: string }) => (
   <div className="rounded-md border bg-background/60 px-3 py-2">
     <div className={`text-2xl font-bold font-mono leading-tight ${accent}`}>{value}</div>
-    <div className="text-[11px] text-muted-foreground uppercase tracking-wide mt-0.5">{label}</div>
+    <div className="text-[11px] text-muted-foreground mt-0.5">{label}</div>
   </div>
 );
 
@@ -1927,10 +1928,10 @@ const CovTile = ({
   value: number;
   emphasised?: boolean;
 }) => (
-  <div className={`rounded-md border px-2.5 py-2 bg-background/60 ${emphasised ? 'ring-1 ring-emerald-500/30' : ''}`}>
+  <div className={`rounded-md border px-2.5 py-2 bg-background/60 ${emphasised ? 'ring-1 ring-success/30' : ''}`}>
     <div className="flex items-center gap-1.5">
       <span className={`inline-block h-2.5 w-2.5 rounded-full ${dotClass}`} />
-      <span className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
     </div>
     <div className="text-sm font-mono font-semibold mt-1">{value.toFixed(2)} %</div>
   </div>
@@ -1978,7 +1979,7 @@ const SheetPageList = ({
         >
           {copiedListKey === copyKey ? (
             <>
-              <Check className="h-3 w-3 text-emerald-600" />
+              <Check className="h-3 w-3 text-success" />
               <span>{copiedLabel}</span>
             </>
           ) : (
@@ -2038,7 +2039,7 @@ const ChipRow = ({
       >
         {copiedListKey === copyKey ? (
           <>
-            <Check className="h-3 w-3 text-emerald-600" />
+            <Check className="h-3 w-3 text-success" />
             <span>{copiedLabel}</span>
           </>
         ) : (
@@ -2051,5 +2052,46 @@ const ChipRow = ({
     )}
   </div>
 );
+
+
+// ── Sheet map (Imposinator Proof, v4.0) ────────────────────────────────
+// Every sheet as a small leaf, front half and back half: process colour where
+// that side prints four-colour, ink grey where it prints black only, empty
+// where nothing prints. The whole job's colour pattern at a glance; the groups
+// below give the lists to copy.
+const PROCESS = 'linear-gradient(135deg, #0091D3 0 34%, #C2185B 34% 67%, #F2C500 67%)';
+const sideStyle = (color: boolean | null): CSSProperties =>
+  color === null ? { background: 'transparent' }
+    : color ? { background: PROCESS }
+    : { background: 'hsl(var(--foreground) / 0.55)' };
+
+const SheetMap = ({ sheets }: { sheets: SheetSides[] }) => {
+  const { t } = useLanguage();
+  if (sheets.length === 0) return null;
+  return (
+    <div className="space-y-2" data-testid="sheet-map">
+      <div className="flex flex-wrap gap-1.5">
+        {sheets.map(s => (
+          <div key={s.sheetNumber} className="flex flex-col items-center gap-0.5"
+            title={`${t('sheet')} ${s.sheetNumber}: ${s.label} (${s.front.join(', ')}${s.back.length ? ' / ' + s.back.join(', ') : ''})`}
+            data-testid="sheet-map-cell" data-label={s.label}>
+            <div className="flex h-8 w-10 overflow-hidden rounded-[2px] border border-foreground/30">
+              <div className="h-full flex-1" style={sideStyle(s.frontColor)} />
+              <div className="h-full w-px bg-card" />
+              <div className="h-full flex-1" style={sideStyle(s.backColor)} />
+            </div>
+            <span className="font-mono text-[11px] leading-none text-muted-foreground">{s.sheetNumber}</span>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px]" style={{ background: PROCESS }} />{t('mapColour')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px]" style={sideStyle(false)} />{t('mapBlack')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[2px] border border-foreground/30" />{t('mapBlank')}</span>
+        <span>{t('mapHalves')}</span>
+      </div>
+    </div>
+  );
+};
 
 export default InkCoveragePage;

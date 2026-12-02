@@ -8,6 +8,33 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.0 — 2026-12-02 — Imposinator Proof (fork 3)
+
+A third app, cloned from Imposinator Easy v3.2: the proof on the light table.
+
+- **The proof is the answer.** The best sheet is drawn large with dimension lines
+  (sheet width and height, margin to the first production on every side), and one
+  sentence under it says where and how it prints, with sheets for the run,
+  clicks/impressions and waste set large.
+- **Other ways to print it**: a strip of small proofs, one per machine first, then
+  the next cheapest sheets, plus up to three tighter-packing options with their
+  condition in magenta ("2 mm between pages, needs 7.5 mm white"). One click puts
+  it on the proof; the numbers, report and CSV follow. No confirm dialog —
+  "Back to best" undoes it.
+- The sheet table and the packing list moved into two tabs under the proof (All
+  sheets / Tighter packing); a table row also puts its sheet on the proof.
+  The dropdown paper check (SinglePaperCheck) and the options fold are gone.
+- **Said once**: the job bar is the job's title (file name large, one sentence of
+  what it is); the drop zone becomes a file chip with Replace once a file is in;
+  repeated headings removed.
+- **Palette and type**: paper #F7F7F5, sheet white, ink #1C1E21, process cyan
+  #0091D3 for actions and selection, process magenta #C2185B only for conditions
+  and warnings, green/red for ok/error; dark scheme to match. Barlow for the
+  interface, Barlow Condensed with tabular figures for numbers (embedded via
+  @fontsource, no Google Fonts request). No ALL-CAPS labels, no "·"-joined meta.
+- **Color Whisperer sheet map**: every sheet as a small leaf, front and back
+  halves coloured four-colour / black / blank, above the 4/4, 4/1, 1/1 groups.
+
 ## v3.2 — 2026-11-25
 
 - **One "best", and the same one everywhere.** dk: "why multiple best". An 18-page book

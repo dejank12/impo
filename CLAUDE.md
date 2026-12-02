@@ -1,3 +1,17 @@
+# CLAUDE.md — Imposinator Proof (fork 3)
+
+> **This is FORK 3, "Imposinator Proof"** (v4.0+, 2026-12-02), at
+> `D:\My-Claude-Apps\birograf\imposinator-fork3`, cloned from Imposinator Easy v3.2 (d21af20).
+> No `origin`. Portable builds: `D:\My-Claude-Apps\birograf\imposinator-fork3-builds\ImposinatorProof_latest.html`.
+> Preview: `imposinator-proof` (port 8093) in `D:\My-Claude-Apps\.claude\launch.json`.
+> Differences from Easy: `ResultsSection` takes `proofHeader` / `proofStrip` / `hideAdvisor`;
+> the best sheet is drawn with `SheetVisualization rulers`; `ProofStrip` (one result per
+> machine × sheet from `stripSheets`, computed in `calculate()` at STANDARD settings even
+> while a sheet is pinned, + `advice.better` options) applies a `PackingChoice` directly —
+> no apply dialog. `SinglePaperCheck` is no longer rendered. Palette tokens in `index.css`
+> (cyan = primary, magenta = `--warning`, conditions only); fonts from `@fontsource/barlow*`.
+> Color Whisperer has a `SheetMap` above the sides groups.
+
 # CLAUDE.md — Imposinator Easy (fork)
 
 > **This is the EASY FORK** (v3.0+, 2026-11-25), at `D:\My-Claude-Apps\birograf\imposinator-easy`.

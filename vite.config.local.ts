@@ -68,18 +68,18 @@ const embedBinaries = (): Plugin => {
   };
 };
 
-// Mirror the finished file to the sibling ..\imposinator-easy-builds folder (the fork's own — never the original's)
-// (D:\My-Claude-Apps\birograf\imposinator-easy-builds) — a stable "_latest"
+// Mirror the finished file to the sibling ..\imposinator-fork3-builds folder (the fork's own — never the original's)
+// (D:\My-Claude-Apps\birograf\imposinator-fork3-builds) — a stable "_latest"
 // alias plus a dated, sha-stamped copy per build. Copy failure never fails the build.
 const copyToDesktop = (): Plugin => ({
   name: "imposinator-copy-to-desktop",
   closeBundle() {
     const src = path.join(process.cwd(), "dist-local", "index.html");
-    const appDir = path.resolve(__dirname, "..", "imposinator-easy-builds");
-    const versionsDir = path.join(appDir, "ImposinatorEasy_versions");
+    const appDir = path.resolve(__dirname, "..", "imposinator-fork3-builds");
+    const versionsDir = path.join(appDir, "ImposinatorProof_versions");
     const targets = [
-      path.join(appDir, "ImposinatorEasy_latest.html"),
-      path.join(versionsDir, `ImposinatorEasy_v${APP_VERSION}.html`),
+      path.join(appDir, "ImposinatorProof_latest.html"),
+      path.join(versionsDir, `ImposinatorProof_v${APP_VERSION}.html`),
     ];
     try { mkdirSync(versionsDir, { recursive: true }); } catch (e) { console.warn("Could not create versions folder:", e); }
     for (const dst of targets) {
