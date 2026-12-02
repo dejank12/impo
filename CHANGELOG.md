@@ -34,6 +34,10 @@ A third app, cloned from Imposinator Easy v3.2: the proof on the light table.
   @fontsource, no Google Fonts request). No ALL-CAPS labels, no "·"-joined meta.
 - Serbian: spreads on the sheet are called **produkcije** (was "raširenja"), declined by count —
   1/5+ produkcija, 2–4 produkcije (`prodWord`) — on screen and in the PDF report.
+- **APFill is an alternative source, not a check.** The drop zone takes the PDF (own
+  engine, runs by itself); under it one line offers "Import APFill .xls" for a job
+  already measured there, and its numbers are then used instead. The "matches APFill
+  within ~1%" claims are gone; one plain line says where the numbers come from.
 - **Color Whisperer sheet map**: every sheet as a small leaf, front and back
   halves coloured four-colour / black / blank, above the 4/4, 4/1, 1/1 groups.
 

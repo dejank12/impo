@@ -674,35 +674,31 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
           extensions={['pdf', 'xls', 'xlsx']}
           busy={importing !== null}
           busyLabel={importing === 'xls' ? t('readingXlsBusy') : t('readingPdfBusy')}
-          title={t('dropPdfOrXlsTitle')}
+          title={t('dropPdfTitle')}
           hint={t('dropPdfHint')}
         >
+        </FileDropZone>
+        {/* APFill as an ALTERNATIVE source (v4.0): for a shop that already
+            measured the job in APFill — not a check on our own engine. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" data-testid="apfill-alt">
           <input
             ref={apfillRef}
             type="file"
             accept=".xls,.xlsx"
             className="hidden"
-            onChange={e => e.target.files?.[0] && handleApfillFile(e.target.files[0])}
+            onChange={e => { if (e.target.files?.[0]) handleApfillFile(e.target.files[0]); e.target.value = ''; }}
           />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => apfillRef.current?.click()}
-            className="gap-2"
-            title="Optional: import APFill .xls for authoritative CMYK values"
-          >
-            <FileDown className="h-4 w-4" />
-            Import APFill .xls
-          </Button>
-          {apfillFileName && (
-            <div className="flex items-center gap-2 rounded-md border border-success/40 bg-success/5 px-3 py-1.5 text-xs">
-              <CheckCircle className="h-3.5 w-3.5 text-success" />
+          {apfillFileName ? (
+            <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-1.5">
+              <CheckCircle className="h-4 w-4 text-primary" />
+              <span>{t('apfillInUse')}:</span>
               <span className="font-medium">{apfillFileName}</span>
-              <span className="text-muted-foreground">({apfillOverride?.size ?? 0} pages)</span>
+              <span className="font-mono text-muted-foreground">({apfillOverride?.size ?? 0} {t('pages')})</span>
               <button
                 type="button"
                 className="ml-1 text-muted-foreground hover:text-foreground"
                 title={t('apfillClear')}
+                aria-label={t('apfillClear')}
                 onClick={() => {
                   setApfillOverride(null);
                   setApfillDims(null);
@@ -712,11 +708,19 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   setSheetResults(null);
                 }}
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
+          ) : (
+            <>
+              <span className="text-muted-foreground max-w-[60ch]">{t('apfillAltLead')}</span>
+              <Button variant="outline" size="sm" onClick={() => apfillRef.current?.click()} className="gap-2" disabled={importing !== null}>
+                <FileDown className="h-4 w-4" />
+                {t('apfillImport')}
+              </Button>
+            </>
           )}
-        </FileDropZone>
+        </div>
         {apfillError && (
           <Alert className="border-warning/50 bg-warning/5">
             <AlertTriangle className="h-4 w-4 text-warning" />
@@ -1005,22 +1009,10 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
             <section className="space-y-6">
               <StepHeader number={step++} title={t('results')} />
 
-              {/* Press K info banner */}
-              {apfillOverride ? (
-                <Alert className="border-success/40 bg-success/5">
-                  <CheckCircle className="h-4 w-4 text-success" />
-                  <AlertDescription className="text-sm">
-                    {t('apfillAuthoritativeBanner')}
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <Alert className="border-blue-500/40 bg-blue-500/5">
-                  <Info className="h-4 w-4 text-blue-500" />
-                  <AlertDescription className="text-sm">
-                    {t('pressKBanner')}
-                  </AlertDescription>
-                </Alert>
-              )}
+              {/* Where the numbers come from — one plain line */}
+              <p className="text-sm text-muted-foreground" data-testid="coverage-source">
+                {apfillOverride ? t('apfillAuthoritativeBanner') : t('pressKBanner')}
+              </p>
 
               {/* Safe K-only candidates advisory */}
               {kOnlyCandidates.length > 0 && !kCandidatesDismissed && (
