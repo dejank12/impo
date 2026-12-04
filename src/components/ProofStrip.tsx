@@ -34,6 +34,8 @@ interface Tile {
   /** The condition an option puts on the file, in the shop's words. */
   condition?: string;
   selected: boolean;
+  /** The cheapest sheet for the run at standard settings. */
+  isBest?: boolean;
 }
 
 const MAX_SHEETS = 6;
@@ -73,6 +75,7 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
       key: `s:${r.device.id}|${r.paper.id}`,
       result: r,
       choice: plainChoice(r),
+      isBest: r === sheets[0],
       selected: active
         ? isPlain(active) && active.deviceId === r.device.id && active.paperId === r.paper.id && active.singles === !!r.singles
         : i === 0,
@@ -104,6 +107,7 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
 
   if (tiles.length < 2 && !active) return null;
   const pdfPages = pdf.pages;
+  const bestSheets = sheets[0] ? sheetsForRun(sheets[0], pdfPages, runSize, sides) : null;
 
   return (
     <section className="space-y-2" data-testid="proof-strip">
@@ -146,12 +150,20 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
                   bare
                 />
               </div>
-              <div className="mt-1 truncate text-sm font-medium leading-tight">{r.paper.name}</div>
+              <div className="mt-1 flex items-center gap-1.5">
+                <span className="truncate text-sm font-medium leading-tight">{r.paper.name}</span>
+                {tile.isBest && <span className="shrink-0 rounded-sm bg-primary px-1.5 text-xs font-semibold leading-5 text-primary-foreground" data-testid="proof-best-tag">{t('proofBestTag')}</span>}
+              </div>
               <div className="truncate text-xs text-muted-foreground">{r.device.name}</div>
               <div className="mt-1 flex items-baseline justify-between font-mono text-sm">
                 <span><span className="font-semibold">{pages}</span> <span className="text-muted-foreground">{t('proofPp')}</span></span>
                 <span><span className="font-semibold">{run.toLocaleString()}</span> <span className="text-muted-foreground">{t('proofSh')}</span></span>
               </div>
+              {!tile.isBest && bestSheets !== null && run !== bestSheets && (
+                <div className="text-right font-mono text-xs text-muted-foreground">
+                  {run > bestSheets ? fillVars(t('proofTileMore'), { n: (run - bestSheets).toLocaleString() }) : fillVars(t('proofTileFewer'), { n: (bestSheets - run).toLocaleString() })}
+                </div>
+              )}
               {tile.condition && <div className="mt-1 text-xs leading-snug text-warning">{tile.condition}</div>}
             </button>
           );

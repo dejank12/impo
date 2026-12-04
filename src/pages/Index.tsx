@@ -1122,6 +1122,8 @@ const Index = () => {
                   runSize={runSize}
                   deviceMode={deviceMode}
                   chosen={!!packing}
+                  reference={stripSheets[0] ?? null}
+                  runnerUp={stripSheets[1] ?? null}
                   condition={packing && (packing.need.side > 0 || packing.need.headFoot > 0)
                     ? fillVars(t('proofNeeds'), { mm: Math.round(Math.max(packing.need.side, packing.need.headFoot) * 10) / 10 })
                     : null}
