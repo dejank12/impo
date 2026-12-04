@@ -22,6 +22,7 @@ import DeviceSelector from '@/components/DeviceSelector';
 import ResultsSection from '@/components/ResultsSection';
 import type { SingleCheckResults } from '@/components/SinglePaperCheck';
 import ProofStrip from '@/components/ProofStrip';
+import type { InkMode } from '@/lib/calculations';
 import PackingAdvisor from '@/components/PackingAdvisor';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
 import { rankForRun, resultPages, pagesPerProduction, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
@@ -399,6 +400,14 @@ const Index = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // How clicks are counted: per separation per side (CMYK 4, EPM 3, K 1).
+  const [inkMode, setInkMode] = useState<InkMode>(() => {
+    try { const v = localStorage.getItem('proof-ink-mode'); return v === 'epm' || v === 'k' ? v : 'cmyk'; } catch { return 'cmyk'; }
+  });
+  const setInkModePersist = (m: InkMode) => {
+    setInkMode(m);
+    try { localStorage.setItem('proof-ink-mode', m); } catch { /* storage blocked */ }
+  };
   // Imposinator Proof (v4.0): one result per machine × sheet for the strip.
   const [stripSheets, setStripSheets] = useState<ImpositionResult[]>([]);
   // The options list is folded behind the answer card; its button opens it.
@@ -1122,6 +1131,8 @@ const Index = () => {
                   runSize={runSize}
                   deviceMode={deviceMode}
                   chosen={!!packing}
+                  inkMode={inkMode}
+                  onInkModeChange={setInkModePersist}
                   reference={stripSheets[0] ?? null}
                   runnerUp={stripSheets[1] ?? null}
                   condition={packing && (packing.need.side > 0 || packing.need.headFoot > 0)
@@ -1220,6 +1231,7 @@ const Index = () => {
                     runSize={runSize}
                     deviceMode={deviceMode}
                     onSelect={pickSheetFromTable}
+                    inkMode={inkMode}
                     selectedKey={packing && !packing.gaps && !packing.relief ? `${packing.deviceId}|${packing.paperId}` : null}
                   />
                 </TabsContent>

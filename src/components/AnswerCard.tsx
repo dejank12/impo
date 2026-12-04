@@ -1,7 +1,7 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
 import { prodWord } from '@/lib/translations';
-import { pagesPerProduction, productionShape, resultPages, sheetsForRun } from '@/lib/calculations';
+import { clicksForRun, INK_SEPARATIONS, pagesPerProduction, productionShape, resultPages, sheetsForRun, type InkMode } from '@/lib/calculations';
 import type { BindingType, DeviceMode, ImpositionResult, MixedImpositionResult } from '@/lib/types';
 
 interface Props {
@@ -20,6 +20,9 @@ interface Props {
    *  the caption says WHY the best wins, or how a pick compares with it. */
   reference?: ImpositionResult | null;
   runnerUp?: ImpositionResult | null;
+  /** Colour mode the clicks are counted in (CMYK 4, EPM 3, K 1 per side). */
+  inkMode?: InkMode;
+  onInkModeChange?: (m: InkMode) => void;
 }
 
 /**
@@ -27,7 +30,7 @@ interface Props {
  * where and how the job prints, then the three figures it is costed on, set
  * large in Barlow Condensed. The drawing above it is the answer; this reads it out.
  */
-const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode, chosen = false, condition, reference = null, runnerUp = null }: Props) => {
+const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode, chosen = false, condition, reference = null, runnerUp = null, inkMode = 'cmyk', onInkModeChange }: Props) => {
   const { t } = useLanguage();
   if (!best && !mixed) return null;
 
@@ -75,6 +78,10 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
     }
   }
 
+  const offset = device.kind === 'offset';
+  const clicks = clicksForRun(sheets, sides, inkMode, offset);
+  const modes: InkMode[] = ['cmyk', 'epm', 'k'];
+
   return (
     <div className="space-y-3" data-testid="answer-card">
       <p className="text-lg leading-snug max-w-[60ch]">
@@ -85,19 +92,44 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
       </p>
       {why && <p className="text-sm text-muted-foreground max-w-[70ch]" data-testid="proof-why">{why}</p>}
       {condition && <p className="text-sm text-warning" data-testid="proof-condition">{condition}</p>}
+      {!offset && onInkModeChange && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" role="radiogroup" aria-label={t('inkModeLabel')} data-testid="ink-mode">
+          <span className="text-muted-foreground">{t('inkModeLabel')}</span>
+          {modes.map(m => (
+            <button key={m} type="button" role="radio" aria-checked={inkMode === m} onClick={() => onInkModeChange(m)}
+              className={`rounded-md border px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                inkMode === m ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:border-foreground/40'}`}>
+              {t(m === 'cmyk' ? 'inkCmyk' : m === 'epm' ? 'inkEpm' : 'inkK')}
+            </button>
+          ))}
+        </div>
+      )}
       <dl className="flex flex-wrap gap-x-10 gap-y-2">
-        <Stat label={fillVars(t('answerSheetsFor'), { run: runSize.toLocaleString() })} value={sheets.toLocaleString()} />
-        <Stat label={device.kind === 'offset' ? t('answerImpressions') : t('cmpClicks')} value={(sheets * sides).toLocaleString()} />
+        <Stat
+          label={fillVars(t('answerSheetsFor'), { run: runSize.toLocaleString() })}
+          value={sheets.toLocaleString()}
+          how={sides === 2
+            ? `⌈${pdfPages} ÷ (${pagesFace} × 2)⌉ × ${runSize.toLocaleString()}`
+            : `⌈${pdfPages} ÷ ${pagesFace}⌉ × ${runSize.toLocaleString()}`}
+        />
+        <Stat
+          label={offset ? t('answerImpressions') : t('cmpClicks')}
+          value={clicks.toLocaleString()}
+          how={offset
+            ? `${sheets.toLocaleString()} × ${sides} ${t(sides === 2 ? 'clickSides' : 'clickSide')}`
+            : `${sheets.toLocaleString()} × ${sides} ${t(sides === 2 ? 'clickSides' : 'clickSide')} × ${INK_SEPARATIONS[inkMode]} ${t(INK_SEPARATIONS[inkMode] === 1 ? 'clickSep' : 'clickSeps')}`}
+        />
         <Stat label={t('cmpWaste')} value={`${waste}%`} />
       </dl>
     </div>
   );
 };
 
-const Stat = ({ label, value }: { label: string; value: string }) => (
+const Stat = ({ label, value, how }: { label: string; value: string; how?: string }) => (
   <div>
     <dd className="font-mono text-3xl font-semibold leading-none">{value}</dd>
     <dt className="mt-1 text-sm text-muted-foreground">{label}</dt>
+    {how && <div className="font-mono text-xs text-muted-foreground" data-testid="stat-how">= {how}</div>}
   </div>
 );
 

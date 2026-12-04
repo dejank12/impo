@@ -1156,3 +1156,12 @@ export function calcSinglesOptions(
   return { ...plain, reliefNeeded: needed, whiteNeeded: Math.round(whiteNeeded * 10) / 10 };
 }
 
+
+/** Colour mode a digital press is clicked in (dk, 2026-12-04): a click per
+ *  separation per printed side — CMYK 4, HP Indigo EPM (CMY, no K) 3, K only 1.
+ *  Offset is not clicked: one impression per side, all units in one pass. */
+export type InkMode = 'cmyk' | 'epm' | 'k';
+export const INK_SEPARATIONS: Record<InkMode, number> = { cmyk: 4, epm: 3, k: 1 };
+export function clicksForRun(sheets: number, sides: number, mode: InkMode, offset: boolean): number {
+  return sheets * sides * (offset ? 1 : INK_SEPARATIONS[mode]);
+}

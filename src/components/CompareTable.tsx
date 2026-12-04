@@ -6,6 +6,7 @@ import { pagesPerProduction } from '@/lib/calculations';
 import type { BindingType, DeviceMode, ImpositionResult } from '@/lib/types';
 import type { TranslationKey } from '@/lib/translations';
 import InfoTip from './InfoTip';
+import { clicksForRun, type InkMode } from '@/lib/calculations';
 
 interface Props {
   /** Every result from the last Calculate (all devices × sheets × orientations). */
@@ -18,6 +19,8 @@ interface Props {
   /** Click a row to open that machine × sheet below (v3.0, replaces the dropdowns). */
   onSelect?: (deviceId: string, paperId: string) => void;
   selectedKey?: string | null;
+  /** Colour mode the clicks are counted in. */
+  inkMode?: InkMode;
 }
 
 type Col = 'machine' | 'sheet' | 'perSheet' | 'sheets' | 'clicks' | 'waste';
@@ -35,7 +38,7 @@ interface Row {
  * sheets = ⌈pages ÷ pages per sheet⌉ × copies, clicks = sheets × sides — the
  * numbers the job is costed on. One row per machine × sheet, its best layout.
  */
-const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelect, selectedKey = null }: Props) => {
+const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelect, selectedKey = null, inkMode = 'cmyk' }: Props) => {
   const { t } = useLanguage();
   const [sort, setSort] = useState<{ col: Col; asc: boolean }>({ col: 'sheets', asc: true });
   const sides = deviceMode === 'duplex' ? 2 : 1;
@@ -57,9 +60,9 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
       const perSheet = r.totalPagesPerSheet * (r.pagesPerProduction ?? ppp) * sides;
       // Whole sheets per copy (a copy's half-empty last sheet is still a sheet).
       const sheets = perSheet > 0 ? Math.ceil(pdfPages / perSheet) * runSize : Infinity;
-      return { r, perSheet, sheets, clicks: sheets * sides };
+      return { r, perSheet, sheets, clicks: clicksForRun(sheets, sides, inkMode, r.device.kind === 'offset') };
     });
-  }, [results, binding, pdfPages, runSize, sides]);
+  }, [results, binding, pdfPages, runSize, sides, inkMode]);
 
   const sorted = useMemo(() => {
     const key = (x: Row): number | string => {

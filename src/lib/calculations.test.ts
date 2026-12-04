@@ -19,6 +19,7 @@ import {
   getBestResults,
   resultPages,
   coverShape,
+  clicksForRun,
   rankForRun,
   sheetsForRun,
 } from './calculations';
@@ -762,5 +763,17 @@ describe('rankForRun — best = cheapest for this run (v3.2)', () => {
     expect(byRun.device.kind).toBe('digital');                 // the new one does not
     expect(sheetsForRun(byRun, 18, 500, 2)).toBeLessThanOrEqual(sheetsForRun(byPages, 18, 500, 2));
     expect(byRun.waste).toBeLessThan(byPages.waste);
+  });
+});
+
+describe('clicksForRun — a click per separation per printed side (2026-12-04)', () => {
+  it('CMYK 4, EPM 3, K 1 per side on a digital press', () => {
+    expect(clicksForRun(6500, 2, 'cmyk', false)).toBe(52000);
+    expect(clicksForRun(6500, 2, 'epm', false)).toBe(39000);
+    expect(clicksForRun(6500, 2, 'k', false)).toBe(13000);
+    expect(clicksForRun(100, 1, 'cmyk', false)).toBe(400);
+  });
+  it('offset counts impressions, one per side, whatever the colours', () => {
+    expect(clicksForRun(6500, 2, 'cmyk', true)).toBe(13000);
   });
 });

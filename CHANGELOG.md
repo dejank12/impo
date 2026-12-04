@@ -38,6 +38,13 @@ A third app, cloned from Imposinator Easy v3.2: the proof on the light table.
   engine, runs by itself); under it one line offers "Import APFill .xls" for a job
   already measured there, and its numbers are then used instead. The "matches APFill
   within ~1%" claims are gone; one plain line says where the numbers come from.
+- **The best is named and explained**: the cheapest sheet carries a Best tag in the strip, the
+  others show their difference (+1,500 sheets), and a line under the proof says why it wins
+  (fewest sheets / pairs / less waste) or how a pick compares with it.
+- **Clicks per colour**: digital clicks = sheets x sides x separations, with CMYK (4),
+  EPM CMY (3) and K only (1) to choose (remembered, `proof-ink-mode`); offset stays
+  impressions = sheets x sides. The answer and the table use it, and each figure shows its
+  calculation with the job's numbers (`clicksForRun`).
 - **Color Whisperer sheet map**: every sheet as a small leaf, front and back
   halves coloured four-colour / black / blank, above the 4/4, 4/1, 1/1 groups.
 
