@@ -45,6 +45,10 @@ A third app, cloned from Imposinator Easy v3.2: the proof on the light table.
   EPM CMY (3) and K only (1) to choose (remembered, `proof-ink-mode`); offset stays
   impressions = sheets x sides. The answer and the table use it, and each figure shows its
   calculation with the job's numbers (`clicksForRun`).
+- **Renamed to Tabakomat** (2026-12-04): tabs Detektiv za montažu / Detektiv za boje
+  (EN Imposition Detective / Color Detective), header, page title, report footers.
+  Portable build is now `Tabakomat_latest.html`. Folder and storage keys unchanged, so
+  saved jobs and settings carry over.
 - **Color Whisperer sheet map**: every sheet as a small leaf, front and back
   halves coloured four-colour / black / blank, above the 4/4, 4/1, 1/1 groups.
 

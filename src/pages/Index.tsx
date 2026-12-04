@@ -682,10 +682,10 @@ const Index = () => {
         <div className="container max-w-7xl py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <img src={imposinatorLogo} alt="Imposinator" className="h-10 w-auto" />
+              <img src={imposinatorLogo} alt="Tabakomat" className="h-10 w-auto" />
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold tracking-tight">BiroGraf Imposinator <span className="text-primary">Proof</span></h1>
+                  <h1 className="text-xl font-bold tracking-tight">BiroGraf <span className="text-primary">Tabakomat</span></h1>
                   <span
                     className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
                     title={`${t('appVersion')} · ${t('builtOn')} ${BUILD_STAMP}`}
@@ -823,7 +823,7 @@ const Index = () => {
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="imposition" className="gap-2">
               <Calculator className="h-4 w-4" />
-              {t('imposition')}
+              {t('tabImposition')}
             </TabsTrigger>
             <TabsTrigger value="ink-coverage" className="gap-2">
               <Droplets className="h-4 w-4" />

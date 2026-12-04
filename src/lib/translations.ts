@@ -5,7 +5,8 @@ export const translations = {
     // Header
     tagline: 'Hasta la vista, waste.',
     imposition: 'Imposition',
-    colorWhisperer: 'Color Whisperer',
+    colorWhisperer: 'Color Detective',
+    tabImposition: 'Imposition Detective',
     language: 'Language',
     unlockHint: 'Import a PDF or enter dimensions above to unlock the rest of the app.',
     howToUse: 'How to use',
@@ -20,8 +21,8 @@ export const translations = {
     profileExists: 'A profile with that name already exists.',
     settingFlapsEnabled: 'Cover flaps',
     settingFlapWidth: 'Flap width (mm)',
-    howToUseTitle: 'How to use BiroGraf Imposinator',
-    howToUseBody: '1. Import a PDF or enter book dimensions and page count manually.\n2. Set bleed and pick the binding type — the real block size is computed automatically.\n3. Choose the book block paper (weight and thickness drive spine and signature math).\n4. For sewn/hardcover bindings, review or override the signature split.\n5. Enable the cover step if you also print covers; add lamination margin if needed.\n6. Pick one or more printing devices and their sheet sizes; set duplex/simplex mode.\n7. Adjust the outside cut-mark distance and, optionally, try mixed orientations.\n8. Hit "Calculate imposition" to see the best fits, waste, suggestions and per-sheet visuals.\n9. Use the Color Whisperer tab to analyse ink coverage and split color vs K-only sheets.',
+    howToUseTitle: 'How to use BiroGraf Tabakomat',
+    howToUseBody: '1. Import a PDF or enter book dimensions and page count manually.\n2. Set bleed and pick the binding type — the real block size is computed automatically.\n3. Choose the book block paper (weight and thickness drive spine and signature math).\n4. For sewn/hardcover bindings, review or override the signature split.\n5. Enable the cover step if you also print covers; add lamination margin if needed.\n6. Pick one or more printing devices and their sheet sizes; set duplex/simplex mode.\n7. Adjust the outside cut-mark distance and, optionally, try mixed orientations.\n8. Hit "Calculate imposition" to see the best fits, waste, suggestions and per-sheet visuals.\n9. Use the Color Detective tab to analyse ink coverage and split color vs K-only sheets.',
 
     // Offset / KBA
     runSize: 'Print run (copies)',
@@ -661,8 +662,8 @@ export const translations = {
     detailDensityTooltip: 'Average ink laid down per channel. Use for toner/ink cost. A 10% tint counts as 10%.',
     richBlackBadge: 'Rich black / no GCR',
     richBlackBadgeTooltip: 'Rich black / no GCR — {total}% total ink across C+M+Y+K',
-    pressKBanner: 'Measured by Color Whisperer from a 150-DPI CMYK render of the PDF.',
-    apfillAltLead: 'Already measured this job in APFill? Import its .xls and Color Whisperer uses those numbers instead of its own.',
+    pressKBanner: 'Measured by Color Detective from a 150-DPI CMYK render of the PDF.',
+    apfillAltLead: 'Already measured this job in APFill? Import its .xls and Color Detective uses those numbers instead of its own.',
     apfillImport: 'Import APFill .xls',
     apfillInUse: 'Using APFill numbers',
     apfillRundownTitle: 'APFill rundown',
@@ -759,6 +760,7 @@ export const translations = {
     tagline: 'Hasta la vista, waste.',
     imposition: 'Montaža',
     colorWhisperer: 'Detektiv za boje',
+    tabImposition: 'Detektiv za montažu',
     language: 'Jezik',
     unlockHint: 'Uvezite PDF ili unesite dimenzije iznad da otključate ostatak aplikacije.',
     howToUse: 'Uputstvo',
@@ -773,7 +775,7 @@ export const translations = {
     profileExists: 'Profil sa tim imenom već postoji.',
     settingFlapsEnabled: 'Klapne na koricama',
     settingFlapWidth: 'Širina klapne (mm)',
-    howToUseTitle: 'Kako koristiti BiroGraf Imposinator',
+    howToUseTitle: 'Kako koristiti BiroGraf Tabakomat',
     howToUseBody: '1. Uvezite PDF ili ručno unesite dimenzije knjige i broj strana.\n2. Podesite prepust i izaberite tip poveza — realne dimenzije bloka se računaju automatski.\n3. Izaberite papir za blok knjige (gramatura i debljina utiču na hrbat i tabake).\n4. Za šivenu/tvrdi povez proverite ili ručno prepišite podelu tabaka.\n5. Uključite korak za korice ako ih štampate; dodajte marginu za plastifikaciju ako treba.\n6. Izaberite jedan ili više uređaja za štampu i njihove formate; podesite duplex/simplex.\n7. Podesite razmak spoljnih reznih oznaka i, po želji, probajte mešane orijentacije.\n8. Kliknite „Izračunaj montažu" da vidite najbolje rasporede, otpad, predloge i vizuelizaciju tabaka.\n9. Koristite karticu Detektiv za boje za analizu pokrivenosti bojom i podelu na sheetove u boji i samo K.',
 
     // Offset / KBA

@@ -194,7 +194,7 @@ export async function exportAnalysisPdf(data: AnalysisData) {
   const robotW = logo(imposinatorLogo, M, y - 2, 30, 25);
   const tx = M + (robotW ? robotW + 5 : 0);
   logo(birografLogo, W - M, y, 36, 13, 'right');
-  style('bold', 20, RED); text('Color Whisperer', tx, y + 7);
+  style('bold', 20, RED); text(t('colorWhisperer'), tx, y + 7);
   style('normal', 11, MUTED); text(t('reportTitle'), tx, y + 13);
   style('bold', 9.5); text(wrap(data.fileName, W - M - 42 - tx)[0] ?? '', tx, y + 19.5);
   y += 26;
@@ -405,7 +405,7 @@ export async function exportAnalysisPdf(data: AnalysisData) {
     const fy = H - 12;
     draw(LINE); doc.setLineWidth(0.3); doc.line(M, fy - 3, W - M, fy - 3);
     const rw = logo(imposinatorLogo, M, fy - 1.5, 9, 8);
-    style('bold', 7.5, INK); text('BiroGraf Imposinator', M + rw + 2.5, fy + 1.8);
+    style('bold', 7.5, INK); text('BiroGraf Tabakomat', M + rw + 2.5, fy + 1.8);
     style('italic', 6.5, MUTED); text('Hasta la vista, waste.', M + rw + 2.5, fy + 5);
     style('normal', 7.5, MUTED);
     text(t('reportPage').replace('{n}', String(i)).replace('{total}', String(pageCount)), W / 2, fy + 3, { align: 'center' });

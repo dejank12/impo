@@ -76,10 +76,10 @@ const copyToDesktop = (): Plugin => ({
   closeBundle() {
     const src = path.join(process.cwd(), "dist-local", "index.html");
     const appDir = path.resolve(__dirname, "..", "imposinator-fork3-builds");
-    const versionsDir = path.join(appDir, "ImposinatorProof_versions");
+    const versionsDir = path.join(appDir, "Tabakomat_versions");
     const targets = [
-      path.join(appDir, "ImposinatorProof_latest.html"),
-      path.join(versionsDir, `ImposinatorProof_v${APP_VERSION}.html`),
+      path.join(appDir, "Tabakomat_latest.html"),
+      path.join(versionsDir, `Tabakomat_v${APP_VERSION}.html`),
     ];
     try { mkdirSync(versionsDir, { recursive: true }); } catch (e) { console.warn("Could not create versions folder:", e); }
     for (const dst of targets) {

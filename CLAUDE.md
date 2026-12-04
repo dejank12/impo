@@ -1,8 +1,11 @@
-# CLAUDE.md — Imposinator Proof (fork 3)
+# CLAUDE.md — Tabakomat (fork 3, was "Imposinator Proof")
 
 > **This is FORK 3, "Imposinator Proof"** (v4.0+, 2026-12-02), at
 > `D:\My-Claude-Apps\birograf\imposinator-fork3`, cloned from Imposinator Easy v3.2 (d21af20).
-> No `origin`. Portable builds: `D:\My-Claude-Apps\birograf\imposinator-fork3-builds\ImposinatorProof_latest.html`.
+> No `origin`. Portable builds: `D:\My-Claude-Apps\birograf\imposinator-fork3-builds\Tabakomat_latest.html`.
+> Renamed 2026-12-04: app **Tabakomat**, tabs **Detektiv za montažu / Detektiv za boje**
+> (EN Imposition Detective / Color Detective; key `tabImposition`, `colorWhisperer`). Folder,
+> package and localStorage keys keep the old names on purpose.
 > Preview: `imposinator-proof` (port 8093) in `D:\My-Claude-Apps\.claude\launch.json`.
 > Differences from Easy: `ResultsSection` takes `proofHeader` / `proofStrip` / `hideAdvisor`;
 > the best sheet is drawn with `SheetVisualization rulers`; `ProofStrip` (one result per
