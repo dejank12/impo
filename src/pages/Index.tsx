@@ -35,7 +35,7 @@ import AnswerCard from '@/components/AnswerCard';
 import JobsPicker from '@/components/JobsPicker';
 import { readJobs, rememberRecent, saveJob, deleteJob, type SavedJob } from '@/lib/savedJobs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { SlidersHorizontal, ChevronDown } from 'lucide-react';
+import { SlidersHorizontal, ChevronDown, ArrowLeft, ArrowUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { useWhiteMarginScan } from '@/hooks/useWhiteMarginScan';
 import CompareTable from '@/components/CompareTable';
@@ -1110,9 +1110,20 @@ const Index = () => {
           {/* Narrow screens stack the columns; with a job loaded the answer goes first. */}
           <div className={`space-y-6 min-w-0 ${pdfInfo ? 'order-first lg:order-none' : ''}`}>
             {!pdfInfo && (
-              <div className="rounded-xl border-2 border-dashed p-10 text-center text-muted-foreground" data-testid="empty-state">
-                <div className="text-lg font-semibold text-foreground">{t('emptyTitle')}</div>
-                <div className="mt-1 text-sm">{t('emptyLead')}</div>
+              /* Not a drop target: solid frame, no dashes — the only place to drop is the PDF box. */
+              <div className="flex items-center gap-6 rounded-lg border bg-card p-6" data-testid="empty-state">
+                <div className="hidden sm:grid w-32 shrink-0 grid-cols-2 gap-1.5 rounded-sm border bg-secondary/60 p-2 aspect-[7/5]" aria-hidden="true">
+                  {[0, 1, 2, 3].map(i => <div key={i} className="rounded-[2px] bg-muted-foreground/15" />)}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-lg font-semibold text-foreground">{t('emptyTitle')}</div>
+                  <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">{t('emptyLead')}</p>
+                  <p className="mt-3 flex items-center gap-1.5 text-sm font-medium text-foreground">
+                    <ArrowLeft className="hidden lg:block h-4 w-4" aria-hidden="true" />
+                    <ArrowUp className="lg:hidden h-4 w-4" aria-hidden="true" />
+                    {t('emptyPointer')}
+                  </p>
+                </div>
               </div>
             )}
             {pdfInfo && selectedDeviceIds.length === 0 && (
