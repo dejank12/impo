@@ -11,7 +11,7 @@ which is what tells a stale portable file from a fresh one.
 ## Paper thickness refresh (2026-12-06, v4.0)
 - Thicknesses updated from the HP Indigo 120K job export (Dec 2025 – Dec 2026): 14 papers changed (e.g. 300g kunmat 310→280 µm, 170g offset 180→145, 140g offset 140→125, 80g offset 85→90).
 - 5 papers added (appended, IDs stable): 90g kunsilk, 300g GC1, 120g Munken Kristall, 120g Artelibris Bianco, 120g Classy Covers Bianco.
-- Saved profiles see the catalogue banner and can take the changes over. Full table: `D:\My-Claude-Appsirograf\paper-thickness.md`.
+- Saved profiles see the catalogue banner and can take the changes over. Full table: `D:\My-Claude-Apps\birograf\paper-thickness.md`.
 
 ## v4.0 — 2026-12-02 — Imposinator Proof (fork 3)
 
