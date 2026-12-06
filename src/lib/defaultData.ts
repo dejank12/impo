@@ -26,7 +26,7 @@ export const defaultPapers: PaperType[] = [
   { id: id(), name: '115g samoa', manufacturer: 'Samoa', weight: 115, thickness: 0.1500, deviceIds: [...DIGITAL_ONLY] },
   { id: id(), name: '120g Wibalin Natural', manufacturer: 'Wibalin', weight: 120, thickness: 0.2000, deviceIds: [...DIGITAL_ONLY] },
   { id: id(), name: '120g offset', manufacturer: 'Offset', weight: 120, thickness: 0.1150, deviceIds: [...ALL_DEVICE_IDS] },
-  { id: id(), name: '120g samoa', manufacturer: 'Samoa', weight: 120, thickness: 0.1100, deviceIds: [...DIGITAL_ONLY] },
+  { id: id(), name: '120g samoa', manufacturer: 'Samoa', weight: 120, thickness: 0.1050, deviceIds: [...DIGITAL_ONLY] },
   { id: id(), name: '130g kunmat', manufacturer: 'Kunmat', weight: 130, thickness: 0.1100, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '130g kunsilk', manufacturer: 'Kunsilk', weight: 130, thickness: 0.1080, deviceIds: [...ALL_DEVICE_IDS] },
   { id: id(), name: '130g kunsjaj', manufacturer: 'Kunsjaj', weight: 130, thickness: 0.1050, deviceIds: [...ALL_DEVICE_IDS] },
