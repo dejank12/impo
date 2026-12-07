@@ -130,7 +130,7 @@ const PackingAdvisor = ({ advice, pdf, bleed, binding, cutMarks, scanState, acti
   /** The option's own sheet, drawn by the same layout the main result uses. */
   const drawing = (o: PackingOption) => {
     const b = o.singles ? 'free-bind' : binding;
-    const dims = calcRealDimensions(pdf, bleed, b);
+    const dims = calcRealDimensions(pdf, o.mixedBleed ?? bleed, b);
     if (o.mixed) {
       return <MixedSheetVisualization result={o.mixed} wr={dims.wr} hr={dims.hr} cutMarks={o.cutMarks} size={150} compact />;
     }

@@ -174,3 +174,25 @@ describe('Use this — the round trip (ImpoZilla: the engine is the oracle)', ()
     expect(checked).toBeGreaterThan(1000);
   });
 });
+
+describe('mixed orientation with less bleed (dk, 2026-12-07)', () => {
+  const indigo = defaultDevices.find(d => d.id === 'd2')!;
+  const sheet = defaultPaperSizes.find(p => p.deviceId === 'd2' && p.width === 640 && p.height === 530)!;
+  const job = { width: 205, height: 295, pages: 100 };
+  const inp = { pdf: job, bleed: 3, cutMarks: 3, binding: 'free-bind' as const, devices: [indigo], papers: [sheet] };
+
+  it('finds 5 up on 640 × 530 at 2 mm bleed and no crop marks, where the grid gives 4', () => {
+    const better = adviseImposition(inp).better.filter(o => o.mixed);
+    const five = better.find(o => o.pages === 5);
+    expect(five?.mixedBleed).toBe(2);
+    expect(five?.cutMarks).toBe(0);
+    expect(five?.sheetBaseline).toBe(4);
+  });
+
+  it('never goes below 1 mm bleed and carries the bleed into the choice', () => {
+    const all = allPackingOptions(inp).filter(o => o.mixed);
+    expect(Math.min(...all.map(o => o.mixedBleed ?? 3))).toBeGreaterThanOrEqual(1);
+    const five = adviseImposition(inp).better.find(o => o.mixed && o.pages === 5)!;
+    expect(choiceFromOption(five, 3).mixedBleed).toBe(2);
+  });
+});

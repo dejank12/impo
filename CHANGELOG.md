@@ -8,6 +8,12 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## Mixed orientation with less bleed (2026-12-07, v4.0)
+- The packing advisor now also tries mixed orientation with less bleed, in whole millimetres down to 1 mm (MIN_CUT_BLEED_MM), alongside smaller crop marks. Example: 205 × 295 on Indigo 640 × 530 gives 5 per sheet (1×2 + 1×3) at 2 mm bleed and no crop marks, against 4 in a grid.
+- On ties it keeps more bleed before bigger crop marks.
+- Mixed options are now tiles in the proof strip ("mixed orientation, bleed 2 mm, crop marks 0 mm"); picking one draws it, and the answer card says "Impose with 2 mm bleed per side instead of 3 mm."
+- Empty results panel no longer looks like a drop zone; it points to the PDF box.
+
 ## Paper thickness refresh (2026-12-06, v4.0)
 - Thicknesses updated from the HP Indigo 120K job export (Dec 2025 – Dec 2026): 14 papers changed (e.g. 300g kunmat 310→280 µm, 170g offset 180→145, 140g offset 140→125, 80g offset 85→90).
 - 5 papers added (appended, IDs stable): 90g kunsilk, 300g GC1, 120g Munken Kristall, 120g Artelibris Bianco, 120g Classy Covers Bianco.

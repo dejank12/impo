@@ -115,6 +115,9 @@ export interface PackingOption {
   /** Perfect binding laid out as single pages instead of pairs. */
   singles: boolean;
   mixed?: MixedImpositionResult;
+  /** Mixed only: the bleed per side the layout was counted with, when it is
+   *  less than the job's (the file is cropped to it, edges butt at 2 × this). */
+  mixedBleed?: number;
   /** Printable length per sheet axis with no relief — for showing the sum. */
   printable?: { x: number; y: number };
 }
@@ -201,11 +204,19 @@ export function allPackingOptions(inp: AdvisorInput): PackingOption[] {
               printable: { x: P0x, y: P0y } });
           }
         }
-        // Mixed orientation, always tried now — full bleed, butted, no margin.
-        const m = calcMixedImposition(w + 2 * b, h + 2 * b, device, paper, cm);
-        if (m) {
+        // Mixed orientation, always tried — butted, no margin. Full bleed first,
+        // then less bleed in whole millimetres down to MIN_CUT_BLEED_MM (dk,
+        // 2026-12-07: 205 × 295 fits 5 mixed on an Indigo 530 sheet at 2 mm
+        // bleed and no crop marks, 4 otherwise — the app should find that).
+        const bleeds = [b];
+        for (let bb = Math.ceil(b) - 1; bb >= MIN_CUT_BLEED_MM; bb--) if (bb < b) bleeds.push(bb);
+        for (const bb of bleeds) {
+          const m = calcMixedImposition(w + 2 * bb, h + 2 * bb, device, paper, cm);
+          if (!m) continue;
+          const ax: AxisPlan = bb < b ? { n: 0, gap: 2 * bb, relief: 0, tier: 'narrow', severity: 3 } : FULL(0, b);
           push({ orientation: m.zoneA.orientation, cols: 0, rows: 0, productions: m.totalPagesPerSheet,
-            pages: m.totalPagesPerSheet * ppp, waste: m.waste, x: FULL(0, b), y: FULL(0, b), mixed: m },
+            pages: m.totalPagesPerSheet * ppp, waste: m.waste, x: ax, y: ax, mixed: m,
+            ...(bb < b ? { mixedBleed: bb } : {}) },
             v === 'bound' ? 'mixed' : 'singles');
         }
       }
@@ -231,8 +242,11 @@ export interface AdvisorResult {
   better: AdvisorOption[];
 }
 
+// More bleed before bigger crop marks: a guillotine can be programmed without
+// marks, a page trimmed on 1 mm of bleed shows white (dk: "bleed 2, no marks").
 const simpler = (a: PackingOption, b: PackingOption) =>
   a.cls - b.cls || (a.variant === 'bound' ? 0 : 1) - (b.variant === 'bound' ? 0 : 1) ||
+  (b.mixedBleed ?? Infinity) - (a.mixedBleed ?? Infinity) ||
   b.cutMarks - a.cutMarks || a.waste - b.waste;
 
 const bestOf = (xs: PackingOption[]) => xs.reduce<PackingOption | null>((best, o) =>
@@ -349,6 +363,8 @@ export interface PackingChoice {
   need: { side: number; headFoot: number };
   /** Trim-to-trim gaps as the operator reads them (mm), for display. */
   trimGap: { short: number; long: number };
+  /** Mixed only: bleed per side to impose with, when less than the job's. */
+  mixedBleed?: number;
 }
 
 export function choiceFromOption(o: PackingOption, bleed: number): PackingChoice {
@@ -367,6 +383,7 @@ export function choiceFromOption(o: PackingOption, bleed: number): PackingChoice
     cls: o.cls,
     need: o.need,
     trimGap: { short: o.x.gap, long: o.y.gap },
+    ...(o.mixed && o.mixedBleed !== undefined ? { mixedBleed: o.mixedBleed } : {}),
   };
 }
 

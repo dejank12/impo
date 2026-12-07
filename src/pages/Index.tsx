@@ -440,6 +440,10 @@ const Index = () => {
   // perfect binding may come out as singles (v2.4) or be pinned to them.
   const bestIsSingles = !!blockResults[0]?.singles;
   const layoutBlock = (packing?.singles || bestIsSingles) ? singlesBlock : null;
+  // A mixed option with less bleed draws its productions at that bleed.
+  const mixedBlockDims = packing?.mixed && packing.mixedBleed !== undefined && pdfInfo
+    ? calcRealDimensions(pdfInfo, packing.mixedBleed, packing.singles ? 'free-bind' : binding)
+    : null;
 
   const mmTxt = (x: number) => `${Math.round(x * 10) / 10} mm`;
   const machineSheet = (c: PackingChoice) => {
@@ -456,6 +460,7 @@ const Index = () => {
     if (c.relief) parts.push(`${t('applyMargin').toLowerCase()} ${mmTxt(Math.max(c.relief.short, c.relief.long))}`);
     if (c.singles) parts.push(t('applySingles'));
     if (c.mixed) parts.push(t('packMixed'));
+    if (c.mixedBleed !== undefined) parts.push(fillVars(t('proofBleed'), { mm: c.mixedBleed }));
     parts.push(`${t('applyCutMarks').toLowerCase()} ${mmTxt(c.cutMarks)}`);
     return parts.join(', ');
   };
@@ -535,6 +540,10 @@ const Index = () => {
         ? [{ dims: realBlock, singles: false, ppp }, { dims: singlesBlock, singles: true, ppp: 1 }]
         : [{ dims: realBlock, singles: false, ppp }];
     const blockDims = layouts[0].dims;
+    // A mixed option may ask for less bleed than the job has (the file is cropped to it).
+    const mixedDims = pin?.mixed && pin.mixedBleed !== undefined
+      ? calcRealDimensions(pdfInfo, pin.mixedBleed, pin.singles ? 'free-bind' : binding)
+      : blockDims;
     const allBlock: ImpositionResult[] = [];
     const allCoverResults: ImpositionResult[] = [];
     const pinnedSheet = (dev: { id: string }, paper: { id: string }) => !pin || (dev.id === pin.deviceId && paper.id === pin.paperId);
@@ -600,7 +609,7 @@ const Index = () => {
       for (const dev of selectedDev) {
         const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
         for (const paper of devPapers) {
-          const mb = pinnedSheet(dev, paper) ? calcMixedImposition(blockDims.wr, blockDims.hr, dev, paper, cutMarks) : null;
+          const mb = pinnedSheet(dev, paper) ? calcMixedImposition(mixedDims.wr, mixedDims.hr, dev, paper, cutMarks) : null;
           if (mb && (!bestMixedBlock || mb.totalPagesPerSheet > bestMixedBlock.totalPagesPerSheet || (mb.totalPagesPerSheet === bestMixedBlock.totalPagesPerSheet && mb.waste < bestMixedBlock.waste))) {
             bestMixedBlock = mb;
           }
@@ -1146,9 +1155,11 @@ const Index = () => {
                   onInkModeChange={setInkModePersist}
                   reference={stripSheets[0] ?? null}
                   runnerUp={stripSheets[1] ?? null}
-                  condition={packing && (packing.need.side > 0 || packing.need.headFoot > 0)
-                    ? fillVars(t('proofNeeds'), { mm: Math.round(Math.max(packing.need.side, packing.need.headFoot) * 10) / 10 })
-                    : null}
+                  condition={[
+                    packing && (packing.need.side > 0 || packing.need.headFoot > 0)
+                      ? fillVars(t('proofNeeds'), { mm: Math.round(Math.max(packing.need.side, packing.need.headFoot) * 10) / 10 }) : '',
+                    packing?.mixedBleed !== undefined ? fillVars(t('proofNeedsBleed'), { mm: packing.mixedBleed, now: bleed }) : '',
+                  ].filter(Boolean).join(' ') || null}
                 />
               }
               proofStrip={
@@ -1171,8 +1182,8 @@ const Index = () => {
               hideAdvisor
               blockResults={blockResults}
               coverResults={coverResults}
-              wrBlock={(layoutBlock ?? realBlock)?.wr || 0}
-              hrBlock={(layoutBlock ?? realBlock)?.hr || 0}
+              wrBlock={(mixedBlockDims ?? layoutBlock ?? realBlock)?.wr || 0}
+              hrBlock={(mixedBlockDims ?? layoutBlock ?? realBlock)?.hr || 0}
               layoutBinding={layoutBlock ? 'free-bind' : binding}
               pairsBestPages={bestIsSingles ? bestPairsPages : undefined}
               pdfInfo={pdfInfo}

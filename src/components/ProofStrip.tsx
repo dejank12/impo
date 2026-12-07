@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import SheetVisualization from './SheetVisualization';
+import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
-import { calcRealDimensions, pagesPerProduction, productionShape, resultPages, sheetsForRun } from '@/lib/calculations';
+import { calcMixedImposition, calcRealDimensions, pagesPerProduction, productionShape, resultPages, sheetsForRun } from '@/lib/calculations';
 import { calcWithChoice, choiceFromOption, type AdvisorOption, type PackingChoice } from '@/lib/packingAdvisor';
-import type { BindingType, ImpositionResult, PdfInfo, PrintDevice, PaperSize } from '@/lib/types';
+import type { BindingType, ImpositionResult, MixedImpositionResult, PdfInfo, PrintDevice, PaperSize } from '@/lib/types';
 
 interface Props {
   /** One result per machine × sheet, cheapest for the run first. */
@@ -36,6 +36,10 @@ interface Tile {
   selected: boolean;
   /** The cheapest sheet for the run at standard settings. */
   isBest?: boolean;
+  /** A mixed-orientation option: drawn from this, `result` only carries the counts. */
+  mixed?: MixedImpositionResult;
+  /** Production size the mixed layout was counted with (its own bleed). */
+  mixedDims?: { wr: number; hr: number };
 }
 
 const MAX_SHEETS = 6;
@@ -97,8 +101,38 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
         result: r,
         choice,
         condition: cond.join(', '),
-        selected: !!active && !isPlain(active) && active.deviceId === choice.deviceId && active.paperId === choice.paperId
+        selected: !!active && !isPlain(active) && !active.mixed && active.deviceId === choice.deviceId && active.paperId === choice.paperId
           && active.trimGap.short === choice.trimGap.short && active.trimGap.long === choice.trimGap.long,
+      });
+    }
+    // Mixed orientation the advisor found (often with less bleed or smaller
+    // marks): the best one per sheet, at most two, so "5 instead of 4 if ..."
+    // is on the table and not hidden in the Options tab.
+    const seenMixed = new Set<string>();
+    for (const o of options.filter(o => o.mixed && !o.singles)) {
+      const k = `${o.device.id}|${o.paper.id}`;
+      if (seenMixed.has(k) || seenMixed.size >= 2) continue;
+      seenMixed.add(k);
+      const choice = choiceFromOption(o, bleed);
+      const device = devices.find(d => d.id === o.device.id) ?? o.device;
+      const paper = papers.find(p => p.id === o.paper.id) ?? o.paper;
+      const dims = calcRealDimensions(pdf, o.mixedBleed ?? bleed, binding);
+      const m = calcMixedImposition(dims.wr, dims.hr, device, paper, choice.cutMarks);
+      if (!m) continue;
+      const r: ImpositionResult = {
+        device, paper, cols: m.totalPagesPerSheet, rows: 1, orientation: m.zoneA.orientation, waste: m.waste,
+        totalPagesPerSheet: m.totalPagesPerSheet, usedWidth: 0, usedHeight: 0,
+        printableWidth: m.printableWidth, printableHeight: m.printableHeight, pagesPerProduction: pagesPerProduction(binding),
+      };
+      const cond = [t('packMixed')];
+      if (o.mixedBleed !== undefined) cond.push(fillVars(t('proofBleed'), { mm: o.mixedBleed }));
+      if (choice.cutMarks < cutMarks) cond.push(fillVars(t('proofCutMarks'), { mm: choice.cutMarks }));
+      out.push({
+        key: `m:${k}|${o.mixedBleed ?? b}|${choice.cutMarks}`,
+        result: r, choice, mixed: m, mixedDims: dims,
+        condition: cond.join(', '),
+        selected: !!active?.mixed && active.deviceId === choice.deviceId && active.paperId === choice.paperId
+          && active.cutMarks === choice.cutMarks && active.mixedBleed === choice.mixedBleed,
       });
     }
     return out;
@@ -138,6 +172,10 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
               }`}
             >
               <div className="pointer-events-none flex h-28 items-center justify-center">
+                {tile.mixed && tile.mixedDims ? (
+                  <MixedSheetVisualization result={tile.mixed} wr={tile.mixedDims.wr} hr={tile.mixedDims.hr}
+                    cutMarks={tile.choice?.cutMarks ?? cutMarks} size={100} compact />
+                ) : (
                 <SheetVisualization
                   result={r}
                   wr={dims.wr}
@@ -149,6 +187,7 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
                   size={100}
                   bare
                 />
+                )}
               </div>
               <div className="mt-1 flex items-center gap-1.5">
                 <span className="truncate text-sm font-medium leading-tight">{r.paper.name}</span>
