@@ -11,6 +11,34 @@ const FIT_TOLERANCE_MM = 0.5;
 /** Above this share of the sheet the pages cannot fit (rounding of PDF boxes allowed). */
 export const OVERFULL_RATIO = 1.005;
 
+/** The best imposition from the Imposition tab, as the coverage card needs it. */
+export interface CoverageImposition {
+  deviceName: string;
+  sheetName: string;
+  sheetW: number;
+  sheetH: number;
+  /** PDF pages on one side of the sheet. */
+  pages: number;
+  /** PDF pages per side the imposition gets on an HP Indigo 750 x 530, when it
+   *  was calculated there (absent: the coverage card counts a plain grid). */
+  hpPages?: number;
+  /** The trim it was calculated for, to tell whether it is the same job. */
+  pageW: number;
+  pageH: number;
+}
+
+/** The sheet IS HP's reference sheet (either way round). */
+export function isHpMaxSheet(w: number, h: number): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+  return (near(w, HP_MAX_SHEET.w) && near(h, HP_MAX_SHEET.h)) || (near(w, HP_MAX_SHEET.h) && near(h, HP_MAX_SHEET.w));
+}
+
+/** Same page either way round, within a millimetre. */
+export function samePage(aw: number, ah: number, bw: number, bh: number): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+  return (near(aw, bw) && near(ah, bh)) || (near(aw, bh) && near(ah, bw));
+}
+
 export interface SheetCoverage {
   /** Share of the sheet the n pages take: n × page area / sheet area. */
   ratio: number;

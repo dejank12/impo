@@ -19,7 +19,7 @@ import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeShee
 import { pagesOfSheets, pitstopRanges } from '@/lib/pageLists';
 import { classifySheetSides, groupBySides, type SidesLabel, type SheetSides } from '@/lib/sheetSides';
 import { summariseCoverage } from '@/lib/coverageSummary';
-import { sheetCoverage, pagesThatFit, HP_MAX_SHEET } from '@/lib/sheetCoverage';
+import { sheetCoverage, pagesThatFit, samePage, HP_MAX_SHEET, type CoverageImposition } from '@/lib/sheetCoverage';
 import SheetCoverageCard from './SheetCoverageCard';
 import { planSignatures } from '@/lib/signatureSpread';
 import { parseApfillXls } from '@/lib/apfillImport';
@@ -41,12 +41,14 @@ const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color
 const APFILL_BORDERLINE_MAX_CMY_PERCENT = 0.5; // APFill: any nonzero CMY = color; if max CMY ≤ this %, also flag borderline
 
 interface InkCoveragePageProps {
+  /** Best imposition from the Imposition tab (null until it has one). */
+  imposition?: CoverageImposition | null;
   paperSizes?: PaperSize[];
   devices?: PrintDevice[];
   selectedDeviceIds?: string[];
 }
 
-const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
+const InkCoveragePage = ({ imposition = null, paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
   const { t } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
@@ -542,23 +544,32 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const largestOf = (list: PaperSize[]) => list.reduce<PaperSize | null>((a, p) => (!a || p.width * p.height > a.width * a.height ? p : a), null);
   const indigoIds = new Set(devices.filter(d => /indigo/i.test(d.name)).map(d => d.id));
   const largestPaperId = (largestOf(compatiblePapers.filter(p => indigoIds.has(p.deviceId))) ?? largestOf(compatiblePapers))?.id;
-  const sheetId = targetPaperId ?? largestPaperId ?? 'custom';
+  // The Imposition tab's best layout counts only when it is the same page.
+  const impo = imposition && pdfDimensions && samePage(imposition.pageW, imposition.pageH, pdfDimensions.w, pdfDimensions.h)
+    ? imposition : null;
+  const sheetId = targetPaperId === 'imposition' && !impo ? (largestPaperId ?? 'custom')
+    : targetPaperId ?? (impo ? 'imposition' : largestPaperId ?? 'custom');
   const targetSheet = useMemo(() => {
     if (sheetId === 'custom') {
       return { w: customW, h: customH };
     }
+    if (sheetId === 'imposition' && impo) return { w: impo.sheetW, h: impo.sheetH };
     const p = paperSizes.find(p => p.id === sheetId);
     return p ? { w: p.width, h: p.height } : null;
-  }, [sheetId, customW, customH, paperSizes]);
+  }, [sheetId, customW, customH, paperSizes, impo]);
 
   // Pages on the sheet, whatever the imposition (dk, 2026-12-07).
-  const autoSheetN = pdfDimensions && targetSheet ? pagesThatFit(pdfDimensions.w, pdfDimensions.h, targetSheet.w, targetSheet.h) : 0;
-  useEffect(() => { setSheetPagesN(null); }, [sheetId, customW, customH, pdfDimensions?.w, pdfDimensions?.h]);
+  const autoSheetN = sheetId === 'imposition' && impo ? impo.pages
+    : pdfDimensions && targetSheet ? pagesThatFit(pdfDimensions.w, pdfDimensions.h, targetSheet.w, targetSheet.h) : 0;
+  useEffect(() => { setSheetPagesN(null); }, [sheetId, customW, customH, pdfDimensions?.w, pdfDimensions?.h, impo?.pages]);
   const sheetN = sheetPagesN ?? Math.max(1, autoSheetN);
   const onSheetCov = avgCoverage && pdfDimensions && targetSheet
     ? sheetCoverage(avgCoverage, pdfDimensions.w, pdfDimensions.h, sheetN, targetSheet.w, targetSheet.h) : null;
+  // HP's 750 x 530 carries what the Indigo gets there: from the imposition when
+  // it was calculated on that sheet, else a plain grid — not the chosen sheet's n.
+  const hpN = Math.max(1, impo?.hpPages ?? (pdfDimensions ? pagesThatFit(pdfDimensions.w, pdfDimensions.h, HP_MAX_SHEET.w, HP_MAX_SHEET.h) : 1));
   const onHpCov = avgCoverage && pdfDimensions
-    ? sheetCoverage(avgCoverage, pdfDimensions.w, pdfDimensions.h, sheetN, HP_MAX_SHEET.w, HP_MAX_SHEET.h) : null;
+    ? sheetCoverage(avgCoverage, pdfDimensions.w, pdfDimensions.h, hpN, HP_MAX_SHEET.w, HP_MAX_SHEET.h) : null;
 
   const insertionGuide = useMemo(() => {
     if (!pageResults) return [];
@@ -1055,6 +1066,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   papers={compatiblePapers}
                   sheetId={sheetId}
                   onSheetId={setTargetPaperId}
+                  imposition={impo}
                   customW={customW}
                   customH={customH}
                   onCustomW={setCustomW}
@@ -1062,6 +1074,7 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                   sheetW={targetSheet?.w ?? 0}
                   sheetH={targetSheet?.h ?? 0}
                   n={sheetN}
+                  hpN={hpN}
                   autoN={autoSheetN}
                   onN={setSheetPagesN}
                   onAutoN={() => setSheetPagesN(null)}
@@ -1203,7 +1216,13 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                       sheetCoverage: onSheetCov && onHpCov && targetSheet && pdfDimensions ? {
                         page: { w: pdfDimensions.w, h: pdfDimensions.h },
                         n: sheetN,
-                        sheet: { w: targetSheet.w, h: targetSheet.h, ...onSheetCov },
+                        hpN,
+                        sheet: {
+                          w: targetSheet.w, h: targetSheet.h, ...onSheetCov,
+                          ...(sheetId === 'imposition' && impo ? { label: fillVars(t('sheetCovRowImpo'), {
+                            dev: impo.deviceName, w: String(Math.round(targetSheet.w)), h: String(Math.round(targetSheet.h)), n: sheetN,
+                          }) } : {}),
+                        },
                         hp: { ...HP_MAX_SHEET, ...onHpCov },
                       } : null,
                       t,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sheetCoverage, pagesThatFit, HP_MAX_SHEET } from './sheetCoverage';
+import { sheetCoverage, pagesThatFit, HP_MAX_SHEET, isHpMaxSheet, samePage } from './sheetCoverage';
 import { measureCmykSamples } from './inkAnalysis';
 import { pageCoverage } from './coverageSummary';
 import type { PageColorResult } from './types';
@@ -14,6 +14,13 @@ describe('coverage on the sheet (dk, 2026-12-07)', () => {
     expect(s.cov.total).toBeCloseTo(40 * r, 12);
     expect(s.cov.black).toBeCloseTo(20 * r, 12);
     expect(s.cov.epm.total).toBeCloseTo(80 * r, 12);
+  });
+
+  it('knows the HP reference sheet and the same page either way round', () => {
+    expect(isHpMaxSheet(530, 750)).toBe(true);
+    expect(isHpMaxSheet(640, 530)).toBe(false);
+    expect(samePage(210.0016, 297, 297, 210)).toBe(true);
+    expect(samePage(205, 295, 210, 297)).toBe(false);
   });
 
   it('gives nothing for an empty sheet or no pages', () => {

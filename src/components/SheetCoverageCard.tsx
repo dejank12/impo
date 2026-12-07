@@ -10,7 +10,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
 import type { Cmyk } from '@/lib/coverageSummary';
 import type { PaperSize } from '@/lib/types';
-import { HP_MAX_SHEET, OVERFULL_RATIO, type SheetCoverage } from '@/lib/sheetCoverage';
+import { HP_MAX_SHEET, OVERFULL_RATIO, type SheetCoverage, type CoverageImposition } from '@/lib/sheetCoverage';
 
 export interface SheetCoverageCardProps {
   page: Cmyk;
@@ -19,6 +19,8 @@ export interface SheetCoverageCardProps {
   papers: PaperSize[];
   sheetId: string;
   onSheetId: (id: string) => void;
+  /** The Imposition tab's best layout, offered as the sheet 'imposition'. */
+  imposition?: CoverageImposition | null;
   customW: number;
   customH: number;
   onCustomW: (v: number) => void;
@@ -26,6 +28,8 @@ export interface SheetCoverageCardProps {
   sheetW: number;
   sheetH: number;
   n: number;
+  /** Pages on HP's 750 x 530 (what the Indigo gets there). */
+  hpN: number;
   autoN: number;
   onN: (n: number) => void;
   onAutoN: () => void;
@@ -41,17 +45,20 @@ export default function SheetCoverageCard(p: SheetCoverageCardProps) {
   const rows: { key: string; label: string; cov: Cmyk; lead?: boolean; ratio?: number }[] = [
     { key: 'page', label: `${t('sheetCovRowPage')} ${mm(p.pageW)} × ${mm(p.pageH)}`, cov: p.page },
   ];
-  if (p.onSheet) rows.push({
-    key: 'sheet',
-    label: fillVars(t('sheetCovRowSheet'), { w: mm(p.sheetW), h: mm(p.sheetH), n: p.n }),
-    cov: p.onSheet.cov, ratio: p.onSheet.ratio,
-  });
+  const fromImpo = p.sheetId === 'imposition' && !!p.imposition;
+  const sheetLabel = fromImpo
+    ? fillVars(t('sheetCovRowImpo'), { dev: p.imposition!.deviceName, w: mm(p.sheetW), h: mm(p.sheetH), n: p.n })
+    : fillVars(t('sheetCovRowSheet'), { w: mm(p.sheetW), h: mm(p.sheetH), n: p.n });
+  // Always three rows (dk): the page, the imposition's sheet, HP's 750 x 530 —
+  // even when the imposition is on 750 x 530 and the last two agree.
+  const onSheet = p.onSheet;
+  if (onSheet) rows.push({ key: 'sheet', label: sheetLabel, cov: onSheet.cov, ratio: onSheet.ratio });
   if (p.onHp) rows.push({
     key: 'hp',
-    label: fillVars(t('sheetCovRowHp'), { w: HP_MAX_SHEET.w, h: HP_MAX_SHEET.h, n: p.n }),
+    label: fillVars(t('sheetCovRowHp'), { w: HP_MAX_SHEET.w, h: HP_MAX_SHEET.h, n: p.hpN }),
     cov: p.onHp.cov, ratio: p.onHp.ratio, lead: true,
   });
-  const over = [p.onSheet, p.onHp].some(s => s && s.ratio > OVERFULL_RATIO);
+  const over = [onSheet, p.onHp].some(s => s && s.ratio > OVERFULL_RATIO);
   const num = 'py-2 px-2 text-right tabular-nums';
 
   return (
@@ -67,6 +74,11 @@ export default function SheetCoverageCard(p: SheetCoverageCardProps) {
           <Select value={p.sheetId} onValueChange={p.onSheetId}>
             <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
             <SelectContent>
+              {p.imposition && (
+                <SelectItem value="imposition">
+                  {fillVars(t('sheetCovImpoOption'), { dev: p.imposition.deviceName, w: mm(p.imposition.sheetW), h: mm(p.imposition.sheetH), n: p.imposition.pages })}
+                </SelectItem>
+              )}
               {p.papers.map(s => (
                 <SelectItem key={s.id} value={s.id}>{s.name} — {s.width} × {s.height} mm</SelectItem>
               ))}
@@ -77,7 +89,7 @@ export default function SheetCoverageCard(p: SheetCoverageCardProps) {
         <div>
           <NumberInput label={t('sheetCovPages')} value={p.n} onChange={p.onN} min={1} max={500} step={1} unit="" />
           <div className="text-xs text-muted-foreground mt-1">
-            {fillVars(t('sheetCovAuto'), { n: p.autoN })}
+            {fillVars(t(fromImpo ? 'sheetCovAutoImpo' : 'sheetCovAuto'), { n: p.autoN })}
             {p.n !== p.autoN && p.autoN > 0 && (
               <> · <button type="button" className="underline text-foreground" onClick={p.onAutoN}>{t('apfillHpReset')}</button></>
             )}
@@ -147,14 +159,14 @@ export default function SheetCoverageCard(p: SheetCoverageCardProps) {
 
       {/* Transparency: the calculation with the real numbers. */}
       <div className="text-xs text-muted-foreground space-y-1 font-mono">
-        {p.onSheet && (
+        {onSheet && (
           <div>
-            {f(p.page.total)} % × {p.n} × {mm(p.pageW)} × {mm(p.pageH)} / ({mm(p.sheetW)} × {mm(p.sheetH)}) = {f(p.onSheet.cov.total)} %
+            {f(p.page.total)} % × {p.n} × {mm(p.pageW)} × {mm(p.pageH)} / ({mm(p.sheetW)} × {mm(p.sheetH)}) = {f(onSheet.cov.total)} %
           </div>
         )}
         {p.onHp && (
           <div>
-            {f(p.page.total)} % × {p.n} × {mm(p.pageW)} × {mm(p.pageH)} / ({HP_MAX_SHEET.w} × {HP_MAX_SHEET.h}) = {f(p.onHp.cov.total)} %
+            {f(p.page.total)} % × {p.hpN} × {mm(p.pageW)} × {mm(p.pageH)} / ({HP_MAX_SHEET.w} × {HP_MAX_SHEET.h}) = {f(p.onHp.cov.total)} %
           </div>
         )}
       </div>

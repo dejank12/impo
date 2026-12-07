@@ -82,7 +82,8 @@ interface AnalysisData {
   sheetCoverage?: {
     page: { w: number; h: number };
     n: number;
-    sheet: { w: number; h: number; ratio: number; cov: Cmyk };
+    hpN?: number;
+    sheet: { w: number; h: number; ratio: number; cov: Cmyk; label?: string };
     hp: { w: number; h: number; ratio: number; cov: Cmyk };
   } | null;
   /** Translator for the report's own labels (the app's language). */
@@ -328,13 +329,14 @@ export async function exportAnalysisPdf(data: AnalysisData) {
     if (sc) {
       const mmTxt = (v: number) => { const r = Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
       const fill3 = (k: 'reportSheetCovSheet' | 'reportSheetCovHp', w: number, h: number) =>
-        t(k).replace('{w}', mmTxt(w)).replace('{h}', mmTxt(h)).replace('{n}', String(sc.n));
+        t(k).replace('{w}', mmTxt(w)).replace('{h}', mmTxt(h))
+          .replace('{n}', String(k === 'reportSheetCovHp' ? (sc.hpN ?? sc.n) : sc.n));
       ensure(10);
       style('bold', 9.5, INK); text(t('reportSheetCov'), M, y + 2); y += 7;
       style('normal', 8.5, MUTED); text(t('reportSheetCovLead'), M, y); y += 7;
       covTable([
         [`${t('reportSheetCovPage')} ${mmTxt(sc.page.w)} × ${mmTxt(sc.page.h)}`, cov.all],
-        [fill3('reportSheetCovSheet', sc.sheet.w, sc.sheet.h), sc.sheet.cov],
+        [sc.sheet.label ?? fill3('reportSheetCovSheet', sc.sheet.w, sc.sheet.h), sc.sheet.cov],
         [fill3('reportSheetCovHp', sc.hp.w, sc.hp.h), sc.hp.cov],
       ]);
       y += 2;

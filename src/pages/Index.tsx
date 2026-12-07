@@ -1,3 +1,4 @@
+import { isHpMaxSheet, type CoverageImposition } from '@/lib/sheetCoverage';
 import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import imposinatorLogo from '@/assets/imposinator_logo.png';
 import { APP_VERSION, BUILD_STAMP } from '@/version';
@@ -439,6 +440,21 @@ const Index = () => {
   // The best result decides how the block is drawn, checked and reported:
   // perfect binding may come out as singles (v2.4) or be pinned to them.
   const bestIsSingles = !!blockResults[0]?.singles;
+  // The best imposition, for the colour tab's coverage on the sheet (dk,
+  // 2026-12-07): the applied mixed layout when there is one, else the best block.
+  const coverageImposition: CoverageImposition | null = (() => {
+    if (!pdfInfo) return null;
+    // What the Indigo itself gets on 750 x 530, for the HP row.
+    const onHp = allBlockResults.filter(r => isHpMaxSheet(r.paper.width, r.paper.height)).map(resultPages);
+    const base = { pageW: pdfInfo.width, pageH: pdfInfo.height, ...(onHp.length ? { hpPages: Math.max(...onHp) } : {}) };
+    if (packing?.mixed && mixedBlockResult) {
+      const m = mixedBlockResult;
+      return { ...base, deviceName: m.device.name, sheetName: m.paper.name, sheetW: m.paper.width, sheetH: m.paper.height,
+        pages: m.totalPagesPerSheet * (packing.singles ? 1 : pagesPerProduction(binding)) };
+    }
+    const r = blockResults[0];
+    return r ? { ...base, deviceName: r.device.name, sheetName: r.paper.name, sheetW: r.paper.width, sheetH: r.paper.height, pages: resultPages(r) } : null;
+  })();
   const layoutBlock = (packing?.singles || bestIsSingles) ? singlesBlock : null;
   // A mixed option with less bleed draws its productions at that bleed.
   const mixedBlockDims = packing?.mixed && packing.mixedBleed !== undefined && pdfInfo
@@ -1281,6 +1297,7 @@ const Index = () => {
           <TabsContent value="ink-coverage">
             <Suspense fallback={<div className="py-12 text-center text-muted-foreground">{t('loading')}</div>}>
               <InkCoveragePage
+                imposition={coverageImposition}
                 paperSizes={paperSizes}
                 devices={devices}
                 selectedDeviceIds={selectedDeviceIds}

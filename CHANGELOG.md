@@ -8,6 +8,15 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.3 — 2026-12-07
+
+**Coverage on the sheet follows the best imposition.** Three rows by default: the PDF
+page, the best imposition from Detektiv za montažu (machine, sheet and pages per side),
+and HP max 750 × 530. The HP row uses the pages the Indigo itself gets on 750 × 530 (from
+the same calculation, else a plain grid), not the imposition's count, so an offset
+imposition no longer pushes 8 pages onto a sheet that holds 4. The imposition is used only
+when both tabs have the same page size; any sheet can still be picked by hand.
+
 ## v4.2 — 2026-12-07
 
 **Coverage on the sheet, in CMYK and EPM** (Detektiv za boje). Right after the analysis a
