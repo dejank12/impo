@@ -1146,6 +1146,7 @@ const Index = () => {
                 <AnswerCard
                   best={blockResults[0] ?? null}
                   mixed={packing?.mixed ? mixedBlockResult : null}
+                  mixedSingles={!!packing?.mixed && !!packing.singles}
                   binding={binding}
                   pdfPages={pdfInfo.pages}
                   runSize={runSize}

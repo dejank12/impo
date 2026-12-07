@@ -8,6 +8,8 @@ interface Props {
   best: ImpositionResult | null;
   /** A chosen mixed-orientation layout is the answer instead of the grid. */
   mixed?: MixedImpositionResult | null;
+  /** The mixed layout holds single pages, not pairs (perfect binding). */
+  mixedSingles?: boolean;
   binding: BindingType;
   pdfPages: number;
   runSize: number;
@@ -30,13 +32,14 @@ interface Props {
  * where and how the job prints, then the three figures it is costed on, set
  * large in Barlow Condensed. The drawing above it is the answer; this reads it out.
  */
-const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode, chosen = false, condition, reference = null, runnerUp = null, inkMode = 'cmyk', onInkModeChange }: Props) => {
+const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode, chosen = false, mixedSingles = false, condition, reference = null, runnerUp = null, inkMode = 'cmyk', onInkModeChange }: Props) => {
   const { t } = useLanguage();
   if (!best && !mixed) return null;
 
   const sides = deviceMode === 'duplex' ? 2 : 1;
+  // A mixed layout of single pages (perfect binding laid out singly) carries 1.
   const ppp = mixed
-    ? pagesPerProduction(binding)
+    ? (mixedSingles ? 1 : pagesPerProduction(binding))
     : (best!.pagesPerProduction ?? (best!.singles ? 1 : pagesPerProduction(binding)));
   const productions = mixed ? mixed.totalPagesPerSheet : best!.totalPagesPerSheet;
   const pagesFace = mixed ? productions * ppp : resultPages({ ...best!, pagesPerProduction: ppp });
@@ -87,7 +90,7 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
       <p className="text-lg leading-snug max-w-[60ch]">
         {fillVars(t(chosen ? 'proofSentenceChosen' : 'proofSentence'), { machine: device.name, sheet: paper.name })}{' '}
         <span className="font-mono font-semibold">{layout}</span>, {perFace}
-        {best?.singles && !mixed ? `, ${t('packSingles').toLowerCase()}` : ''}
+        {(mixed ? mixedSingles : best?.singles) ? `, ${t('packSingles').toLowerCase()}` : ''}
         {mixed ? `, ${t('packMixed').toLowerCase()}` : ''}.
       </p>
       {why && <p className="text-sm text-muted-foreground max-w-[70ch]" data-testid="proof-why">{why}</p>}

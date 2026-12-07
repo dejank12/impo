@@ -107,24 +107,27 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
     }
     // Mixed orientation the advisor found (often with less bleed or smaller
     // marks): the best one per sheet, at most two, so "5 instead of 4 if ..."
-    // is on the table and not hidden in the Options tab.
+    // is on the table and not hidden in the Options tab. Perfect binding laid
+    // out as single pages counts too (dk, 2026-12-07).
     const seenMixed = new Set<string>();
-    for (const o of options.filter(o => o.mixed && !o.singles)) {
+    for (const o of options.filter(o => o.mixed)) {
       const k = `${o.device.id}|${o.paper.id}`;
       if (seenMixed.has(k) || seenMixed.size >= 2) continue;
       seenMixed.add(k);
       const choice = choiceFromOption(o, bleed);
       const device = devices.find(d => d.id === o.device.id) ?? o.device;
       const paper = papers.find(p => p.id === o.paper.id) ?? o.paper;
-      const dims = calcRealDimensions(pdf, o.mixedBleed ?? bleed, binding);
+      const dims = calcRealDimensions(pdf, o.mixedBleed ?? bleed, o.singles ? 'free-bind' : binding);
       const m = calcMixedImposition(dims.wr, dims.hr, device, paper, choice.cutMarks);
       if (!m) continue;
       const r: ImpositionResult = {
         device, paper, cols: m.totalPagesPerSheet, rows: 1, orientation: m.zoneA.orientation, waste: m.waste,
         totalPagesPerSheet: m.totalPagesPerSheet, usedWidth: 0, usedHeight: 0,
-        printableWidth: m.printableWidth, printableHeight: m.printableHeight, pagesPerProduction: pagesPerProduction(binding),
+        printableWidth: m.printableWidth, printableHeight: m.printableHeight,
+        pagesPerProduction: o.singles ? 1 : pagesPerProduction(binding), ...(o.singles ? { singles: true } : {}),
       };
       const cond = [t('packMixed')];
+      if (o.singles) cond.push(t('packSingles'));
       if (o.mixedBleed !== undefined) cond.push(fillVars(t('proofBleed'), { mm: o.mixedBleed }));
       if (choice.cutMarks < cutMarks) cond.push(fillVars(t('proofCutMarks'), { mm: choice.cutMarks }));
       out.push({
@@ -132,7 +135,7 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
         result: r, choice, mixed: m, mixedDims: dims,
         condition: cond.join(', '),
         selected: !!active?.mixed && active.deviceId === choice.deviceId && active.paperId === choice.paperId
-          && active.cutMarks === choice.cutMarks && active.mixedBleed === choice.mixedBleed,
+          && active.cutMarks === choice.cutMarks && active.mixedBleed === choice.mixedBleed && active.singles === choice.singles,
       });
     }
     return out;

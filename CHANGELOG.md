@@ -8,6 +8,15 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.1 — 2026-12-07
+
+Version bump for everything since v4.0: paper thicknesses from the HP Indigo export
+(+5 papers, 120g samoa 105 µm), the empty panel that no longer looks like a drop zone,
+mixed orientation with less bleed (down to 1 mm) in the proof strip, and now:
+- **Meki povez: mixed of single pages is in the strip too.** 205 × 295 perfect binding on
+  Indigo 640 × 530: 5 single pages per sheet (mixed, bleed 2 mm, crop marks 0 mm) instead
+  of 4. The answer card counts 1 page per production for it, not a pair.
+
 ## Mixed orientation with less bleed (2026-12-07, v4.0)
 - The packing advisor now also tries mixed orientation with less bleed, in whole millimetres down to 1 mm (MIN_CUT_BLEED_MM), alongside smaller crop marks. Example: 205 × 295 on Indigo 640 × 530 gives 5 per sheet (1×2 + 1×3) at 2 mm bleed and no crop marks, against 4 in a grid.
 - On ties it keeps more bleed before bigger crop marks.
