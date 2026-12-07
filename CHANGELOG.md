@@ -8,6 +8,23 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.2 — 2026-12-07
+
+**Coverage on the sheet, in CMYK and EPM** (Detektiv za boje). Right after the analysis a
+card shows the PDF page's coverage, the coverage on your sheet with the number of pages you
+put on it, and the same ink against HP Indigo's largest sheet, 750 × 530 mm, the figure
+HP reports. The imposition type does not matter: sheet = page × n × page area ÷ sheet area,
+written out with the real numbers. The sheet defaults to the largest HP Indigo sheet and
+the page count to what fits in a plain grid; both can be changed. A row whose pages do not
+fit is marked.
+- **EPM** (CMY only, black built from C + M + Y) is measured per pixel during the analysis:
+  EPM = min(100, C+K) + min(100, M+K) + min(100, Y+K), the GAMA workbook's formula. The cap
+  applies per pixel, so it is summed from the pixmap, not derived from page averages. A
+  black-only page has EPM = 3 × K. With APFill figures only page averages exist, so the cap
+  is applied to those.
+- The analysis report gets an EPM column and the same three-row sheet table.
+- Replaces the old "scale to sheet" panel that sat behind detailed mode.
+
 ## v4.1 — 2026-12-07
 
 Version bump for everything since v4.0: paper thicknesses from the HP Indigo export

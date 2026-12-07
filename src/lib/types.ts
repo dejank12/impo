@@ -163,6 +163,11 @@ export interface PageColorResult {
   magenta?: number;
   yellow?: number;
   black?: number;
+  /** HP Indigo EPM (CMY only, black built from CMY): per separation, the pixel
+   *  mean of min(100, own + K), in %. */
+  epmCyan?: number;
+  epmMagenta?: number;
+  epmYellow?: number;
   /**
    * Inked AREA % (0–100): share of page pixels carrying ANY ink
    * (max(C,M,Y,K) > threshold). A 10% tint counts as 100 here — this is

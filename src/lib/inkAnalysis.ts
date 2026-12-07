@@ -83,6 +83,11 @@ const PAGE_CHROMA_AREA_THRESHOLD_PERCENT = 0.05;
 export function measureCmykSamples(samples: Uint8Array | Uint8ClampedArray, stride: number) {
   let totalPixels = 0;
   let cSum = 0, mSum = 0, ySum = 0, kSum = 0;
+  // HP Indigo EPM prints black as C + M + Y, so each CMY separation carries
+  // its own ink plus the K of that pixel, capped at 100 % (GAMA workbook,
+  // dk): EPM = min(100, C+K) + min(100, M+K) + min(100, Y+K). The cap is per
+  // pixel, which is why this is summed here and not derived from averages.
+  let ecSum = 0, emSum = 0, eySum = 0;
   let colorPixels = 0;
   let inkedPixels = 0;
   let maxCmyVal = 0;
@@ -93,6 +98,7 @@ export function measureCmykSamples(samples: Uint8Array | Uint8ClampedArray, stri
     const k = samples[p + 3];
     totalPixels++;
     cSum += c; mSum += m; ySum += y; kSum += k;
+    ecSum += Math.min(255, c + k); emSum += Math.min(255, m + k); eySum += Math.min(255, y + k);
     const peakCmy = Math.max(c, m, y);
     if (peakCmy > maxCmyVal) maxCmyVal = peakCmy;
     if (peakCmy > PIXEL_CMY_THRESHOLD) colorPixels++;
@@ -108,6 +114,9 @@ export function measureCmykSamples(samples: Uint8Array | Uint8ClampedArray, stri
     magentaPct: (mSum / denom) * 100,
     yellowPct: (ySum / denom) * 100,
     blackPct: (kSum / denom) * 100,
+    epmCyanPct: (ecSum / denom) * 100,
+    epmMagentaPct: (emSum / denom) * 100,
+    epmYellowPct: (eySum / denom) * 100,
     colorRatioPct: totalPixels > 0 ? (colorPixels / totalPixels) * 100 : 0,
     inkedAreaPct: totalPixels > 0 ? (inkedPixels / totalPixels) * 100 : 0,
   };
@@ -329,6 +338,15 @@ export async function analyzePdfColors(
       const yellowFinal  = apf ? apf.Y : (isColor ? m.yellowPct  : 0);
       const blackPct     = apf ? apf.K : m.blackPct;
 
+      // EPM per separation. A neutral page has its CMY clamped to 0 above, so
+      // each EPM separation is exactly its K. APFill gives page averages only,
+      // so there the cap can only be applied to the averages (an upper bound).
+      const epm = (own: number, measuredEpm: number) =>
+        apf ? Math.min(100, own + blackPct) : (isColor ? measuredEpm : blackPct);
+      const epmCyan = epm(cyanFinal, m.epmCyanPct);
+      const epmMagenta = epm(magentaFinal, m.epmMagentaPct);
+      const epmYellow = epm(yellowFinal, m.epmYellowPct);
+
       const kSource: ColorDetectionSource = apf ? 'apfill-xls' : 'mupdf-rgb-chroma';
 
       const chromaNote =
@@ -349,6 +367,9 @@ export async function analyzePdfColors(
         magenta: Math.round(magentaFinal * 1000) / 1000,
         yellow: Math.round(yellowFinal * 1000) / 1000,
         black: Math.round(blackPct * 1000) / 1000,
+        epmCyan: Math.round(epmCyan * 1000) / 1000,
+        epmMagenta: Math.round(epmMagenta * 1000) / 1000,
+        epmYellow: Math.round(epmYellow * 1000) / 1000,
         // Inked-area is always measured from the pixmap — an APFill XLS
         // override deliberately does NOT touch this field (density and
         // area are different quantities).

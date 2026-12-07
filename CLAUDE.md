@@ -14,6 +14,10 @@
 > no apply dialog. `SinglePaperCheck` is no longer rendered. Palette tokens in `index.css`
 > (cyan = primary, magenta = `--warning`, conditions only); fonts from `@fontsource/barlow*`.
 > Color Whisperer has a `SheetMap` above the sides groups.
+> **Coverage on the sheet (v4.2)**: `SheetCoverageCard` + `lib/sheetCoverage.ts` — page coverage
+> × n pages × page area ÷ sheet area, for the chosen sheet and for HP's 750 × 530 (HP quotes
+> coverage against it). Imposition type is ignored on purpose (dk). EPM per pixel in
+> `measureCmykSamples`: min(100,C+K)+min(100,M+K)+min(100,Y+K) (GAMA workbook); neutral page → 3 × K.
 
 # CLAUDE.md — Imposinator Easy (fork)
 

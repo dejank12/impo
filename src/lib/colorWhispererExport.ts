@@ -78,6 +78,13 @@ interface AnalysisData {
   sides: SidesRow[];
   /** Ink coverage — the same figures as the screen (summariseCoverage). */
   coverage?: CoverageSummary | null;
+  /** Coverage carried to the operator's sheet and to HP's 750 x 530 (same as the screen). */
+  sheetCoverage?: {
+    page: { w: number; h: number };
+    n: number;
+    sheet: { w: number; h: number; ratio: number; cov: Cmyk };
+    hp: { w: number; h: number; ratio: number; cov: Cmyk };
+  } | null;
   /** Translator for the report's own labels (the app's language). */
   t: (key: TranslationKey) => string;
 }
@@ -290,29 +297,48 @@ export async function exportAnalysisPdf(data: AnalysisData) {
     const rows: [string, Cmyk | null][] = [
       [t('reportCoverageAll'), cov.all], [t('reportCoverageColor'), cov.color], [t('reportCoverageBw'), cov.bw],
     ];
-    const colX = [M + 2, M + 62, M + 84, M + 106, M + 128, M + 156];
-    ensure(8 + rows.length * 6);
-    fill(GREY_SOFT); doc.rect(M, y - 4, CW, 6.5, 'F');
-    style('bold', 8, MUTED);
-    ['', 'C', 'M', 'Y', 'K', t('reportTotal')].forEach((h, i) => text(h, colX[i], y));
-    y += 5.5;
-    for (const [label, v] of rows) {
-      if (!v) continue;
-      style('bold', 9); text(label, colX[0], y);
-      style('normal', 9.5);
-      color(CYAN); text(v.cyan.toFixed(2), colX[1], y);
-      color(MAGENTA); text(v.magenta.toFixed(2), colX[2], y);
-      color(YELLOW); text(v.yellow.toFixed(2), colX[3], y);
-      color(INK); text(v.black.toFixed(2), colX[4], y);
-      style('bold', 9.5, RED); text(`${v.total.toFixed(2)} %`, colX[5], y);
-      y += 6;
-    }
+    const colX = [M + 2, M + 66, M + 84, M + 102, M + 120, M + 138, M + 160];
+    const covTable = (list: [string, Cmyk | null][]) => {
+      ensure(8 + list.length * 6);
+      fill(GREY_SOFT); doc.rect(M, y - 4, CW, 6.5, 'F');
+      style('bold', 8, MUTED);
+      ['', 'C', 'M', 'Y', 'K', 'CMYK', 'EPM'].forEach((h, i) => text(h, colX[i], y));
+      y += 5.5;
+      for (const [label, v] of list) {
+        if (!v) continue;
+        style('bold', 9); text(label, colX[0], y);
+        style('normal', 9.5);
+        color(CYAN); text(v.cyan.toFixed(2), colX[1], y);
+        color(MAGENTA); text(v.magenta.toFixed(2), colX[2], y);
+        color(YELLOW); text(v.yellow.toFixed(2), colX[3], y);
+        color(INK); text(v.black.toFixed(2), colX[4], y);
+        style('bold', 9.5, RED); text(`${v.total.toFixed(2)} %`, colX[5], y);
+        style('bold', 9.5, INK); text(`${v.epm.total.toFixed(2)} %`, colX[6], y);
+        y += 6;
+      }
+    };
+    covTable(rows);
     if (cov.heaviest) {
       style('normal', 8.5, MUTED);
       text(t('reportCoverageHeaviest').replace('{page}', String(cov.heaviest.page)).replace('{total}', cov.heaviest.total.toFixed(1)), M, y + 1);
       y += 6;
     }
     y += 2;
+    const sc = data.sheetCoverage;
+    if (sc) {
+      const mmTxt = (v: number) => { const r = Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+      const fill3 = (k: 'reportSheetCovSheet' | 'reportSheetCovHp', w: number, h: number) =>
+        t(k).replace('{w}', mmTxt(w)).replace('{h}', mmTxt(h)).replace('{n}', String(sc.n));
+      ensure(10);
+      style('bold', 9.5, INK); text(t('reportSheetCov'), M, y + 2); y += 7;
+      style('normal', 8.5, MUTED); text(t('reportSheetCovLead'), M, y); y += 7;
+      covTable([
+        [`${t('reportSheetCovPage')} ${mmTxt(sc.page.w)} × ${mmTxt(sc.page.h)}`, cov.all],
+        [fill3('reportSheetCovSheet', sc.sheet.w, sc.sheet.h), sc.sheet.cov],
+        [fill3('reportSheetCovHp', sc.hp.w, sc.hp.h), sc.hp.cov],
+      ]);
+      y += 2;
+    }
   }
 
   // ── The two splits ────────────────────────────────────────────────────

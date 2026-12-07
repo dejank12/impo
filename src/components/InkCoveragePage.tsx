@@ -14,12 +14,13 @@ import SignatureSection from '@/components/SignatureSection';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible';
 import PaperSelector from '@/components/PaperSelector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
 import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
 import { pagesOfSheets, pitstopRanges } from '@/lib/pageLists';
 import { classifySheetSides, groupBySides, type SidesLabel, type SheetSides } from '@/lib/sheetSides';
 import { summariseCoverage } from '@/lib/coverageSummary';
+import { sheetCoverage, pagesThatFit, HP_MAX_SHEET } from '@/lib/sheetCoverage';
+import SheetCoverageCard from './SheetCoverageCard';
 import { planSignatures } from '@/lib/signatureSpread';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
@@ -84,12 +85,12 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
   const [overrideH, setOverrideH] = useState<number>(0);
 
   // Scale-to-sheet state
-  const [scaleEnabled, setScaleEnabled] = useState(false);
-  const [targetPaperId, setTargetPaperId] = useState<string>('custom');
+  // Coverage on the sheet: null = the first sheet of the selected machines.
+  const [targetPaperId, setTargetPaperId] = useState<string | null>(null);
   const [customW, setCustomW] = useState<number>(320);
   const [customH, setCustomH] = useState<number>(450);
-  const [productionsN, setProductionsN] = useState<number>(1);
-  const [userEditedN, setUserEditedN] = useState(false);
+  // Pages on the sheet; null = as many as fit.
+  const [sheetPagesN, setSheetPagesN] = useState<number | null>(null);
 
   const apfillRef = useRef<HTMLInputElement>(null);
   const [apfillOverride, setApfillOverride] = useState<CmykOverride | null>(null);
@@ -536,36 +537,28 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
     return paperSizes.filter(p => selectedDeviceIds.includes(p.deviceId));
   }, [paperSizes, selectedDeviceIds]);
 
+  // Default: the largest HP Indigo sheet (the coverage HP reports), else the
+  // largest sheet of the selected machines.
+  const largestOf = (list: PaperSize[]) => list.reduce<PaperSize | null>((a, p) => (!a || p.width * p.height > a.width * a.height ? p : a), null);
+  const indigoIds = new Set(devices.filter(d => /indigo/i.test(d.name)).map(d => d.id));
+  const largestPaperId = (largestOf(compatiblePapers.filter(p => indigoIds.has(p.deviceId))) ?? largestOf(compatiblePapers))?.id;
+  const sheetId = targetPaperId ?? largestPaperId ?? 'custom';
   const targetSheet = useMemo(() => {
-    if (targetPaperId === 'custom') {
+    if (sheetId === 'custom') {
       return { w: customW, h: customH };
     }
-    const p = paperSizes.find(p => p.id === targetPaperId);
+    const p = paperSizes.find(p => p.id === sheetId);
     return p ? { w: p.width, h: p.height } : null;
-  }, [targetPaperId, customW, customH, paperSizes]);
+  }, [sheetId, customW, customH, paperSizes]);
 
-  const sPdf = pdfDimensions ? pdfDimensions.w * pdfDimensions.h : 0;
-  const sNew = targetSheet ? targetSheet.w * targetSheet.h : 0;
-  const pagesPerProduction = (binding === 'perfect-sawing' || binding === 'hardcover') ? 2 : 1;
-  const sProd = sPdf * pagesPerProduction;
-  const suggestedN = sProd > 0 && sNew > 0 ? Math.max(1, Math.floor(sNew / sProd)) : 1;
-
-  // Auto-update suggestion when sheet changes (unless user edited)
-  useEffect(() => {
-    if (!userEditedN) {
-      setProductionsN(suggestedN);
-    }
-  }, [suggestedN, userEditedN]);
-
-  // Reset edit flag when sheet changes
-  useEffect(() => {
-    setUserEditedN(false);
-  }, [targetPaperId, customW, customH]);
-
-  const k = sProd > 0 && sNew > 0 ? (productionsN * sProd) / sNew : 0;
-  const fitsOk = k > 0 && k <= 1;
-  const neededArea = productionsN * sProd;
-  const scaledTotal = avgCoverage && fitsOk ? avgCoverage.total * k : null;
+  // Pages on the sheet, whatever the imposition (dk, 2026-12-07).
+  const autoSheetN = pdfDimensions && targetSheet ? pagesThatFit(pdfDimensions.w, pdfDimensions.h, targetSheet.w, targetSheet.h) : 0;
+  useEffect(() => { setSheetPagesN(null); }, [sheetId, customW, customH, pdfDimensions?.w, pdfDimensions?.h]);
+  const sheetN = sheetPagesN ?? Math.max(1, autoSheetN);
+  const onSheetCov = avgCoverage && pdfDimensions && targetSheet
+    ? sheetCoverage(avgCoverage, pdfDimensions.w, pdfDimensions.h, sheetN, targetSheet.w, targetSheet.h) : null;
+  const onHpCov = avgCoverage && pdfDimensions
+    ? sheetCoverage(avgCoverage, pdfDimensions.w, pdfDimensions.h, sheetN, HP_MAX_SHEET.w, HP_MAX_SHEET.h) : null;
 
   const insertionGuide = useMemo(() => {
     if (!pageResults) return [];
@@ -1053,6 +1046,30 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                 <SummaryCard label={t('totalSheets')} value={sheetResults.length} className="" />
               </div>
 
+              {/* Coverage: the page, the operator's sheet, HP's 750 x 530 - CMYK and EPM */}
+              {avgCoverage && pdfDimensions && (
+                <SheetCoverageCard
+                  page={avgCoverage}
+                  pageW={pdfDimensions.w}
+                  pageH={pdfDimensions.h}
+                  papers={compatiblePapers}
+                  sheetId={sheetId}
+                  onSheetId={setTargetPaperId}
+                  customW={customW}
+                  customH={customH}
+                  onCustomW={setCustomW}
+                  onCustomH={setCustomH}
+                  sheetW={targetSheet?.w ?? 0}
+                  sheetH={targetSheet?.h ?? 0}
+                  n={sheetN}
+                  autoN={autoSheetN}
+                  onN={setSheetPagesN}
+                  onAutoN={() => setSheetPagesN(null)}
+                  onSheet={onSheetCov}
+                  onHp={onHpCov}
+                />
+              )}
+
               {/* Sheet sides: 4/4, 4/1, 1/1 */}
               {sidesGroups.length > 0 && (
                 <div className="rounded-lg border p-4 space-y-3" data-testid="sheet-sides">
@@ -1183,6 +1200,12 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                         };
                       }),
                       coverage,
+                      sheetCoverage: onSheetCov && onHpCov && targetSheet && pdfDimensions ? {
+                        page: { w: pdfDimensions.w, h: pdfDimensions.h },
+                        n: sheetN,
+                        sheet: { w: targetSheet.w, h: targetSheet.h, ...onSheetCov },
+                        hp: { ...HP_MAX_SHEET, ...onHpCov },
+                      } : null,
                       t,
                     });
                     } finally {
@@ -1287,106 +1310,6 @@ const InkCoveragePage = ({ paperSizes = [], devices = [], selectedDeviceIds = []
                     <AvgChannelCard label={t('avgTotal')} value={avgCoverage.total} className="text-primary border-primary/40 bg-primary/5" />
                   </div>
 
-                  {/* Scale-to-sheet panel */}
-                  <div className="mt-4 pt-4 border-t border-border">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        id="scale-to-sheet"
-                        checked={scaleEnabled}
-                        onCheckedChange={(c) => setScaleEnabled(c === true)}
-                      />
-                      <Label htmlFor="scale-to-sheet" className="text-sm cursor-pointer font-medium">
-                        {t('scaleToSheet')}
-                      </Label>
-                    </div>
-                    <div className="text-xs text-muted-foreground ml-6 mt-1">
-                      {t('scaleToSheetDesc')}
-                    </div>
-
-                    {scaleEnabled && (
-                      <div className="mt-4 space-y-4">
-                        {!pdfDimensions ? (
-                          <div className="text-xs text-muted-foreground italic">{t('importPdfFirst')}</div>
-                        ) : (
-                          <>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              <div className="flex flex-col gap-1.5">
-                                <Label className="text-xs text-muted-foreground">{t('targetSheetSize')}</Label>
-                                <Select value={targetPaperId} onValueChange={setTargetPaperId}>
-                                  <SelectTrigger className="h-9">
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {compatiblePapers.map(p => (
-                                      <SelectItem key={p.id} value={p.id}>
-                                        {p.name} — {p.width}×{p.height} mm
-                                      </SelectItem>
-                                    ))}
-                                    <SelectItem value="custom">{t('customSize')}…</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                              <div>
-                                <NumberInput
-                                  label={t('productionsPerSheet')}
-                                  value={productionsN}
-                                  onChange={(v) => { setProductionsN(v); setUserEditedN(true); }}
-                                  min={1}
-                                  max={1000}
-                                  step={1}
-                                  unit=""
-                                />
-                              </div>
-                            </div>
-
-                            {pagesPerProduction === 2 && (
-                              <div className="text-xs text-muted-foreground bg-primary/5 border border-primary/20 rounded-md px-3 py-2">
-                                {t('sawingProductionNote')}
-                              </div>
-                            )}
-
-                            {targetPaperId === 'custom' && (
-                              <div className="grid grid-cols-2 gap-3">
-                                <NumberInput label={t('width')} value={customW} onChange={setCustomW} min={1} max={2000} step={1} unit="mm" />
-                                <NumberInput label={t('height')} value={customH} onChange={setCustomH} min={1} max={2000} step={1} unit="mm" />
-                              </div>
-                            )}
-
-                            <div className="text-xs text-muted-foreground font-mono">
-                              PDF: {pdfDimensions.w.toFixed(0)}×{pdfDimensions.h.toFixed(0)} mm
-                              {pagesPerProduction === 2 && (
-                                <> · {t('productionBlock')}: {(pdfDimensions.w * 2).toFixed(0)}×{pdfDimensions.h.toFixed(0)} mm (2 × PDF)</>
-                              )}
-                              {targetSheet && <> · {t('targetSheetSize')}: {targetSheet.w.toFixed(0)}×{targetSheet.h.toFixed(0)} mm</>}
-                            </div>
-
-                            {fitsOk && scaledTotal !== null && (
-                              <div className="rounded-lg border-2 border-primary/40 bg-primary/5 p-4">
-                                <div className="text-xs text-muted-foreground font-medium">
-                                  {t('scaledTotalCoverage')}
-                                </div>
-                                <div className="text-3xl font-bold font-mono text-primary mt-1">
-                                  {scaledTotal.toFixed(2)}%
-                                </div>
-                                <div className="text-xs text-muted-foreground mt-1.5">
-                                  {targetSheet?.w.toFixed(0)}×{targetSheet?.h.toFixed(0)} mm · {productionsN} {t('productionsPerSheet').toLowerCase()}{pagesPerProduction === 2 ? ` (${productionsN * 2} ${t('pdfPagesShort')})` : ''} · {t('sheetFill')} {(k * 100).toFixed(1)}%
-                                </div>
-                              </div>
-                            )}
-
-                            {!fitsOk && targetSheet && sPdf > 0 && (
-                              <Alert variant="destructive">
-                                <AlertTriangle className="h-4 w-4" />
-                                <AlertDescription className="text-sm">
-                                  {t('doesNotFitWarning')} ({neededArea.toFixed(0)} mm² &gt; {sNew.toFixed(0)} mm²)
-                                </AlertDescription>
-                              </Alert>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
                 </div>
               )}
 
