@@ -21,6 +21,7 @@ import { classifySheetSides, groupBySides, type SidesLabel, type SheetSides } fr
 import { summariseCoverage } from '@/lib/coverageSummary';
 import { sheetCoverage, pagesThatFit, samePage, HP_MAX_SHEET, type CoverageImposition } from '@/lib/sheetCoverage';
 import SheetCoverageCard from './SheetCoverageCard';
+import { bestImpositionFor, type BestImpositionJob } from '@/lib/bestImposition';
 import { planSignatures } from '@/lib/signatureSpread';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
@@ -43,12 +44,14 @@ const APFILL_BORDERLINE_MAX_CMY_PERCENT = 0.5; // APFill: any nonzero CMY = colo
 interface InkCoveragePageProps {
   /** Best imposition from the Imposition tab (null until it has one). */
   imposition?: CoverageImposition | null;
+  /** Bleed, crop marks, run and simplex/duplex — to work out the best imposition here when the Imposition tab has none. */
+  job?: BestImpositionJob;
   paperSizes?: PaperSize[];
   devices?: PrintDevice[];
   selectedDeviceIds?: string[];
 }
 
-const InkCoveragePage = ({ imposition = null, paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
+const InkCoveragePage = ({ imposition = null, job = { bleed: 3, cutMarks: 0, runSize: 1, deviceMode: 'duplex' }, paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
   const { t } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
@@ -544,9 +547,18 @@ const InkCoveragePage = ({ imposition = null, paperSizes = [], devices = [], sel
   const largestOf = (list: PaperSize[]) => list.reduce<PaperSize | null>((a, p) => (!a || p.width * p.height > a.width * a.height ? p : a), null);
   const indigoIds = new Set(devices.filter(d => /indigo/i.test(d.name)).map(d => d.id));
   const largestPaperId = (largestOf(compatiblePapers.filter(p => indigoIds.has(p.deviceId))) ?? largestOf(compatiblePapers))?.id;
-  // The Imposition tab's best layout counts only when it is the same page.
-  const impo = imposition && pdfDimensions && samePage(imposition.pageW, imposition.pageH, pdfDimensions.w, pdfDimensions.h)
+  // The Imposition tab's best layout wins when it is the same page (it may be
+  // pinned or mixed); otherwise this tab works it out itself (dk, 2026-12-07:
+  // no need to run Detektiv za montažu first).
+  const fromTab = imposition && pdfDimensions && samePage(imposition.pageW, imposition.pageH, pdfDimensions.w, pdfDimensions.h)
     ? imposition : null;
+  const ownImpo = useMemo(() => {
+    if (fromTab || !pdfDimensions) return null;
+    const sel = devices.filter(d => selectedDeviceIds.includes(d.id));
+    return bestImpositionFor({ w: pdfDimensions.w, h: pdfDimensions.h, pages: pdfPages },
+      binding, sel.length ? sel : devices, paperSizes, job);
+  }, [fromTab, pdfDimensions, pdfPages, binding, devices, selectedDeviceIds, paperSizes, job.bleed, job.cutMarks, job.runSize, job.deviceMode]);
+  const impo = fromTab ?? ownImpo;
   const sheetId = targetPaperId === 'imposition' && !impo ? (largestPaperId ?? 'custom')
     : targetPaperId ?? (impo ? 'imposition' : largestPaperId ?? 'custom');
   const targetSheet = useMemo(() => {

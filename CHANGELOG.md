@@ -8,6 +8,15 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.4 — 2026-12-07
+
+**Detektiv za boje works out the best imposition itself.** Coverage on the sheet no longer
+needs Detektiv za montažu to have been run first: with no imposition there for the same page,
+the colour tab ranks every selected machine × sheet by the same rule (fewest sheets for the
+run, pairs over singles, then waste) with the job's bleed, crop marks, run and simplex/duplex,
+and the binding chosen in the colour tab. A result from Detektiv za montažu still wins when it
+is the same page (it may be pinned or mixed).
+
 ## v4.3 — 2026-12-07
 
 **Coverage on the sheet follows the best imposition.** Three rows by default: the PDF

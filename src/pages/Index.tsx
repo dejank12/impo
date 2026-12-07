@@ -455,6 +455,7 @@ const Index = () => {
     const r = blockResults[0];
     return r ? { ...base, deviceName: r.device.name, sheetName: r.paper.name, sheetW: r.paper.width, sheetH: r.paper.height, pages: resultPages(r) } : null;
   })();
+  const coverageJob = useMemo(() => ({ bleed, cutMarks, runSize, deviceMode }), [bleed, cutMarks, runSize, deviceMode]);
   const layoutBlock = (packing?.singles || bestIsSingles) ? singlesBlock : null;
   // A mixed option with less bleed draws its productions at that bleed.
   const mixedBlockDims = packing?.mixed && packing.mixedBleed !== undefined && pdfInfo
@@ -1298,6 +1299,7 @@ const Index = () => {
             <Suspense fallback={<div className="py-12 text-center text-muted-foreground">{t('loading')}</div>}>
               <InkCoveragePage
                 imposition={coverageImposition}
+                job={coverageJob}
                 paperSizes={paperSizes}
                 devices={devices}
                 selectedDeviceIds={selectedDeviceIds}
