@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode, type CSSProperties } from 'react';
-import { FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check } from 'lucide-react';
+import { FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check, FilePlus2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -42,6 +42,8 @@ const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color
 const APFILL_BORDERLINE_MAX_CMY_PERCENT = 0.5; // APFill: any nonzero CMY = color; if max CMY ≤ this %, also flag borderline
 
 interface InkCoveragePageProps {
+  /** "New job": the parent remounts this tab, clearing the PDF and the analysis. */
+  onNewJob?: () => void;
   /** Best imposition from the Imposition tab (null until it has one). */
   imposition?: CoverageImposition | null;
   /** Bleed, crop marks, run and simplex/duplex — to work out the best imposition here when the Imposition tab has none. */
@@ -51,7 +53,7 @@ interface InkCoveragePageProps {
   selectedDeviceIds?: string[];
 }
 
-const InkCoveragePage = ({ imposition = null, job = { bleed: 3, cutMarks: 0, runSize: 1, deviceMode: 'duplex' }, paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
+const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMarks: 0, runSize: 1, deviceMode: 'duplex' }, paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
   const { t } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
@@ -681,6 +683,14 @@ const InkCoveragePage = ({ imposition = null, job = { bleed: 3, cutMarks: 0, run
   return (
     <div className="space-y-8">
       {guardDialog}
+      {onNewJob && (pdfFileName || apfillFileName) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={onNewJob} data-testid="ink-new-job">
+            <FilePlus2 className="h-3.5 w-3.5" />{t('newJob')}
+          </Button>
+          <span className="text-xs text-muted-foreground">{t('newJobHint')}</span>
+        </div>
+      )}
       {/* Step — PDF Upload */}
       <section className="space-y-3">
         <StepHeader number={step++} title={t('uploadPdf')} />

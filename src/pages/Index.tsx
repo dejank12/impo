@@ -177,6 +177,9 @@ const Index = () => {
   const jobDefaultsKey = scopedKey(JOB_DEFAULTS_BASE);
 
   const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
+  const [tab, setTab] = useState('imposition');
+  const [inkOpened, setInkOpened] = useState(false);
+  const [inkKey, setInkKey] = useState(0);
   const initialJobDefaults = useMemo(() => loadJobDefaults(jobDefaultsKey), [jobDefaultsKey]);
   const [bleed, setBleed] = useState(initialJobDefaults.bleed);
   const [binding, setBinding] = useState<BindingType>(initialJobDefaults.binding);
@@ -388,6 +391,31 @@ const Index = () => {
     // Bleed last: the PDF-box effect clears its note for a job with no file.
     setTimeout(() => setBleed(j.bleed), 0);
     toast.info(fillVars(t('jobsLoaded'), { name: j.name }));
+  };
+
+  // "New job" (dk, 2026-12-07): the PDF and every result go, the settings
+  // (machines, paper, bleed, run…) stay for the next file.
+  const newJob = () => {
+    setPdfInfo(null);
+    setPdfData(null);
+    setMarginRelief(null);
+    setPacking(null);
+    setPendingChoice(null);
+    setBlockResults([]);
+    setAllBlockResults([]);
+    setStripSheets([]);
+    setCoverResults([]);
+    setMixedBlockResult(null);
+    setMixedCoverResult(null);
+    setAdvice(null);
+    setBlockSuggestions([]);
+    setCoverSuggestions([]);
+    setSingleCheckResults(null);
+    setSinglesAlt(null);
+    setLastCalcParams(null);
+    setSigOverrideA(null);
+    setSigOverrideB(null);
+    setSigSizesOverride('');
   };
 
   // Sheet-table row → that machine × sheet goes on the proof (v4.0).
@@ -845,7 +873,7 @@ const Index = () => {
       </Dialog>
 
       <main className="container max-w-7xl py-6">
-        <Tabs defaultValue="imposition" className="space-y-6">
+        <Tabs value={tab} onValueChange={v => { setTab(v); if (v === 'ink-coverage') setInkOpened(true); }} className="space-y-6">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="imposition" className="gap-2">
               <Calculator className="h-4 w-4" />
@@ -871,6 +899,7 @@ const Index = () => {
           packing={packingSummary}
           canCalculate={!!canCalculate}
           onCalculate={calculate}
+          onNewJob={newJob}
         />
 
         {/* Imposinator Easy (v3.0): the job on the left, the answer on the right.
@@ -1295,16 +1324,20 @@ const Index = () => {
         </div>
           </TabsContent>
 
-          <TabsContent value="ink-coverage">
-            <Suspense fallback={<div className="py-12 text-center text-muted-foreground">{t('loading')}</div>}>
+          {/* Kept mounted once opened (dk, 2026-12-07): switching tabs must not
+              throw the colour analysis away. "New job" remounts it via the key. */}
+          <TabsContent value="ink-coverage" forceMount={inkOpened ? true : undefined} className="data-[state=inactive]:hidden">
+            {inkOpened && <Suspense fallback={<div className="py-12 text-center text-muted-foreground">{t('loading')}</div>}>
               <InkCoveragePage
+                key={inkKey}
+                onNewJob={() => setInkKey(k => k + 1)}
                 imposition={coverageImposition}
                 job={coverageJob}
                 paperSizes={paperSizes}
                 devices={devices}
                 selectedDeviceIds={selectedDeviceIds}
               />
-            </Suspense>
+            </Suspense>}
           </TabsContent>
         </Tabs>
       </main>

@@ -253,6 +253,8 @@ export const translations = {
     hideCalc: 'Hide calculation',
     // Job bar
     jobNoFile: 'No job yet — load a PDF or enter the size.',
+    newJob: 'New job',
+    newJobHint: 'Clears the PDF and the results. Settings stay.',
     jobNotCalculated: 'Not calculated yet',
     jobCurrent: 'Results are current',
     jobStale: 'Inputs changed — press Calculate',
@@ -1030,6 +1032,8 @@ export const translations = {
     hideCalc: 'Sakrij proračun',
     // Job bar
     jobNoFile: 'Još nema posla — učitaj PDF ili unesi format.',
+    newJob: 'Novi posao',
+    newJobHint: 'Briše PDF i rezultate. Podešavanja ostaju.',
     jobNotCalculated: 'Još nije izračunato',
     jobCurrent: 'Rezultati su ažurni',
     jobStale: 'Unosi su promenjeni — pritisni Izračunaj',

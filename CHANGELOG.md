@@ -8,6 +8,13 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.5 — 2026-12-07
+
+**Both tabs keep their work, and each has "Novi posao".** Detektiv za boje used to lose its
+PDF and analysis on every switch to Detektiv za montažu; it now stays mounted once opened.
+"Novi posao" (New job) clears the PDF and the results — in montaža next to the job title, in
+boje above the upload — while the settings (machines, paper, bleed, run) stay.
+
 ## v4.4 — 2026-12-07
 
 **Detektiv za boje works out the best imposition itself.** Coverage on the sheet no longer

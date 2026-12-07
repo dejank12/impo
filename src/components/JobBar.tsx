@@ -1,4 +1,4 @@
-import { Calculator, RefreshCw } from 'lucide-react';
+import { Calculator, FilePlus2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
@@ -17,6 +17,8 @@ interface Props {
   packing?: string | null;
   canCalculate: boolean;
   onCalculate: () => void;
+  /** Clears the PDF and the results; the settings stay. */
+  onNewJob: () => void;
 }
 
 /**
@@ -25,7 +27,7 @@ interface Props {
  * chips repeating the file card and the settings; now it is said once, here.
  * Results follow every change, so "stale" only shows when a run is missing.
  */
-const JobBar = ({ fileName, trim, pages, bindingLabel, paperName, spine, bleed, cutMarks, status, canCalculate, onCalculate }: Props) => {
+const JobBar = ({ fileName, trim, pages, bindingLabel, paperName, spine, bleed, cutMarks, status, canCalculate, onCalculate, onNewJob }: Props) => {
   const { t } = useLanguage();
   if (!trim) return null;
   const title = (fileName || t('jobNoFile')).replace(/\.pdf$/i, '');
@@ -50,6 +52,9 @@ const JobBar = ({ fileName, trim, pages, bindingLabel, paperName, spine, bleed, 
           {canCalculate ? <RefreshCw className="h-3.5 w-3.5" /> : <Calculator className="h-3.5 w-3.5" />}{t('calculateImposition')}
         </Button>
       )}
+      <Button size="sm" variant="outline" className="gap-1.5" onClick={onNewJob} data-testid="new-job">
+        <FilePlus2 className="h-3.5 w-3.5" />{t('newJob')}
+      </Button>
     </header>
   );
 };
