@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode, type CSSProperties } from 'react';
-import { FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check, FilePlus2 } from 'lucide-react';
+import { FileText, AlertTriangle, CheckCircle, Info, Droplets, Loader2, ChevronRight, Download, FileDown, Lightbulb, X, Copy, Check, FilePlus2, FolderDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -76,7 +76,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   const [analyzeStart, setAnalyzeStart] = useState(0);
   const [clock, setClock] = useState(0);
   // Exports copy pages / build a report and can take seconds on a big book.
-  const [exporting, setExporting] = useState<'color' | 'bw' | 'report' | null>(null);
+  const [exporting, setExporting] = useState<'both' | 'report' | null>(null);
   const [progress, setProgress] = useState({ current: 0, total: 0, at: 0 });
   const [pageResults, setPageResults] = useState<PageColorResult[] | null>(null);
   const [sheetResults, setSheetResults] = useState<SheetColorResult[] | null>(null);
@@ -651,29 +651,50 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
     bwPagesText: texts?.bw,
   });
 
-  const exportSplit = async (kind: 'color' | 'bw') => {
+  // Both halves at once into a folder the operator picks (dk, 2026-12-10):
+  // one click instead of two downloads that land in Downloads. A sheet is K
+  // only when BOTH its sides are K; one colour page makes the whole sheet colour
+  // (colorSheetPages / bwSheetPages already follow the sheets). Without the
+  // File System Access API (Firefox) the two files are downloaded instead.
+  const saveBothSplits = async () => {
     if (!pdfData || !sheetResults) return;
-    const pages = kind === 'color' ? colorSheetPages : bwSheetPages;
-    if (pages.length === 0) return;
-    const suffix = kind === 'color' ? '_COLOR.pdf' : '_BW.pdf';
+    type Dir = { name: string; getFileHandle: (n: string, o: { create: boolean }) => Promise<{ createWritable: () => Promise<{ write: (b: Uint8Array) => Promise<void>; close: () => Promise<void> }> }> };
+    const picker = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<Dir> }).showDirectoryPicker;
+    let dir: Dir | null = null;
+    if (picker) {
+      // Ask for the folder first, while the click still counts as the user's.
+      try { dir = await picker({ id: 'tabakomat-split', mode: 'readwrite' }); }
+      catch (e) { if ((e as Error).name === 'AbortError') return; dir = null; }
+    }
+    const base = pdfFileName.replace(/\.pdf$/i, '');
+    const parts = [
+      { pages: colorSheetPages, name: `${base}_COLOR.pdf` },
+      { pages: bwSheetPages, name: `${base}_BW.pdf` },
+    ].filter(p => p.pages.length > 0);
     await guard(splitIssues(), async () => {
-      setExporting(kind);
+      setExporting('both');
       try {
-        // let the spinner paint before pdf-lib blocks the thread
         await yieldToBrowser();
-        const { colorPdf, bwPdf } = await splitPdfByColor(
-          pdfData.slice(0), kind === 'color' ? pages : [], kind === 'bw' ? pages : []);
-        const bytes = kind === 'color' ? colorPdf : bwPdf;
-        const post = await verifySplitOutput(bytes, pdfData, pages);
-        const name = pdfFileName.replace(/\.pdf$/i, '') + suffix;
-        if (post.length === 0) {
-          downloadBlob(bytes, name);
-          toast.success(fillVars(t('guardOk'), {
-            detail: fillVars(t('guardOkSplit'), { n: colorSheetPages.length + bwSheetPages.length, n2: pages.length }),
+        const { colorPdf, bwPdf } = await splitPdfByColor(pdfData.slice(0), colorSheetPages, bwSheetPages);
+        const files = parts.map(p => ({ ...p, bytes: p.name.endsWith('_COLOR.pdf') ? colorPdf : bwPdf }));
+        const post = (await Promise.all(files.map(f => verifySplitOutput(f.bytes, pdfData, f.pages)))).flat();
+        const write = async () => {
+          for (const f of files) {
+            if (dir) {
+              const w = await (await dir.getFileHandle(f.name, { create: true })).createWritable();
+              await w.write(f.bytes);
+              await w.close();
+            } else {
+              downloadBlob(f.bytes, f.name);
+            }
+          }
+          toast.success(fillVars(t(dir ? 'splitBothSaved' : 'splitBothDownloaded'), {
+            folder: dir?.name ?? '', files: files.map(f => f.name).join(', '),
           }));
-        } else {
-          await guard(post, () => downloadBlob(bytes, name));
-        }
+        };
+        if (post.length === 0) await write(); else await guard(post, write);
+      } catch (e) {
+        toast.error(fillVars(t('splitBothFailed'), { error: (e as Error).message }));
       } finally {
         setExporting(null);
       }
@@ -1151,6 +1172,41 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                 </div>
               )}
 
+              {/* Colour / K split into a folder (dk, 2026-12-10) */}
+              {sheetResults && sheetResults.length > 0 && (
+                <div className="rounded-lg border p-4 space-y-3" data-testid="split-card">
+                  <div className="space-y-1">
+                    <div className="text-sm font-semibold">{t('splitBothTitle')}</div>
+                    <p className="text-xs text-muted-foreground">{t('splitBothLead')}</p>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 text-sm">
+                    <div className="rounded-md border border-primary/30 bg-primary/5 p-3">
+                      <div className="font-medium">{fillVars(t('splitBothColor'), { n: colorSheets.length })}</div>
+                      <div className="text-xs text-muted-foreground font-mono truncate" title={pitstopRanges(colorSheetPages)}>
+                        {colorSheetPages.length ? `${t('pagesLabel')}: ${pitstopRanges(colorSheetPages)}` : t('splitBothNone')}
+                      </div>
+                    </div>
+                    <div className="rounded-md border bg-secondary/50 p-3">
+                      <div className="font-medium">{fillVars(t('splitBothK'), { n: kSheets.length })}</div>
+                      <div className="text-xs text-muted-foreground font-mono truncate" title={pitstopRanges(bwSheetPages)}>
+                        {bwSheetPages.length ? `${t('pagesLabel')}: ${pitstopRanges(bwSheetPages)}` : t('splitBothNone')}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Button className="gap-2" onClick={saveBothSplits}
+                      disabled={!pdfData || exporting !== null} data-testid="split-both"
+                      title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}>
+                      {exporting === 'both' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderDown className="h-4 w-4" />}
+                      {exporting === 'both' ? t('exportPreparing') : t('splitBothBtn')}
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      {fillVars(t('splitBothNames'), { base: pdfFileName.replace(/\.pdf$/i, '') })}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {apfillOnly && offSizePages.length > 0 && (
                 <Alert className="border-warning/50 bg-warning/5">
                   <AlertTriangle className="h-4 w-4 text-warning" />
@@ -1165,35 +1221,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
               <div className="flex flex-wrap gap-3">
                 <Button
                   variant="outline"
-                  className="gap-2 bg-warning text-white hover:bg-warning border-warning"
-                  onClick={() => exportSplit('color')}
-                  disabled={colorSheets.length === 0 || !pdfData || exporting !== null}
-                  title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
-                >
-                  {exporting === 'color'
-                    ? <Loader2 className="h-4 w-4 animate-spin" />
-                    : <Download className="h-4 w-4" />}
-                  {exporting === 'color'
-                    ? t('exportPreparing')
-                    : `${t('colorPdfBtn')} (${colorSheets.length} ${t('sheets')})`}
-                </Button>
-                <Button
-                  variant="outline"
-                  className="gap-2 bg-success text-white hover:bg-success border-success"
-                  onClick={() => exportSplit('bw')}
-                  disabled={kSheets.length === 0 || !pdfData || exporting !== null}
-                  title={!pdfData ? t('apfillNeedsPdfForSplit') : undefined}
-                >
-                  {exporting === 'bw'
-                    ? <Loader2 className="h-4 w-4 animate-spin" />
-                    : <Download className="h-4 w-4" />}
-                  {exporting === 'bw'
-                    ? t('exportPreparing')
-                    : `${t('bwPdfBtn')} (${kSheets.length} ${t('sheets')})`}
-                </Button>
-                <Button
-                  variant="outline"
-                  className="gap-2 bg-blue-600 text-white hover:bg-blue-700 border-blue-600"
+                  className="gap-2"
                   onClick={async () => {
                     if (!sheetResults || !pageResults) return;
                     const colorText = pitstopRanges(colorSheetPages);

@@ -8,6 +8,17 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.6 — 2026-12-10
+
+**One button saves the colour and black PDFs into a folder.** Under the sheet map in
+Detektiv za boje a card shows how many sheets go to colour and how many to K only (with the
+pages), and "Sačuvaj oba PDF-a u folder…" asks for a folder and writes `<name>_COLOR.pdf`
+and `<name>_BW.pdf` there. By sheet: a sheet is black only when both its sides are K only;
+one colour page makes the whole sheet colour. Both files go through the export guard. Where
+the browser cannot pick a folder (Firefox) the two files are downloaded. The two separate
+Kolor PDF / CB PDF buttons are gone (dk: just one button); "Export analysis PDF" is now an
+outline button so the save is the one primary action.
+
 ## v4.5 — 2026-12-07
 
 **Both tabs keep their work, and each has "Novi posao".** Detektiv za boje used to lose its
