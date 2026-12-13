@@ -29,6 +29,51 @@ export function detectColorSpace(data: ArrayBuffer): DetectedColorSpace {
   return 'Unknown';
 }
 
+/**
+ * The same verdict as {@link detectColorSpace}, for files whose objects sit in
+ * compressed object streams (the raw byte scan then sees no colour space at
+ * all and says 'Unknown'). MuPDF reads every object, object streams included,
+ * and the decoded page content, where colour can be set by the k / rg / g
+ * operators without a colour-space name anywhere in the file.
+ */
+export async function detectColorSpaceDeep(data: ArrayBuffer): Promise<DetectedColorSpace> {
+  const quick = detectColorSpace(data.slice(0));
+  if (quick !== 'Unknown') return quick;
+  const mupdf = await loadMupdf();
+  const doc = mupdf.Document.openDocument(new Uint8Array(data), 'application/pdf');
+  try {
+    const pdf = doc.asPDF();
+    if (!pdf) return 'Unknown';
+    let cmyk = false, rgb = false, gray = false;
+    const NUM = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)\s+`;
+    const opK = new RegExp(String.raw`(?:^|\s)(?:${NUM}){4}[kK](?=\s|$)`, 'm');
+    const opRGB = new RegExp(String.raw`(?:^|\s)(?:${NUM}){3}(?:rg|RG)(?=\s|$)`, 'm');
+    const opG = new RegExp(String.raw`(?:^|\s)${NUM}[gG](?=\s|$)`, 'm');
+    const n = pdf.countObjects();
+    for (let i = 1; i < n && !rgb; i++) {
+      // isStream / readStream work on the indirect reference; resolve() gives only the dictionary.
+      let obj, text: string;
+      try { obj = pdf.newIndirect(i); text = obj.resolve().toString(true, true); } catch { continue; }
+      if (/\/DeviceCMYK|\/Separation[\s/[]|\/DeviceN/.test(text) || (/\/ICCBased|\/Alternate/.test(text) && /\/N\s*4\b/.test(text))) cmyk = true;
+      if (/\/DeviceRGB/.test(text) || (obj.isStream() && /\/N\s*3\b/.test(text) && !/\/Subtype|\/Type\s*\/(?:ObjStm|XRef)/.test(text))) rgb = true;
+      if (/\/DeviceGray/.test(text)) gray = true;
+      // Page content and form XObjects: colour set by operators.
+      if (obj.isStream() && !/\/Subtype\s*\/Image|\/Type\s*\/(?:XRef|ObjStm|Metadata|EmbeddedFile)|\/FontFile|\/Length1|\/N\s*[134]\b/.test(text)) {
+        try {
+          const body = obj.readStream().asString();
+          if (opK.test(body)) cmyk = true;
+          if (opRGB.test(body)) rgb = true;
+          if (opG.test(body)) gray = true;
+        } catch { /* undecodable stream: skip */ }
+      }
+    }
+    // Any RGB at all is what needs a warning (mixed files are usual: CMYK text, RGB photos).
+    return rgb ? 'RGB' : cmyk ? 'CMYK' : gray ? 'Gray' : 'Unknown';
+  } finally {
+    doc.destroy();
+  }
+}
+
 // ---- Tunables -------------------------------------------------------------
 
 /** Render DPI for MuPDF CMYK pixmap. 150 matches APFill's default. */

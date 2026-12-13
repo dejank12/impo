@@ -5,6 +5,8 @@ import { TranslationKey } from '@/lib/translations';
 interface BindingSelectorProps {
   value: BindingType;
   onChange: (v: BindingType) => void;
+  /** One row of buttons, the description as a tooltip (Colorzilla, v4.11). */
+  compact?: boolean;
 }
 
 const bindings: { value: BindingType; labelKey: TranslationKey; descKey: TranslationKey }[] = [
@@ -16,8 +18,29 @@ const bindings: { value: BindingType; labelKey: TranslationKey; descKey: Transla
   { value: 'spiral', labelKey: 'spiral', descKey: 'spiralDesc' },
 ];
 
-const BindingSelector = ({ value, onChange }: BindingSelectorProps) => {
+const BindingSelector = ({ value, onChange, compact = false }: BindingSelectorProps) => {
   const { t } = useLanguage();
+  if (compact) return (
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('bindingType')} data-testid="binding-row">
+      {bindings.map(b => (
+        <button
+          key={b.value}
+          type="button"
+          role="radio"
+          aria-checked={value === b.value}
+          title={t(b.descKey)}
+          onClick={() => onChange(b.value)}
+          className={`h-10 rounded-md border px-4 text-sm font-medium transition-colors ${
+            value === b.value
+              ? 'border-primary bg-primary/10 text-foreground'
+              : 'border-border text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground'
+          }`}
+        >
+          {t(b.labelKey)}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="grid grid-cols-2 gap-3">
       {bindings.map(b => (

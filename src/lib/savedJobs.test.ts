@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { withRecent, withSaved, withoutJob, MAX_RECENT, type SavedJob } from './savedJobs';
+import { withRecent, withSaved, withoutJob, withoutSection, MAX_RECENT, type SavedJob } from './savedJobs';
 
 const job = (name: string, pages = 100) => ({
   pdf: { width: 176, height: 250, pages, fileName: `${name}.pdf` },
@@ -32,5 +32,14 @@ describe('saved jobs', () => {
   it('deletes by id', () => {
     const list = withSaved([], job('a'), 'A', 1);
     expect(withoutJob(list, list[0].id)).toEqual([]);
+  });
+
+  it('clears one section and leaves the other', () => {
+    let list = withSaved([], job('a'), 'A', 1);
+    list = withRecent(list, job('b'), 2);
+    list = withRecent(list, job('c'), 3);
+    expect(withoutSection(list, false).map(j => j.name)).toEqual(['A']);           // recent cleared, saved stays
+    expect(withoutSection(list, true).every(j => !j.pinned)).toBe(true);           // saved cleared, recent stay
+    expect(withoutSection(list, true)).toHaveLength(2);
   });
 });

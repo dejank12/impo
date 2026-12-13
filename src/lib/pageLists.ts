@@ -36,3 +36,24 @@ export const pagesOfSheets = (
     .flatMap(sh => sh.pages)
     .filter(pn => pn >= 1 && pn <= total)
     .sort((a, b) => a - b);
+
+/**
+ * A page list as people type it ("21-30, 45" — spaces, commas, semicolons,
+ * en dashes all fine) read back into page numbers. `bad` is what is not a page
+ * or a range, `over` the pages past the last page of the file.
+ */
+export const parsePageList = (text: string, total: number): { pages: number[]; bad: string[]; over: number[] } => {
+  const set = new Set<number>(), bad: string[] = [], over = new Set<number>();
+  for (const raw of text.split(/[,;\s]+/)) {
+    const tok = raw.trim();
+    if (!tok) continue;
+    const m = tok.match(/^(\d+)(?:[-\u2013\u2014](\d+))?$/);
+    if (!m) { bad.push(tok); continue; }
+    let a = +m[1], b = m[2] ? +m[2] : a;
+    if (a < 1 || b < 1) { bad.push(tok); continue; }
+    if (a > b) [a, b] = [b, a];
+    if (b - a > 100000) { bad.push(tok); continue; }
+    for (let p = a; p <= b; p++) { if (p <= total) set.add(p); else over.add(p); }
+  }
+  return { pages: [...set].sort((x, y) => x - y), bad, over: [...over].sort((x, y) => x - y) };
+};

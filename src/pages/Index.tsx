@@ -1,5 +1,5 @@
 import { isHpMaxSheet, type CoverageImposition } from '@/lib/sheetCoverage';
-import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
+import { useState, useMemo, useEffect, Suspense } from 'react';
 import imposinatorLogo from '@/assets/imposinator_logo.png';
 import { APP_VERSION, BUILD_STAMP } from '@/version';
 import birografLogo from '@/assets/birograf_logo.png';
@@ -34,7 +34,7 @@ import { adviseImposition, type AdvisorResult, type PackingChoice } from '@/lib/
 import JobBar from '@/components/JobBar';
 import AnswerCard from '@/components/AnswerCard';
 import JobsPicker from '@/components/JobsPicker';
-import { readJobs, rememberRecent, saveJob, deleteJob, type SavedJob } from '@/lib/savedJobs';
+import { readJobs, rememberRecent, saveJob, deleteJob, clearJobs, type SavedJob } from '@/lib/savedJobs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { SlidersHorizontal, ChevronDown, ArrowLeft, ArrowUp } from 'lucide-react';
 import { toast } from 'sonner';
@@ -46,7 +46,10 @@ import { useLanguage } from '@/contexts/useLanguage';
 import { useProfile } from '@/contexts/useProfile';
 import { TranslationKey } from '@/lib/translations';
 
-const InkCoveragePage = lazy(() => import('@/components/InkCoveragePage'));
+// A plain import, not lazy(): the portable build is one file, so lazy loading saved nothing, and the
+// inlined lazy module could be asked for before it was defined. That crashed the colour tab when a PDF
+// arrived while the app was still starting (Colorzilla in Tools-Shtek, after Tabakomath had a PDF).
+import InkCoveragePage from '@/components/InkCoveragePage';
 
 const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
   'perfect': 'perfectShort',
@@ -736,10 +739,10 @@ const Index = () => {
         <div className="container max-w-7xl py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <img src={imposinatorLogo} alt="Tabakomat" className="h-10 w-auto" />
+              <img src={imposinatorLogo} alt="Tabakomath" className="h-10 w-auto" />
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold tracking-tight">BiroGraf <span className="text-primary">Tabakomat</span></h1>
+                  <h1 className="text-xl font-bold tracking-tight">BiroGraf <span className="text-primary">Tabakomath</span></h1>
                   <span
                     className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
                     title={`${t('appVersion')} · ${t('builtOn')} ${BUILD_STAMP}`}
@@ -913,6 +916,7 @@ const Index = () => {
               onLoad={loadJob}
               onSave={name => { const snap = jobSnapshot(); if (snap) setJobs(saveJob(snap, name)); }}
               onDelete={id => setJobs(deleteJob(id))}
+              onClear={pinned => setJobs(clearJobs(pinned))}
             />
             <section className="space-y-2">
               {!pdfInfo && <SectionLabel title={t('bookPdf')} />}

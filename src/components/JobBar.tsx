@@ -2,6 +2,8 @@ import { Calculator, FilePlus2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
+import { useState } from 'react';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 interface Props {
   fileName?: string;
@@ -28,6 +30,7 @@ interface Props {
  * Results follow every change, so "stale" only shows when a run is missing.
  */
 const JobBar = ({ fileName, trim, pages, bindingLabel, paperName, spine, bleed, cutMarks, status, canCalculate, onCalculate, onNewJob }: Props) => {
+  const [askNew, setAskNew] = useState(false);
   const { t } = useLanguage();
   if (!trim) return null;
   const title = (fileName || t('jobNoFile')).replace(/\.pdf$/i, '');
@@ -40,6 +43,7 @@ const JobBar = ({ fileName, trim, pages, bindingLabel, paperName, spine, bleed, 
 
   return (
     <header className="flex flex-wrap items-end gap-x-6 gap-y-2" data-testid="job-bar">
+      <ConfirmDialog open={askNew} title={t('newJob')} body={t('newJobQ')} yes={t('newJob')} onYes={onNewJob} onClose={() => setAskNew(false)} />
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-2xl font-semibold leading-tight" title={fileName}>{title}</h2>
         <p className="text-sm text-muted-foreground">
@@ -52,7 +56,7 @@ const JobBar = ({ fileName, trim, pages, bindingLabel, paperName, spine, bleed, 
           {canCalculate ? <RefreshCw className="h-3.5 w-3.5" /> : <Calculator className="h-3.5 w-3.5" />}{t('calculateImposition')}
         </Button>
       )}
-      <Button size="sm" variant="outline" className="gap-1.5" onClick={onNewJob} data-testid="new-job">
+      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setAskNew(true)} data-testid="new-job">
         <FilePlus2 className="h-3.5 w-3.5" />{t('newJob')}
       </Button>
     </header>

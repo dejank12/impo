@@ -68,6 +68,13 @@ export function saveJob(job: Omit<SavedJob, 'id' | 'savedAt' | 'pinned' | 'name'
   writeJobs(next);
   return next;
 }
+/** Clear one section: the saved jobs (pinned) or the recent ones. */
+export const withoutSection = (jobs: SavedJob[], pinned: boolean) => jobs.filter(j => j.pinned !== pinned);
+export function clearJobs(pinned: boolean) {
+  const next = withoutSection(readJobs(), pinned);
+  writeJobs(next);
+  return next;
+}
 export function deleteJob(id: string) {
   const next = withoutJob(readJobs(), id);
   writeJobs(next);

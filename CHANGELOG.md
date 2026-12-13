@@ -8,6 +8,80 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.13 — 2026-12-13
+
+- Colorzilla press: Tools-Shtek now asks where to save (Save As dialog in the original's folder). Closing that dialog is quiet, no error toast.
+
+## v4.12 — 2026-12-13
+
+**Colour tab: RGB grays and near-black text go to K only** (Tools-Shtek 2.14 does the work). The press box text and the
+saved-file message now say so: "Crni tekst kao 100 % K (n). RGB sive samo u K (n)." Before, only pure RGB black was
+kept as 100 K; RGB gray text, gray boxes and Word-style near-black text (35 31 32) became four-colour mixes, which
+also turned black-only pages into colour pages on the RIP / EPM.
+
+## v4.11 — 2026-12-13
+
+**Colour tab reworked** (dk: "go for all improvements").
+- **Answer first.** Results open with one card: colour / black-only / total sheets, the 4/4 · 4/1 · 1/1 counts, colour
+  and black-only pages, and whether every black page can go to the black press. When a black page shares a sewn or
+  stitched sheet with colour it says so ("8 of the 10 black-only pages are on black sheets; pages 29-30 share a sheet
+  with colour pages (sheets: 7)").
+- **Pages to save in gray, as a list you can change** (inside Tools-Shtek). Filled with the black-only pages; add a
+  page the RIP or EPM would turn into CMY over one stray object, or drop one. Checks what you type (not a page,
+  past the last page) and warns when a listed page has colour. *Sačuvaj sa ovim stranama u sivoj* saves those
+  pages as K only, black text kept 100 % K, every other page exactly as it was; with RGB in the file the other RGB
+  pages go to CMYK in the same file. *Vrati listu Colorzille* restores the suggestion.
+- The press box sits right under that card instead of at the bottom.
+- With a file loaded, the big drop area becomes one file row with **Promeni fajl** (and you can drop on it).
+- Binding is one row of buttons; the description is the tooltip.
+- APFill import is a small link.
+- Serbian: "u sivoj", not "u grayu".
+
+## v4.10 — 2026-12-13
+
+**Colour tab: the colour-space badge no longer says "Unknown"** (dk). The badge next to the file name came from a
+scan of the raw file bytes, which sees nothing when the PDF keeps its objects in compressed object streams (many
+exported files do). It now reads those with MuPDF, including the colour operators in the page content, so such a
+file shows CMYK or RGB. Any RGB wins over CMYK, since that is what needs attention. Inside Tools-Shtek the badge
+also follows the Tools-Shtek RGB check, and the old RGB note is hidden while the "convert first" card is shown.
+
+## v4.9 — 2026-12-13
+
+**Colour tab: an RGB file is converted before it is counted** (dk). Inside Tools-Shtek (Colorzilla) the count no
+longer starts on its own when the PDF has RGB pages: RGB pages would all count as colour, and RGB gray or black is
+not pure K. A card names the RGB pages and offers **Pretvori u CMYK i proveri**: the RGB pages are converted with
+the chosen press profile, saved next to the original as `_cmyk.pdf`, and that file is loaded and counted at once.
+**Broji ovako kako jeste** counts the original anyway. Standalone Tabakomath (no converter) is unchanged.
+
+## v4.8 — 2026-12-13
+
+**Fix: the colour tab crashed on start** ("Cannot access … before initialization") when a PDF arrived
+while the app was still loading, e.g. Colorzilla in Tools-Shtek opened after Tabakomath already had a PDF.
+The colour page was loaded with `lazy()`; in the one-file build that module could be asked for before it
+was defined. It is now a plain import.
+
+**Ask before anything that can't be undone** (dk). *Poslovi* now has **Obriši** next to *Sačuvani* and next to
+*Skorašnji*, to clear that section; it asks first and says how many jobs go. Removing one job asks too, and its
+bin icon is always visible (it used to appear only under the mouse). *Novi posao* on both tabs asks before the PDF
+and results go. One shared `ConfirmDialog` (Keep it / the action).
+
+## v4.7 — 2026-12-13
+
+**Renamed Tabakomath** (dk) — header, page title, reports and help title. Folder, build file
+names (`Tabakomat_latest.html`) and storage keys stay as they were, so Tools-Shtek still finds it.
+
+**For press: colour conversion (only inside Tools-Shtek).** Under the colour/black split, Detektiv za
+boje shows which pages carry RGB and which are black only, with a press profile picker
+(Birograf's PSO Coated v3 / PSO Uncoated v3 first, then the profiles installed in Windows), and three
+buttons: *Save with RGB in CMYK*, *Save with black pages in gray*, *Both in one file*. The work is
+done by Tools-Shtek's Python (`color_core.py`, ported from Birografinattor) with Ghostscript through
+`window.parent.tsColor`; standalone Tabakomath has no bridge and does not show the card. Only the
+listed pages are converted, the rest stay byte-for-byte; pure RGB black is kept as 100 % K (PitStop
+showed such text as C84 M67 Y51 K96); black pages whose gray is built from CMY get a warning. Files
+are saved next to the original as `<name>_cmyk.pdf`, `_kgray.pdf`, `_print.pdf` and put on the Shelf;
+the toast offers *Check it* (loads the result back into Colorzilla). This is colour CONVERSION in
+Tools-Shtek, not the rejected Ghostscript inkcov path: ink analysis is unchanged.
+
 ## v4.6 — 2026-12-10
 
 **One button saves the colour and black PDFs into a folder.** Under the sheet map in

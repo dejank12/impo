@@ -597,7 +597,7 @@ export async function exportResultsPdf(data: ExportData) {
     doc.setFontSize(7);
     setFont('normal');
     doc.setTextColor(140);
-    drawText('Tabakomat - Hasta la vista, waste.', margin, pageH - margin + 2);
+    drawText('Tabakomath - Hasta la vista, waste.', margin, pageH - margin + 2);
     drawText(`${t('pdfPageLabel')} ${p} / ${total}`, pageW - margin, pageH - margin + 2, { align: 'right' });
     doc.setTextColor(0);
   }

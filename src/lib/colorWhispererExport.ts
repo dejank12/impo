@@ -433,7 +433,7 @@ export async function exportAnalysisPdf(data: AnalysisData) {
     const fy = H - 12;
     draw(LINE); doc.setLineWidth(0.3); doc.line(M, fy - 3, W - M, fy - 3);
     const rw = logo(imposinatorLogo, M, fy - 1.5, 9, 8);
-    style('bold', 7.5, INK); text('BiroGraf Tabakomat', M + rw + 2.5, fy + 1.8);
+    style('bold', 7.5, INK); text('BiroGraf Tabakomath', M + rw + 2.5, fy + 1.8);
     style('italic', 6.5, MUTED); text('Hasta la vista, waste.', M + rw + 2.5, fy + 5);
     style('normal', 7.5, MUTED);
     text(t('reportPage').replace('{n}', String(i)).replace('{total}', String(pageCount)), W / 2, fy + 3, { align: 'center' });

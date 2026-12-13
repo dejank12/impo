@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { pagesOfSheets, pitstopRanges } from './pageLists';
+import { parsePageList } from './pageLists';
 import { composeSheets } from './inkAnalysis';
 import { PageColorResult, SheetColorResult } from './types';
 
@@ -38,5 +39,17 @@ describe('pagesOfSheets', () => {
     const all = [...pagesOfSheets(sheets, true, 94), ...pagesOfSheets(sheets, false, 94)];
     expect(Math.max(...all)).toBe(94);
     expect(all.length).toBe(94);
+  });
+});
+
+describe('parsePageList', () => {
+  it('reads ranges, spaces, semicolons and en dashes', () => {
+    expect(parsePageList('21-24, 27;28 30\u201329', 84)).toEqual({ pages: [21, 22, 23, 24, 27, 28, 29, 30], bad: [], over: [] });
+  });
+  it('reports what is not a page and pages past the end', () => {
+    expect(parsePageList('5, x, 0, 83-86', 84)).toEqual({ pages: [5, 83, 84], bad: ['x', '0'], over: [85, 86] });
+  });
+  it('empty text is no pages', () => {
+    expect(parsePageList('  ', 10)).toEqual({ pages: [], bad: [], over: [] });
   });
 });

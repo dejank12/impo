@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import BindingSelector from '@/components/BindingSelector';
@@ -15,8 +16,8 @@ import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/component
 import PaperSelector from '@/components/PaperSelector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BindingType, PaperType, PaperSize, PrintDevice, PageColorResult, SheetColorResult, DetectedColorSpace } from '@/lib/types';
-import { detectColorSpace, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
-import { pagesOfSheets, pitstopRanges } from '@/lib/pageLists';
+import { detectColorSpace, detectColorSpaceDeep, detectRgbBlendingGroup, analyzePdfColors, composeSheets, composeSides, yieldToBrowser, type CmykOverride } from '@/lib/inkAnalysis';
+import { pagesOfSheets, pitstopRanges, parsePageList } from '@/lib/pageLists';
 import { classifySheetSides, groupBySides, type SidesLabel, type SheetSides } from '@/lib/sheetSides';
 import { summariseCoverage } from '@/lib/coverageSummary';
 import { sheetCoverage, pagesThatFit, samePage, HP_MAX_SHEET, type CoverageImposition } from '@/lib/sheetCoverage';
@@ -38,6 +39,19 @@ import FileDropZone from './FileDropZone';
 import InfoTip from './InfoTip';
 import { configurePdfjsWorker } from '@/lib/pdfWorker';
 
+type PressMode = 'cmyk' | 'kgray' | 'both';
+/** window.tsColor, set by Tools-Shtek (ui/shelf.js) when Colorzilla runs inside it. */
+interface PressBridge {
+  profiles: () => Promise<{ ok: boolean; gs: boolean; default: string; profiles: { id: string; name: string; own: boolean; gray: boolean }[] }>;
+  inspect: (name: string, bytes: Uint8Array) => Promise<{ ok: boolean; rgb_pages: number[] }>;
+  convert: (name: string, bytes: Uint8Array, mode: PressMode, kPages: number[], profile: string,
+    onProgress: (p: { step?: string; fraction?: number; page?: number; pages?: number; pass?: number; passes?: number }) => void
+  ) => Promise<{ ok: boolean; out: string; name: string; folder: string; cmyk_pages?: number[]; gray_pages?: number[];
+    black_fixed?: number; gray_fixed?: number; profile?: string; error?: string; detail?: string }>;
+  showInFolder: (path: string) => void;
+  check: (path: string) => void;
+}
+
 const K_ONLY_CANDIDATE_CMY_THRESHOLD = 5; // % combined CMY below which a "color" page is flagged as a K-only candidate
 const APFILL_BORDERLINE_MAX_CMY_PERCENT = 0.5; // APFill: any nonzero CMY = color; if max CMY ≤ this %, also flag borderline
 
@@ -54,6 +68,7 @@ interface InkCoveragePageProps {
 }
 
 const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMarks: 0, runSize: 1, deviceMode: 'duplex' }, paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
+  const [askNew, setAskNew] = useState(false);
   const { t } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
@@ -100,6 +115,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   const [sheetPagesN, setSheetPagesN] = useState<number | null>(null);
 
   const apfillRef = useRef<HTMLInputElement>(null);
+  const pdfPickRef = useRef<HTMLInputElement>(null);
   const [apfillOverride, setApfillOverride] = useState<CmykOverride | null>(null);
   const [apfillFileName, setApfillFileName] = useState<string>('');
   const [apfillError, setApfillError] = useState<string>('');
@@ -270,6 +286,8 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
     const arrayBuffer = await file.arrayBuffer();
     const cs = detectColorSpace(arrayBuffer.slice(0));
     setColorSpace(cs);
+    // Objects in compressed object streams hide the colour space from the byte scan: read them with MuPDF.
+    if (cs === 'Unknown') detectColorSpaceDeep(arrayBuffer.slice(0)).then(setColorSpace).catch(() => {});
     const storedCopy = arrayBuffer.slice(0);
     setPdfData(storedCopy);
     setPdfFileName(file.name);
@@ -437,16 +455,44 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
     }
   };
 
+  const press = useMemo<PressBridge | null>(() => {
+    try {
+      const p = window.parent as unknown as { tsColor?: PressBridge };
+      return window.parent !== window && p.tsColor ? p.tsColor : null;
+    } catch { return null; }
+  }, []);
+  const [pressProfiles, setPressProfiles] = useState<{ id: string; name: string; own: boolean; gray: boolean }[]>([]);
+  const [pressProfile, setPressProfile] = useState('');
+  const [pressGs, setPressGs] = useState(true);
+  const [rgbPages, setRgbPages] = useState<number[] | null>(null);
+  const [pressBusy, setPressBusy] = useState<PressMode | null>(null);
+  const [pressProg, setPressProg] = useState<{ step?: string; fraction?: number; page?: number; pages?: number; pass?: number; passes?: number } | null>(null);
+  useEffect(() => {
+    if (!press) return;
+    press.profiles().then(r => { if (r?.ok) { setPressProfiles(r.profiles); setPressProfile(r.default); setPressGs(r.gs); } }).catch(() => {});
+  }, [press]);
+  useEffect(() => {
+    if (!press || !pdfData) { setRgbPages(null); return; }
+    let live = true;
+    setRgbPages(null);
+    press.inspect(pdfFileName, new Uint8Array(pdfData))
+      .then(r => { if (live) setRgbPages(r?.ok ? r.rgb_pages : []); })
+      .catch(() => { if (live) setRgbPages([]); });
+    return () => { live = false; };
+  }, [press, pdfData, pdfFileName]);
+  // v4.9: an RGB file is not counted until the user converts it or chooses to count it as it is.
+  const [rgbAsIs, setRgbAsIs] = useState<ArrayBuffer | null>(null);
+  const rgbHold = !!press && !!pdfData && !apfillOverride && rgbAsIs !== pdfData && (rgbPages === null || rgbPages.length > 0);
   // One step (Imposinator Easy, v3.0): the analysis starts as soon as a PDF is
   // read — once per file; the button stays for running it again.
   const autoRanFor = useRef<ArrayBuffer | null>(null);
   useEffect(() => {
-    if (!pdfData || pdfPages <= 0 || pageResults || analyzing || apfillOverride) return;
+    if (!pdfData || pdfPages <= 0 || pageResults || analyzing || apfillOverride || rgbHold) return;
     if (autoRanFor.current === pdfData) return;
     autoRanFor.current = pdfData;
     void handleAnalyze();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pdfData, pdfPages, pageResults, analyzing, apfillOverride]);
+  }, [pdfData, pdfPages, pageResults, analyzing, apfillOverride, rgbHold]);
 
   // 4/4 · 4/1 · 1/1 per sheet (v2.6) — read off the same sheets as the split.
   const sheetSides = useMemo(
@@ -457,6 +503,16 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   const SIDES_HINT: Record<SidesLabel, TranslationKey> = { '4/4': 'sides44', '4/1': 'sides41', '4/0': 'sides40', '1/1': 'sides11', '1/0': 'sides10' };
 
   const colorSheets = sheetResults?.filter(s => s.isColor) ?? [];
+  // Black-only pages vs the pages that can actually go to the black press: in sewing / saddle stitch a black
+  // page that shares a sheet with a colour page prints in colour (dk, 2026-12-13: "we have 10 pages 21-30").
+  const kStory = useMemo(() => {
+    const kp = (pageResults ?? []).filter(p => !p.isColor).map(p => p.pageNumber);
+    const onK = new Set(pagesOfSheets(sheetResults, false, pageResults?.length ?? 0));
+    const stranded = kp.filter(p => !onK.has(p));
+    const sheets = (sheetResults ?? []).filter(sh => sh.isColor && sh.pages.some(p => stranded.includes(p))).map(sh => sh.sheetNumber);
+    return { k: kp.length, onK: kp.length - stranded.length, stranded, sheets,
+      colour: (pageResults ?? []).filter(p => p.isColor).length };
+  }, [pageResults, sheetResults]);
   const kSheets = sheetResults?.filter(s => !s.isColor) ?? [];
 
   // The pages that actually land in the COLOR / BW split — derived from the
@@ -656,6 +712,57 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   // only when BOTH its sides are K; one colour page makes the whole sheet colour
   // (colorSheetPages / bwSheetPages already follow the sheets). Without the
   // File System Access API (Firefox) the two files are downloaded instead.
+  // ---- For press (v4.7): RGB pages to CMYK, black-only pages to gray -------------------------------
+  // Only inside Tools-Shtek: its Python does the conversion with Ghostscript (a browser cannot convert colour
+  // with ICC profiles properly). Standalone Tabakomath has no bridge, so the card is not shown.
+  const kPages = useMemo(() => (pageResults ?? []).filter(p => !p.isColor).map(p => p.pageNumber), [pageResults]);
+  // "Black" pages whose gray is built from C, M and Y (rich black, RGB gray): in gray they become tones, not 100 %.
+  // v4.11: the pages to save in gray are a list the user can change, filled with Colorzilla's black-only pages.
+  // A RIP / EPM can turn a "black" page into CMY over one stray object, so the operator adds or drops pages here.
+  const [grayText, setGrayText] = useState('');
+  const [grayEdited, setGrayEdited] = useState(false);
+  useEffect(() => { setGrayEdited(false); }, [pdfData]);
+  useEffect(() => { if (!grayEdited) setGrayText(pitstopRanges(kPages)); }, [kPages, grayEdited]);
+  const grayList = useMemo(() => parsePageList(grayText, pdfPages), [grayText, pdfPages]);
+  const grayPages = grayList.pages;
+  const grayColourPages = useMemo(() => {
+    const colour = new Set((pageResults ?? []).filter(p => p.isColor).map(p => p.pageNumber));
+    return grayPages.filter(p => colour.has(p));
+  }, [grayPages, pageResults]);
+  const cmyGrayPages = useMemo(() => {
+    const inList = new Set(grayPages);
+    return (pageResults ?? [])
+      .filter(p => inList.has(p.pageNumber) && !p.isColor && Math.max(p.cyan ?? 0, p.magenta ?? 0, p.yellow ?? 0) > 0.5).map(p => p.pageNumber);
+  }, [pageResults, grayPages]);
+  const runPress = async (mode: PressMode, thenCheck = false) => {
+    if (!press || !pdfData || pressBusy) return;
+    setPressBusy(mode); setPressProg(null);
+    try {
+      const r = await press.convert(pdfFileName, new Uint8Array(pdfData), mode, mode === 'cmyk' ? [] : grayPages, pressProfile, p => setPressProg(p));
+      if (r?.ok) {
+        const parts: string[] = [];
+        if (r.cmyk_pages?.length) parts.push(fillVars(t('pressDoneCmyk'), { pages: pitstopRanges(r.cmyk_pages), profile: r.profile }));
+        if (r.gray_pages?.length) parts.push(fillVars(t('pressDoneGray'), { pages: pitstopRanges(r.gray_pages) }));
+        if (r.black_fixed) parts.push(fillVars(t('pressDoneBlack'), { n: r.black_fixed }));
+        if (r.gray_fixed) parts.push(fillVars(t('pressDoneGrayK'), { n: r.gray_fixed }));
+        if (thenCheck) { press.check(r.out); toast.success(fillVars(t('pressSaved'), { name: r.name, folder: r.folder }), { description: parts.join(' ') + ' ' + t('rgbFirstChecking'), duration: 8000 }); return; }
+        toast.success(fillVars(t('pressSaved'), { name: r.name, folder: r.folder }), {
+          description: parts.join(' '), duration: 12000,
+          action: { label: t('pressCheck'), onClick: () => press.check(r.out) },
+          cancel: { label: t('pressShow'), onClick: () => press.showInFolder(r.out) },
+        });
+      } else if (r?.error === 'cancelled') {
+        // the Save dialog was closed: nothing written, nothing to say
+      } else {
+        const key: TranslationKey = r?.error === 'no_gs' ? 'pressNoGs' : r?.error === 'lost' ? 'pressLost'
+          : r?.error === 'nothing_to_do' ? 'pressNothing' : 'pressFailed';
+        toast.error(fillVars(t(key), { error: r?.detail || r?.error || '?' }), { duration: 15000 });
+      }
+    } catch (e) {
+      toast.error(fillVars(t('pressFailed'), { error: (e as Error).message }));
+    } finally { setPressBusy(null); setPressProg(null); }
+  };
+
   const saveBothSplits = async () => {
     if (!pdfData || !sheetResults) return;
     type Dir = { name: string; getFileHandle: (n: string, o: { create: boolean }) => Promise<{ createWritable: () => Promise<{ write: (b: Uint8Array) => Promise<void>; close: () => Promise<void> }> }> };
@@ -704,9 +811,10 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   return (
     <div className="space-y-8">
       {guardDialog}
+      {onNewJob && <ConfirmDialog open={askNew} title={t('newJob')} body={t('newJobQ')} yes={t('newJob')} onYes={onNewJob} onClose={() => setAskNew(false)} />}
       {onNewJob && (pdfFileName || apfillFileName) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={onNewJob} data-testid="ink-new-job">
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setAskNew(true)} data-testid="ink-new-job">
             <FilePlus2 className="h-3.5 w-3.5" />{t('newJob')}
           </Button>
           <span className="text-xs text-muted-foreground">{t('newJobHint')}</span>
@@ -715,7 +823,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
       {/* Step — PDF Upload */}
       <section className="space-y-3">
         <StepHeader number={step++} title={t('uploadPdf')} />
-        <FileDropZone
+        {!pdfData && <FileDropZone
           onFile={handleDropped}
           accept=".pdf,.xls,.xlsx"
           extensions={['pdf', 'xls', 'xlsx']}
@@ -724,7 +832,9 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
           title={t('dropPdfTitle')}
           hint={t('dropPdfHint')}
         >
-        </FileDropZone>
+        </FileDropZone>}
+        <input ref={pdfPickRef} type="file" accept=".pdf" className="hidden" data-testid="pdf-pick"
+          onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handleFile(f); }} />
         {/* APFill as an ALTERNATIVE source (v4.0): for a shop that already
             measured the job in APFill — not a check on our own engine. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" data-testid="apfill-alt">
@@ -759,13 +869,11 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
               </button>
             </div>
           ) : (
-            <>
-              <span className="text-muted-foreground max-w-[60ch]">{t('apfillAltLead')}</span>
-              <Button variant="outline" size="sm" onClick={() => apfillRef.current?.click()} className="gap-2" disabled={importing !== null}>
-                <FileDown className="h-4 w-4" />
-                {t('apfillImport')}
-              </Button>
-            </>
+            <button type="button" onClick={() => apfillRef.current?.click()} disabled={importing !== null}
+              title={t('apfillAltLead')} data-testid="apfill-link"
+              className="text-sm text-primary underline underline-offset-4 hover:text-primary/80 disabled:opacity-50">
+              {t('apfillLink')}
+            </button>
           )}
         </div>
         {apfillError && (
@@ -793,15 +901,20 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
 
         {pdfData && (
           <div className="space-y-3">
-            <div className="flex items-center gap-3 rounded-lg border bg-card p-4">
-              <FileText className="h-8 w-8 text-primary shrink-0" />
-              <div className="flex-1">
-                <div className="font-medium text-sm">{pdfFileName}</div>
-                <div className="text-xs text-muted-foreground">{pdfPages} {t('pages')}</div>
+            <div className="flex items-center gap-4 rounded-lg border bg-card p-4" data-testid="file-row"
+              onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+              onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f && /\.(pdf|xlsx?)$/i.test(f.name)) void handleDropped(f); }}>
+              {importing ? <Loader2 className="h-8 w-8 text-primary shrink-0 animate-spin" /> : <FileText className="h-8 w-8 text-primary shrink-0" />}
+              <div className="flex-1 min-w-0">
+                <div className="font-medium text-sm truncate" title={pdfFileName}>{pdfFileName}</div>
+                <div className="text-xs text-muted-foreground">{pdfPages} {t('pages')} · {t('dropToReplace')}</div>
               </div>
               {colorSpace && (
-                <ColorSpaceBadge colorSpace={colorSpace} />
+                <ColorSpaceBadge colorSpace={rgbPages?.length ? 'RGB' : colorSpace} />
               )}
+              <Button variant="outline" size="sm" onClick={() => pdfPickRef.current?.click()} disabled={importing !== null} data-testid="change-file">
+                {t('changeFile')}
+              </Button>
             </div>
 
             {pdfDimensions && (
@@ -903,13 +1016,61 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
               </div>
             )}
 
-            {colorSpace === 'RGB' && (
+            {colorSpace === 'RGB' && !rgbHold && (
               <Alert className="border-warning/50 bg-warning/5">
                 <AlertTriangle className="h-4 w-4 text-warning" />
                 <AlertDescription className="text-sm">
                   {t('rgbWarning')} <strong>RGB</strong> {t('rgbWarning2')}
                 </AlertDescription>
               </Alert>
+            )}
+
+            {rgbHold && (
+              <div className="rounded-lg border border-warning/60 bg-warning/5 p-4 space-y-3" data-testid="rgb-first">
+                <div className="flex gap-2">
+                  <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="text-sm font-semibold">
+                      {rgbPages === null ? t('pressRgbChecking') : fillVars(t('rgbFirstTitle'), { n: rgbPages.length, pages: pitstopRanges(rgbPages) })}
+                    </div>
+                    {rgbPages !== null && <p className="text-sm text-muted-foreground">{t('rgbFirstBody')}</p>}
+                  </div>
+                </div>
+                {rgbPages !== null && (
+                  <>
+                    {!pressGs && <p className="text-sm text-warning">{fillVars(t('pressNoGs'), { error: '' })}</p>}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Label htmlFor="rgb-first-profile" className="text-sm">{t('pressProfile')}</Label>
+                      <Select value={pressProfile} onValueChange={setPressProfile} disabled={!!pressBusy}>
+                        <SelectTrigger id="rgb-first-profile" className="w-[320px] max-w-full"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {pressProfiles.map(p => (
+                            <SelectItem key={p.id} value={p.id}>{p.name}{p.own ? ` · ${t('pressOwn')}` : ''}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button className="gap-2" onClick={() => runPress('cmyk', true)} disabled={!!pressBusy || !pressGs} data-testid="rgb-first-convert">
+                        {pressBusy === 'cmyk' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                        {t('rgbFirstConvert')}
+                      </Button>
+                      <Button variant="ghost" onClick={() => setRgbAsIs(pdfData)} disabled={!!pressBusy} data-testid="rgb-first-asis">
+                        {t('rgbFirstAsIs')}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{fillVars(t('rgbFirstNames'), { base: pdfFileName.replace(/\.pdf$/i, '') })}</p>
+                    {pressBusy === 'cmyk' && (
+                      <div className="space-y-1" aria-live="polite">
+                        <Progress value={Math.round((pressProg?.fraction ?? 0) * 100)} className="h-2" />
+                        <p className="text-xs text-muted-foreground">
+                          {pressProg?.page ? fillVars(t('pressProgress'), { what: t('pressWhatCmyk'), page: pressProg.page, pages: pressProg.pages ?? '?' }) : t('pressStarting')}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             )}
 
             {colorSpace === 'Gray' && (
@@ -976,7 +1137,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
           {/* Step — Binding */}
           <section className="space-y-3">
             <StepHeader number={step++} title={t('bindingType')} />
-            <BindingSelector value={binding} onChange={b => { setBinding(b); setSheetResults(null); }} />
+            <BindingSelector compact value={binding} onChange={b => { setBinding(b); setSheetResults(null); }} />
           </section>
 
           {/* Step — Paper (for sawing/hardcover) */}
@@ -1056,6 +1217,118 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
             <section className="space-y-6">
               <StepHeader number={step++} title={t('results')} />
 
+              {/* The answer first (v4.11): sheets, sides, pages, and why black pages may not all go to the black press */}
+              <div className="rounded-lg border bg-card p-4 space-y-4" data-testid="verdict">
+                <div className="grid grid-cols-3 gap-4">
+                  <SummaryCard label={t('colorSheets')} value={colorSheets.length} className="border-primary/30 bg-primary/5" />
+                  <SummaryCard label={t('kOnlySheets')} value={kSheets.length} className="border-border bg-secondary/50" />
+                  <SummaryCard label={t('totalSheets')} value={sheetResults.length} className="" />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="verdict-sides">
+                  {sidesGroups.map(g => (
+                    <span key={g.label} className="inline-flex items-center gap-2 rounded-md border px-2 py-1">
+                      <span className="font-semibold">{g.label}</span>
+                      <span className="tabular-nums text-muted-foreground">{fillVars(t('verdictSheetsN'), { n: g.sheets.length })}</span>
+                    </span>
+                  ))}
+                </div>
+                <div className="space-y-1 text-sm" data-testid="verdict-pages">
+                  <p>{fillVars(t('verdictPages'), { c: kStory.colour, k: kStory.k })}</p>
+                  {kStory.k > 0 && (kStory.stranded.length === 0
+                    ? <p className="text-muted-foreground">{t('verdictKAll')}</p>
+                    : <p className="text-muted-foreground" data-testid="verdict-stranded">{fillVars(t('verdictKStranded'), {
+                        on: kStory.onK, k: kStory.k, pages: pitstopRanges(kStory.stranded), sheets: pitstopRanges(kStory.sheets) })}</p>)}
+                </div>
+              </div>
+
+              {/* For press (v4.7, reworked v4.11): RGB to CMYK, a page list to gray. Only inside Tools-Shtek. */}
+              {press && pdfData && (
+                <div className="rounded-lg border p-4 space-y-4" data-testid="press-card">
+                  <div className="space-y-1">
+                    <div className="text-sm font-semibold">{t('pressTitle')}</div>
+                    <p className="text-sm text-muted-foreground max-w-[75ch]">{t('pressLead')}</p>
+                  </div>
+                  {!pressGs && (
+                    <Alert className="border-warning/50 bg-warning/5"><AlertTriangle className="h-4 w-4 text-warning" />
+                      <AlertDescription className="text-sm">{fillVars(t('pressNoGs'), { error: '' })}</AlertDescription></Alert>
+                  )}
+                  <div className="space-y-2">
+                    <Label htmlFor="press-profile" className="text-sm">{t('pressProfile')}</Label>
+                    <Select value={pressProfile} onValueChange={setPressProfile} disabled={!!pressBusy}>
+                      <SelectTrigger id="press-profile" className="w-[320px] max-w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {pressProfiles.map(p => (
+                          <SelectItem key={p.id} value={p.id}>{p.name}{p.own ? ` · ${t('pressOwn')}` : ''}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="gray-pages" className="text-sm">{t('grayLabel')}</Label>
+                    <Input id="gray-pages" value={grayText} data-testid="gray-pages" className="font-mono max-w-[520px]"
+                      placeholder="21-30" disabled={!!pressBusy} spellCheck={false}
+                      onChange={e => { setGrayText(e.target.value); setGrayEdited(true); }} />
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span data-testid="gray-count">{grayPages.length ? fillVars(t('grayCount'), { n: grayPages.length }) : t('grayEmpty')}</span>
+                      {grayEdited && (
+                        <button type="button" className="text-primary underline underline-offset-4" data-testid="gray-reset"
+                          onClick={() => setGrayEdited(false)}>
+                          {fillVars(t('grayReset'), { pages: pitstopRanges(kPages) || '—' })}
+                        </button>
+                      )}
+                    </div>
+                    {grayList.bad.length > 0 && (
+                      <p className="text-xs text-destructive flex gap-1.5" data-testid="gray-bad"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>{fillVars(t('grayBad'), { bad: grayList.bad.join(', ') })}</span></p>
+                    )}
+                    {grayList.over.length > 0 && (
+                      <p className="text-xs text-destructive flex gap-1.5" data-testid="gray-over"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>{fillVars(t('grayOver'), { total: pdfPages, pages: pitstopRanges(grayList.over) })}</span></p>
+                    )}
+                    {grayColourPages.length > 0 && (
+                      <p className="text-xs text-warning flex gap-1.5" data-testid="gray-colour"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>{fillVars(t('grayColour'), { pages: pitstopRanges(grayColourPages) })}</span></p>
+                    )}
+                    {cmyGrayPages.length > 0 && (
+                      <p className="text-xs text-warning flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>{fillVars(t('pressCmyGray'), { pages: pitstopRanges(cmyGrayPages) })}</span></p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button className="gap-2" data-testid="press-gray"
+                      onClick={() => runPress(rgbPages?.length ? 'both' : 'kgray')}
+                      disabled={!grayPages.length || grayList.bad.length > 0 || !!pressBusy || !pressGs}>
+                      {pressBusy === 'kgray' || pressBusy === 'both' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                      {rgbPages?.length ? t('graySaveBtnRgb') : t('graySaveBtn')}
+                    </Button>
+                    {!!rgbPages?.length && (
+                      <Button variant="outline" className="gap-2" onClick={() => runPress('cmyk')} data-testid="press-cmyk"
+                        disabled={!!pressBusy || !pressGs}>
+                        {pressBusy === 'cmyk' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                        {fillVars(t('pressCmykOnly'), { n: rgbPages.length })}
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {fillVars(t('pressNames'), { base: pdfFileName.replace(/\.pdf$/i, '') })}
+                  </p>
+                  {pressBusy && (
+                    <div className="space-y-1" aria-live="polite">
+                      <Progress value={Math.round((pressProg?.fraction ?? 0) * 100)} className="h-2" />
+                      <p className="text-xs text-muted-foreground">
+                        {pressProg?.page ? fillVars(t('pressProgress'), {
+                          what: pressProg.step === 'gray' ? t('pressWhatGray') : t('pressWhatCmyk'),
+                          page: pressProg.page, pages: pressProg.pages ?? '?',
+                        }) + (pressProg.passes && pressProg.passes > 1 ? ` (${pressProg.pass}/${pressProg.passes})` : '')
+                          : t('pressStarting')}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Where the numbers come from — one plain line */}
               <p className="text-sm text-muted-foreground" data-testid="coverage-source">
                 {apfillOverride ? t('apfillAuthoritativeBanner') : t('pressKBanner')}
@@ -1092,13 +1365,6 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                   </div>
                 </div>
               )}
-
-              {/* Summary */}
-              <div className="grid grid-cols-3 gap-4">
-                <SummaryCard label={t('colorSheets')} value={colorSheets.length} className="border-primary/30 bg-primary/5" />
-                <SummaryCard label={t('kOnlySheets')} value={kSheets.length} className="border-border bg-secondary/50" />
-                <SummaryCard label={t('totalSheets')} value={sheetResults.length} className="" />
-              </div>
 
               {/* Coverage: the page, the operator's sheet, HP's 750 x 530 - CMYK and EPM */}
               {avgCoverage && pdfDimensions && (

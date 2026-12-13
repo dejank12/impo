@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useLanguage } from '@/contexts/LanguageContext';
 import type { SavedJob } from '@/lib/savedJobs';
+import { fillVars } from '@/lib/exportGuard';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 interface Props {
   jobs: SavedJob[];
@@ -13,14 +15,18 @@ interface Props {
   onLoad: (job: SavedJob) => void;
   onSave: (name: string) => void;
   onDelete: (id: string) => void;
+  onClear: (pinned: boolean) => void;
 }
 
 /** Saved and recent jobs, one click to reopen (v3.0). */
-const JobsPicker = ({ jobs, canSave, defaultName, onLoad, onSave, onDelete }: Props) => {
+type Ask = { title: string; body: string; yes: string; run: () => void } | null;
+
+const JobsPicker = ({ jobs, canSave, defaultName, onLoad, onSave, onDelete, onClear }: Props) => {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [name, setName] = useState('');
+  const [ask, setAsk] = useState<Ask>(null);
   const saved = jobs.filter(j => j.pinned);
   const recent = jobs.filter(j => !j.pinned);
 
@@ -37,8 +43,9 @@ const JobsPicker = ({ jobs, canSave, defaultName, onLoad, onSave, onDelete }: Pr
           {j.pdf.width} × {j.pdf.height} · {j.pdf.pages} {t('jobPages')} · {t(BINDING_KEY[j.binding])}
         </div>
       </button>
-      <Button variant="ghost" size="icon" className="h-7 w-7 opacity-0 group-hover:opacity-100" title={t('jobsDelete')}
-        onClick={() => onDelete(j.id)}>
+      <Button variant="ghost" size="icon" className="h-7 w-7 opacity-40 group-hover:opacity-100 focus-visible:opacity-100" title={t('jobsDelete')}
+        aria-label={`${t('jobsDelete')}: ${j.name}`} data-testid="job-delete"
+        onClick={() => setAsk({ title: t('jobsDelete'), body: fillVars(t('jobsDeleteQ'), { name: j.name }), yes: t('jobsDelete'), run: () => onDelete(j.id) })}>
         <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
       </Button>
     </div>
@@ -46,6 +53,7 @@ const JobsPicker = ({ jobs, canSave, defaultName, onLoad, onSave, onDelete }: Pr
 
   return (
     <div className="flex gap-2">
+      <ConfirmDialog open={!!ask} title={ask?.title ?? ''} body={ask?.body ?? ''} yes={ask?.yes ?? ''} onYes={() => ask?.run()} onClose={() => setAsk(null)} />
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="flex-1 justify-start gap-2" data-testid="jobs-open">
@@ -58,13 +66,17 @@ const JobsPicker = ({ jobs, canSave, defaultName, onLoad, onSave, onDelete }: Pr
           {jobs.length === 0 && <div className="p-2 text-sm text-muted-foreground">{t('jobsEmpty')}</div>}
           {saved.length > 0 && (
             <>
-              <div className="flex items-center gap-1.5 px-2 pt-1 pb-1 text-xs font-semibold text-muted-foreground"><Star className="h-3 w-3" />{t('jobsSaved')}</div>
+              <div className="flex items-center gap-1.5 px-2 pt-1 pb-1 text-xs font-semibold text-muted-foreground"><Star className="h-3 w-3" />{t('jobsSaved')}
+                <button type="button" className="ml-auto font-normal underline hover:text-foreground" data-testid="jobs-clear-saved"
+                  onClick={() => setAsk({ title: t('jobsClearSavedT'), body: fillVars(t('jobsClearSavedQ'), { n: saved.length }), yes: t('jobsClear'), run: () => onClear(true) })}>{t('jobsClear')}</button></div>
               {saved.map(row)}
             </>
           )}
           {recent.length > 0 && (
             <>
-              <div className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground"><Clock className="h-3 w-3" />{t('jobsRecent')}</div>
+              <div className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground"><Clock className="h-3 w-3" />{t('jobsRecent')}
+                <button type="button" className="ml-auto font-normal underline hover:text-foreground" data-testid="jobs-clear-recent"
+                  onClick={() => setAsk({ title: t('jobsClearRecentT'), body: fillVars(t('jobsClearRecentQ'), { n: recent.length }), yes: t('jobsClear'), run: () => onClear(false) })}>{t('jobsClear')}</button></div>
               {recent.map(row)}
             </>
           )}
