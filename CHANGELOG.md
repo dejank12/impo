@@ -8,6 +8,14 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.14 — 2026-12-13
+
+**Machines and their papers are edited from the header.** A "Mašine i papiri" button next to
+the theme switch opens the machine list (digital / offset, margins, modes) and, from each row,
+that machine's paper sizes. The sidebar keeps only what the job needs: Select all, Simplex /
+Duplex, and the machine checklist, now one machine per row (name, B&W / Duplex badge, margins
+right-aligned) instead of two-column cards that wrapped every name in the narrow panel.
+
 ## v4.13 — 2026-12-13
 
 - Colorzilla press: Tools-Shtek now asks where to save (Save As dialog in the original's folder). Closing that dialog is quiet, no error toast.

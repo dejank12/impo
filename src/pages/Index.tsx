@@ -810,6 +810,15 @@ const Index = () => {
                   SR
                 </Button>
               </div>
+              <DeviceSelector
+                part="manage"
+                devices={devices}
+                onDevicesChange={setDevices}
+                selectedIds={selectedDeviceIds}
+                onSelectedChange={setSelectedDeviceIds}
+                paperSizes={paperSizes}
+                onPaperSizesChange={setPaperSizes}
+              />
               <Button
                 variant="outline"
                 size="sm"

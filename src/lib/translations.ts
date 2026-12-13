@@ -116,6 +116,7 @@ export const translations = {
     // Devices
     selectAll: 'Select all',
     manageDevices: 'Manage devices',
+    machinesAndPapers: 'Machines & papers',
     managePrintingDevices: 'Manage printing devices',
     shortMargin: 'Short margin',
     longMargin: 'Long margin',
@@ -964,6 +965,7 @@ export const translations = {
     // Devices
     selectAll: 'Izaberi sve',
     manageDevices: 'Upravljanje uređajima',
+    machinesAndPapers: 'Mašine i papiri',
     managePrintingDevices: 'Upravljanje uređajima za štampu',
     shortMargin: 'Kratka margina',
     longMargin: 'Duga margina',

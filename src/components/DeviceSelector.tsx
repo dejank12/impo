@@ -21,12 +21,14 @@ interface DeviceSelectorProps {
   onPaperSizesChange: (ps: PaperSize[]) => void;
   deviceMode?: DeviceMode;
   onDeviceModeChange?: (m: DeviceMode) => void;
+  /** 'list' = the per-job checklist (sidebar); 'manage' = header button that edits machines and their papers. */
+  part?: 'list' | 'manage';
 }
 
 const DeviceSelector = ({
   devices, onDevicesChange, selectedIds, onSelectedChange,
   paperSizes, onPaperSizesChange,
-  deviceMode = 'duplex', onDeviceModeChange,
+  deviceMode = 'duplex', onDeviceModeChange, part = 'list',
 }: DeviceSelectorProps) => {
   const { t } = useLanguage();
   const [editOpen, setEditOpen] = useState(false);
@@ -186,22 +188,18 @@ const DeviceSelector = ({
     }));
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex gap-2 mb-3">
-        <Button variant="outline" size="sm" onClick={selectAll} className="gap-1.5">
-          <CheckSquare className="h-3.5 w-3.5" />
-          {t('selectAll')}
+  // Machines and their papers are edited from the header (dk, 2026-12-13): the sidebar
+  // only says which machines this job may use.
+  if (part === 'manage') {
+    return (
+      <>
+        <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={() => setEditOpen(true)} data-testid="manage-machines">
+          <Settings className="h-4 w-4" />
+          {t('machinesAndPapers')}
         </Button>
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
-          <DialogTrigger asChild>
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <Settings className="h-3.5 w-3.5" />
-              {t('manageDevices')}
-            </Button>
-          </DialogTrigger>
           <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>{t('managePrintingDevices')}</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>{t('machinesAndPapers')}</DialogTitle></DialogHeader>
             <Tabs defaultValue="digital" className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="digital">{t('digital')} ({digitalDevices.length})</TabsTrigger>
@@ -416,22 +414,6 @@ const DeviceSelector = ({
             </Tabs>
           </DialogContent>
         </Dialog>
-        {anySelectedHasModes && onDeviceModeChange && (
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-xs text-muted-foreground">{t('printMode')}:</span>
-            <ToggleGroup
-              type="single"
-              value={deviceMode}
-              onValueChange={(v) => v && onDeviceModeChange(v as DeviceMode)}
-              size="sm"
-              variant="outline"
-            >
-              <ToggleGroupItem value="simplex" className="h-7 px-3 text-xs">{t('simplex')}</ToggleGroupItem>
-              <ToggleGroupItem value="duplex" className="h-7 px-3 text-xs">{t('duplex')}</ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-        )}
-      </div>
 
       {/* Device paper sizes dialog */}
       <Dialog open={paperOpen} onOpenChange={(open) => { setPaperOpen(open); if (!open) { setPaperSearch(''); cancelPaperEdit(); } }}>
@@ -529,43 +511,61 @@ const DeviceSelector = ({
           </div>
         </DialogContent>
       </Dialog>
+      </>
+    );
+  }
 
-      {/* Device checklist */}
-      <div className="grid grid-cols-2 gap-2">
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={selectAll} className="gap-1.5">
+          <CheckSquare className="h-3.5 w-3.5" />
+          {t('selectAll')}
+        </Button>
+        {anySelectedHasModes && onDeviceModeChange && (
+          <div className="flex basis-full items-center gap-2" data-testid="print-mode">
+            <span className="text-xs text-muted-foreground">{t('printMode')}</span>
+            <ToggleGroup
+              type="single"
+              value={deviceMode}
+              onValueChange={(v) => v && onDeviceModeChange(v as DeviceMode)}
+              size="sm"
+              variant="outline"
+            >
+              <ToggleGroupItem value="simplex" className="h-7 px-3 text-xs">{t('simplex')}</ToggleGroupItem>
+              <ToggleGroupItem value="duplex" className="h-7 px-3 text-xs">{t('duplex')}</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        )}
+      </div>
+
+      {/* Device checklist: one machine per row (dk, 2026-12-13 — the two-column
+          cards wrapped every name and badge in the narrow sidebar). */}
+      <div className="grid gap-1.5" data-testid="device-list">
         {devices.map(d => {
           const effMode = resolveDeviceMode(d, deviceMode);
           const effMargins = d.modes?.[effMode] ?? { shortSideMargin: d.shortSideMargin, longSideMargin: d.longSideMargin };
+          const on = selectedIds.includes(d.id);
+          const meta = d.kind === 'offset'
+            ? `${t('gripper').toLowerCase()} ${d.gripperMargin ?? 0} · ${t('gutter').toLowerCase()} ${d.productionGutter ?? 0} mm`
+            : `${effMargins.shortSideMargin}/${effMargins.longSideMargin} mm`;
           return (
           <label
             key={d.id}
-            className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-all ${
-              selectedIds.includes(d.id) ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground/30'
+            className={`flex min-h-[44px] items-center gap-3 rounded-md border px-3 py-2 cursor-pointer transition-colors ${
+              on ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground/30'
             }`}
+            title={d.kind === 'offset' ? meta : `${t('margins')}: ${meta}`}
           >
-            <Checkbox
-              checked={selectedIds.includes(d.id)}
-              onCheckedChange={() => toggleDevice(d.id)}
-            />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium flex items-center gap-2">
-                {d.name}
-                {d.colorMode === 'mono' && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                    {t('mono')}
-                  </span>
-                )}
-                {d.modes && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                    {t(effMode as 'simplex' | 'duplex')}
-                  </span>
-                )}
-              </div>
-              <div className="text-xs text-muted-foreground font-mono">
-                {d.kind === 'offset'
-                  ? `${t('gripper').toLowerCase()} ${d.gripperMargin ?? 0}mm · ${t('gutter').toLowerCase()} ${d.productionGutter ?? 0}mm`
-                  : `${t('margins')}: ${effMargins.shortSideMargin}/${effMargins.longSideMargin} mm`}
-              </div>
-            </div>
+            <Checkbox checked={on} onCheckedChange={() => toggleDevice(d.id)} />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{d.name}</span>
+            {d.colorMode === 'mono' && (
+              <span className="shrink-0 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{t('mono')}</span>
+            )}
+            {d.modes && (
+              <span className="shrink-0 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{t(effMode as 'simplex' | 'duplex')}</span>
+            )}
+            <span className="shrink-0 whitespace-nowrap text-right font-mono text-xs tabular-nums text-muted-foreground">{meta}</span>
           </label>
           );
         })}
