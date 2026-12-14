@@ -27,7 +27,7 @@ import type { InkMode } from '@/lib/calculations';
 import PackingAdvisor from '@/components/PackingAdvisor';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
 import { rankForRun, resultPages, pagesPerProduction, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
-import { defaultPapers, defaultDevices, defaultPaperSizes } from '@/lib/defaultData';
+import { defaultPapers, defaultDevices, defaultPaperSizes, migratePaperSizes } from '@/lib/defaultData';
 import PaperCatalogNotice from '@/components/PaperCatalogNotice';
 import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
 import { adviseImposition, type AdvisorResult, type PackingChoice } from '@/lib/packingAdvisor';
@@ -151,9 +151,17 @@ const loadDevices = (key: string): PrintDevice[] => {
   const v = loadJSON<PrintDevice[] | null>(key, null);
   return Array.isArray(v) && v.length > 0 ? v : defaultDevices;
 };
+// Sheet sizes from real work orders replaced the built-in list on 2026-12-14; a saved list is moved
+// over once (own sizes kept), marked by this flag next to it.
+const PAPER_SIZES_MIGRATION = '__rnl-2026-12-14';
 const loadPaperSizes = (key: string): PaperSize[] => {
   const v = loadJSON<PaperSize[] | null>(key, null);
-  return Array.isArray(v) && v.length > 0 ? v : defaultPaperSizes;
+  if (!Array.isArray(v) || v.length === 0) return defaultPaperSizes;
+  if (readLS(key + PAPER_SIZES_MIGRATION)) return v;
+  const moved = migratePaperSizes(v);
+  writeLS(key + PAPER_SIZES_MIGRATION, '1');
+  writeLS(key, JSON.stringify(moved));
+  return moved;
 };
 const loadJobDefaults = (key: string): JobDefaults => {
   const v = loadJSON<Partial<JobDefaults> | null>(key, null);

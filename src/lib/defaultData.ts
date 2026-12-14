@@ -216,78 +216,71 @@ export const defaultDevices: PrintDevice[] = [
   },
 ];
 
+/**
+ * Sheet sizes per machine, from real work orders (dk, 2026-12-14): "Tabaci-po-masinama-2026-12-14.xlsx",
+ * 609 work orders in Pro.4, the "Dužina/Širina za štampu" of each print operation.
+ * Kept: sizes printed at least twice (the comment is the number of order items). Left out: one-off sizes,
+ * obvious typos (488x30, 530x75) and the B&W 498x348 / 500x350 / 488x348, wider than the Ricoh's 330 mm.
+ * Offset orders do not name the press; all of them are counted for the KBA. Canon is not in the export and
+ * keeps its earlier list. Saved lists are moved over once by migratePaperSizes().
+ */
 export const defaultPaperSizes: PaperSize[] = [
-  // Ricoh Pro C9500 (B2+, up to 330×700)
-  { id: 'ps1', deviceId: 'd1', name: 'A4', width: 210, height: 297 },
-  { id: 'ps2', deviceId: 'd1', name: 'A3', width: 297, height: 420 },
-  { id: 'ps3', deviceId: 'd1', name: 'SRA3', width: 330, height: 488 },
-  { id: 'ps4', deviceId: 'd1', name: '318x438', width: 318, height: 438 },
-  { id: 'ps5', deviceId: 'd1', name: '248x348', width: 248, height: 348 },
-  { id: 'ps6', deviceId: 'd1', name: '330x700', width: 330, height: 700 },
-  // Ricoh Pro 8200S (B&W, SRA3-class)
-  { id: 'ps-r8200-1', deviceId: 'd1b', name: 'A4', width: 210, height: 297 },
-  { id: 'ps-r8200-2', deviceId: 'd1b', name: 'A3', width: 297, height: 420 },
-  { id: 'ps-r8200-3', deviceId: 'd1b', name: 'SRA3', width: 330, height: 487 },
-  { id: 'ps-r8200-4', deviceId: 'd1b', name: '318x438', width: 318, height: 438 },
-  { id: 'ps-r8200-5', deviceId: 'd1b', name: '248x348', width: 248, height: 348 },
-  // Ricoh Pro 8300S (B&W, SRA3-class)
-  { id: 'ps-r8300-1', deviceId: 'd1c', name: 'A4', width: 210, height: 297 },
-  { id: 'ps-r8300-2', deviceId: 'd1c', name: 'A3', width: 297, height: 420 },
-  { id: 'ps-r8300-3', deviceId: 'd1c', name: 'SRA3', width: 330, height: 487 },
-  { id: 'ps-r8300-4', deviceId: 'd1c', name: '318x438', width: 318, height: 438 },
-  { id: 'ps-r8300-5', deviceId: 'd1c', name: '248x348', width: 248, height: 348 },
-  // HP Indigo (duplex)
-  { id: 'ps-hpd-1', deviceId: 'd2', name: '560 x 400', width: 560, height: 400 },
-  { id: 'ps-hpd-2', deviceId: 'd2', name: '580 x 430', width: 580, height: 430 },
-  { id: 'ps-hpd-3', deviceId: 'd2', name: '590 x 430', width: 590, height: 430 },
-  { id: 'ps-hpd-4', deviceId: 'd2', name: '600 x 430', width: 600, height: 430 },
-  { id: 'ps-hpd-5', deviceId: 'd2', name: '610 x 429', width: 610, height: 429 },
-  { id: 'ps-hpd-6', deviceId: 'd2', name: '640 x 440', width: 640, height: 440 },
-  { id: 'ps-hpd-7', deviceId: 'd2', name: '640 x 460', width: 640, height: 460 },
-  { id: 'ps-hpd-8', deviceId: 'd2', name: '640 x 480', width: 640, height: 480 },
-  { id: 'ps-hpd-9', deviceId: 'd2', name: '640 x 530', width: 640, height: 530 },
-  { id: 'ps-hpd-10', deviceId: 'd2', name: '680 x 480', width: 680, height: 480 },
-  { id: 'ps-hpd-11', deviceId: 'd2', name: '680 x 490', width: 680, height: 490 },
-  { id: 'ps-hpd-12', deviceId: 'd2', name: '699 x 499', width: 699, height: 499 },
-  { id: 'ps-hpd-13', deviceId: 'd2', name: '700 x 330', width: 700, height: 330 },
-  { id: 'ps-hpd-14', deviceId: 'd2', name: '700 x 499', width: 700, height: 499 },
-  { id: 'ps-hpd-15', deviceId: 'd2', name: '700 x 500', width: 700, height: 500 },
-  { id: 'ps-hpd-16', deviceId: 'd2', name: '701 x 500', width: 701, height: 500 },
-  { id: 'ps-hpd-17', deviceId: 'd2', name: '703 x 500', width: 703, height: 500 },
-  { id: 'ps-hpd-18', deviceId: 'd2', name: '705 x 519', width: 705, height: 519 },
-  { id: 'ps-hpd-19', deviceId: 'd2', name: '705 x 520', width: 705, height: 520 },
-  { id: 'ps-hpd-20', deviceId: 'd2', name: '710 x 500', width: 710, height: 500 },
-  { id: 'ps-hpd-21', deviceId: 'd2', name: '710 x 505', width: 710, height: 505 },
-  { id: 'ps-hpd-22', deviceId: 'd2', name: '720 x 510', width: 720, height: 510 },
-  { id: 'ps-hpd-23', deviceId: 'd2', name: '750 x 520', width: 750, height: 520 },
-  { id: 'ps-hpd-24', deviceId: 'd2', name: '750 x 530', width: 750, height: 530 },
-  { id: 'ps-hpd-25', deviceId: 'd2', name: '520 x 489', width: 520, height: 489 },
-  { id: 'ps-hpd-26', deviceId: 'd2', name: '580 x 429', width: 580, height: 429 },
-  { id: 'ps-hpd-27', deviceId: 'd2', name: '602 x 430', width: 602, height: 430 },
-  { id: 'ps-hpd-28', deviceId: 'd2', name: '610 x 430', width: 610, height: 430 },
-  { id: 'ps-hpd-29', deviceId: 'd2', name: '640 x 430', width: 640, height: 430 },
-  { id: 'ps-hpd-30', deviceId: 'd2', name: '640 x 437', width: 640, height: 437 },
-  { id: 'ps-hpd-31', deviceId: 'd2', name: '670 x 530', width: 670, height: 530 },
-  { id: 'ps-hpd-32', deviceId: 'd2', name: '696 x 520', width: 696, height: 520 },
-  { id: 'ps-hpd-33', deviceId: 'd2', name: '698 x 499', width: 698, height: 499 },
-  { id: 'ps-hpd-34', deviceId: 'd2', name: '700 x 480', width: 700, height: 480 },
-  { id: 'ps-hpd-35', deviceId: 'd2', name: '700 x 484', width: 700, height: 484 },
-  { id: 'ps-hpd-36', deviceId: 'd2', name: '701 x 498', width: 701, height: 498 },
-  { id: 'ps-hpd-37', deviceId: 'd2', name: '724 x 514', width: 724, height: 514 },
-  { id: 'ps-hpd-38', deviceId: 'd2', name: '725 x 515', width: 725, height: 515 },
-  { id: 'ps-hpd-39', deviceId: 'd2', name: '749 x 530', width: 749, height: 530 },
-  // HP Indigo (simplex)
-  // CANON
+  // Ricoh Pro C9500 (colour; "Digitala 488x330 i A3" and "Digitala Baner")
+  { id: 'rnl-c9500-1', deviceId: 'd1', name: '438 x 318', width: 438, height: 318 },  // 104 stavki (+2 kao 440x320)
+  { id: 'rnl-c9500-2', deviceId: 'd1', name: '488 x 330', width: 488, height: 330 },  // 82
+  { id: 'rnl-c9500-3', deviceId: 'd1', name: '700 x 330', width: 700, height: 330 },  // 11, baner
+  { id: 'rnl-c9500-4', deviceId: 'd1', name: '420 x 297', width: 420, height: 297 },  // 6
+  { id: 'rnl-c9500-5', deviceId: 'd1', name: '640 x 290', width: 640, height: 290 },  // 6, baner
+  { id: 'rnl-c9500-6', deviceId: 'd1', name: '345 x 245', width: 345, height: 245 },  // 4
+  { id: 'rnl-c9500-7', deviceId: 'd1', name: '940 x 330', width: 940, height: 330 },  // 2, baner
+  { id: 'rnl-c9500-8', deviceId: 'd1', name: '488 x 230', width: 488, height: 230 },  // 2
+  // Ricoh Pro 8200S (B&W)
+  { id: 'rnl-r8200-1', deviceId: 'd1b', name: '348 x 248', width: 348, height: 248 },  // 45 (+4 kao 350x250)
+  { id: 'rnl-r8200-2', deviceId: 'd1b', name: '428 x 303', width: 428, height: 303 },  // 32 (+2 kao 430x305)
+  { id: 'rnl-r8200-3', deviceId: 'd1b', name: '438 x 318', width: 438, height: 318 },  // 20
+  { id: 'rnl-r8200-4', deviceId: 'd1b', name: '428 x 297', width: 428, height: 297 },  // 9
+  { id: 'rnl-r8200-5', deviceId: 'd1b', name: '488 x 330', width: 488, height: 330 },  // 6
+  // Ricoh Pro 8300S (B&W) - the export does not tell the two apart
+  { id: 'rnl-r8300-1', deviceId: 'd1c', name: '348 x 248', width: 348, height: 248 },  // 45 (+4 kao 350x250)
+  { id: 'rnl-r8300-2', deviceId: 'd1c', name: '428 x 303', width: 428, height: 303 },  // 32 (+2 kao 430x305)
+  { id: 'rnl-r8300-3', deviceId: 'd1c', name: '438 x 318', width: 438, height: 318 },  // 20
+  { id: 'rnl-r8300-4', deviceId: 'd1c', name: '428 x 297', width: 428, height: 297 },  // 9
+  { id: 'rnl-r8300-5', deviceId: 'd1c', name: '488 x 330', width: 488, height: 330 },  // 6
+  // HP Indigo 150K
+  { id: 'rnl-hp-1', deviceId: 'd2', name: '700 x 500', width: 700, height: 500 },  // 112
+  { id: 'rnl-hp-2', deviceId: 'd2', name: '750 x 530', width: 750, height: 530 },  // 110
+  { id: 'rnl-hp-3', deviceId: 'd2', name: '640 x 460', width: 640, height: 460 },  // 55
+  { id: 'rnl-hp-4', deviceId: 'd2', name: '705 x 520', width: 705, height: 520 },  // 26
+  { id: 'rnl-hp-5', deviceId: 'd2', name: '640 x 440', width: 640, height: 440 },  // 22
+  { id: 'rnl-hp-6', deviceId: 'd2', name: '640 x 480', width: 640, height: 480 },  // 14
+  { id: 'rnl-hp-7', deviceId: 'd2', name: '710 x 505', width: 710, height: 505 },  // 9
+  { id: 'rnl-hp-8', deviceId: 'd2', name: '610 x 430', width: 610, height: 430 },  // 3
+  { id: 'rnl-hp-9', deviceId: 'd2', name: '670 x 530', width: 670, height: 530 },  // 3
+  { id: 'rnl-hp-10', deviceId: 'd2', name: '720 x 510', width: 720, height: 510 },  // 2
+  // Canon varioPRINT 140 (not in the export, unchanged)
   { id: 'ps19', deviceId: 'd4', name: 'A4', width: 210, height: 297 },
   { id: 'ps20', deviceId: 'd4', name: 'A3', width: 297, height: 420 },
   { id: 'ps21', deviceId: 'd4', name: 'SRA3', width: 320, height: 480 },
   { id: 'ps22', deviceId: 'd4', name: '318x428', width: 318, height: 428 },
   { id: 'ps23', deviceId: 'd4', name: '248x348', width: 248, height: 348 },
-  // KBA Rapida 105 (B1 offset) — common sheet stocks
-  { id: 'ps-kba-1', deviceId: 'd5', name: 'B1 (707 x 1000)', width: 707, height: 1000 },
-  { id: 'ps-kba-2', deviceId: 'd5', name: '720 x 1020 (max)', width: 720, height: 1020 },
-  { id: 'ps-kba-3', deviceId: 'd5', name: '700 x 1000', width: 700, height: 1000 },
-  { id: 'ps-kba-4', deviceId: 'd5', name: '640 x 900', width: 640, height: 900 },
-  { id: 'ps-kba-5', deviceId: 'd5', name: '610 x 860', width: 610, height: 860 },
-  { id: 'ps-kba-6', deviceId: 'd5', name: 'SRA1 (640 x 900)', width: 640, height: 900 },
+  // KBA Rapida 105 (B1 offset)
+  { id: 'rnl-kba-1', deviceId: 'd5', name: '1000 x 700', width: 1000, height: 700 },  // 52
+  { id: 'rnl-kba-2', deviceId: 'd5', name: '880 x 640', width: 880, height: 640 },  // 34
+  { id: 'rnl-kba-3', deviceId: 'd5', name: '610 x 430', width: 610, height: 430 },  // 15
+  { id: 'rnl-kba-4', deviceId: 'd5', name: '700 x 500', width: 700, height: 500 },  // 13
+  { id: 'rnl-kba-5', deviceId: 'd5', name: '860 x 610', width: 860, height: 610 },  // 7
+  { id: 'rnl-kba-6', deviceId: 'd5', name: '640 x 440', width: 640, height: 440 },  // 6
 ];
+
+/** Ids of the built-in sheet list before 2026-12-14, replaced by the work-order list above. */
+export const LEGACY_PAPER_SIZE_IDS = new Set<string>(['ps1', 'ps2', 'ps3', 'ps4', 'ps5', 'ps6', 'ps-r8200-1', 'ps-r8200-2', 'ps-r8200-3', 'ps-r8200-4', 'ps-r8200-5', 'ps-r8300-1', 'ps-r8300-2', 'ps-r8300-3', 'ps-r8300-4', 'ps-r8300-5', 'ps-hpd-1', 'ps-hpd-2', 'ps-hpd-3', 'ps-hpd-4', 'ps-hpd-5', 'ps-hpd-6', 'ps-hpd-7', 'ps-hpd-8', 'ps-hpd-9', 'ps-hpd-10', 'ps-hpd-11', 'ps-hpd-12', 'ps-hpd-13', 'ps-hpd-14', 'ps-hpd-15', 'ps-hpd-16', 'ps-hpd-17', 'ps-hpd-18', 'ps-hpd-19', 'ps-hpd-20', 'ps-hpd-21', 'ps-hpd-22', 'ps-hpd-23', 'ps-hpd-24', 'ps-hpd-25', 'ps-hpd-26', 'ps-hpd-27', 'ps-hpd-28', 'ps-hpd-29', 'ps-hpd-30', 'ps-hpd-31', 'ps-hpd-32', 'ps-hpd-33', 'ps-hpd-34', 'ps-hpd-35', 'ps-hpd-36', 'ps-hpd-37', 'ps-hpd-38', 'ps-hpd-39', 'ps-kba-1', 'ps-kba-2', 'ps-kba-3', 'ps-kba-4', 'ps-kba-5', 'ps-kba-6']);
+
+/**
+ * One-time move of a saved list to the work-order sizes: the old built-in sizes go, the new ones come in,
+ * and every size the operator added himself (any other id) stays.
+ */
+export function migratePaperSizes(saved: PaperSize[]): PaperSize[] {
+  const fresh = new Set(defaultPaperSizes.map(p => p.id));
+  const own = saved.filter(p => !LEGACY_PAPER_SIZE_IDS.has(p.id) && !fresh.has(p.id));
+  return [...defaultPaperSizes, ...own];
+}

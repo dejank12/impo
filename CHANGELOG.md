@@ -8,6 +8,20 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.15 — 2026-12-14
+
+**Sheet sizes per machine come from real work orders** (dk). The list is taken from
+`Tabaci-po-masinama-2026-12-14.xlsx`: the print sheet of 609 RNL orders in Pro.4.
+Kept are the sizes printed at least twice:
+- Ricoh Pro C9500: 438×318, 488×330, 700×330, 420×297, 640×290, 345×245, 940×330, 488×230
+- Ricoh Pro 8200S / 8300S: 348×248, 428×303, 438×318, 428×297, 488×330
+- HP Indigo 150K: 700×500, 750×530, 640×460, 705×520, 640×440, 640×480, 710×505, 610×430, 670×530, 720×510
+- KBA Rapida 105: 1000×700, 880×640, 610×430, 700×500, 860×610, 640×440
+
+Left out: one-off sizes, typos (488×30, 530×75), and the B&W 498×348 / 500×350 / 488×348, which are wider
+than the Ricoh's 330 mm. The Canon is not in the export and keeps its list. A saved list is moved over once:
+the old built-in sizes go and the new ones come in. Sizes you added yourself stay.
+
 ## v4.14 — 2026-12-13
 
 **Machines and their papers are edited from the header.** A "Mašine i papiri" button next to

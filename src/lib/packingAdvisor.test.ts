@@ -177,7 +177,8 @@ describe('Use this — the round trip (ImpoZilla: the engine is the oracle)', ()
 
 describe('mixed orientation with less bleed (dk, 2026-12-07)', () => {
   const indigo = defaultDevices.find(d => d.id === 'd2')!;
-  const sheet = defaultPaperSizes.find(p => p.deviceId === 'd2' && p.width === 640 && p.height === 530)!;
+  // 640 × 530 left the built-in list on 2026-12-14 (not in the work orders); the case stands on its own sheet.
+  const sheet = { id: 'test-640x530', deviceId: 'd2', name: '640 x 530', width: 640, height: 530 };
   const job = { width: 205, height: 295, pages: 100 };
   const inp = { pdf: job, bleed: 3, cutMarks: 3, binding: 'free-bind' as const, devices: [indigo], papers: [sheet] };
 
