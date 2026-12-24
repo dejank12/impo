@@ -8,6 +8,15 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.18 — 2026-12-24
+
+**The compare table and the strip quote the same sheets** (found on Mars right after 4.17). For
+13 pp A4, meki povez, two-sided, 500 copies the strip said Indigo 640 × 460 = 875 sheets and the
+table said 1,000. The table chose one layout per sheet by pages, pairs winning a tie; counted in
+rounds, 7 singles need fewer sheets than 4 pairs (7 × 125 = 875 against 4 × 250 = 1,000). The
+table now picks with `bestPerSheet`, which is `rankForRun`'s order: fewest sheets, then pairs,
+then waste.
+
 ## v4.17 — 2026-12-24
 
 **Sheets and clicks for single pages are counted in rounds of the set** (dk's calendar: 13 pp

@@ -6,7 +6,7 @@ import { pagesPerProduction } from '@/lib/calculations';
 import type { BindingType, DeviceMode, ImpositionResult } from '@/lib/types';
 import type { TranslationKey } from '@/lib/translations';
 import InfoTip from './InfoTip';
-import { clicksForRun, countsInRounds, runSheets, type InkMode } from '@/lib/calculations';
+import { bestPerSheet, clicksForRun, countsInRounds, runSheets, type InkMode } from '@/lib/calculations';
 
 interface Props {
   /** Every result from the last Calculate (all devices × sheets × orientations). */
@@ -44,19 +44,9 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
   const sides = deviceMode === 'duplex' ? 2 : 1;
 
   const rows = useMemo<Row[]>(() => {
-    const best = new Map<string, ImpositionResult>();
-    for (const r of results) {
-      const k = `${r.device.id}|${r.paper.id}`;
-      const cur = best.get(k);
-      // One layout per sheet, chosen in PAGES (4 pairs = 8 singles), pairs
-      // winning a tie, then less waste — the main result's rule.
-      const pages = (x: ImpositionResult) => x.totalPagesPerSheet * (x.pagesPerProduction ?? pagesPerProduction(binding));
-      if (!cur || pages(r) > pages(cur) ||
-          (pages(r) === pages(cur) && ((r.singles ? 1 : 0) < (cur.singles ? 1 : 0) ||
-            ((r.singles ? 1 : 0) === (cur.singles ? 1 : 0) && r.waste < cur.waste)))) best.set(k, r);
-    }
+    // One layout per sheet: the cheapest for this run, the strip's own rule (v4.18).
     const ppp = pagesPerProduction(binding);
-    return [...best.values()].map(r => {
+    return bestPerSheet(results, pdfPages, runSize, sides, binding).map(r => {
       const perSheet = r.totalPagesPerSheet * (r.pagesPerProduction ?? ppp) * sides;
       // Whole sheets per copy, or rounds of the set for single pages (`runSheets`).
       const sheets = runSheets(r.totalPagesPerSheet, r.pagesPerProduction ?? ppp, pdfPages, runSize, sides, countsInRounds(binding, r.device.kind === 'offset')).sheets;

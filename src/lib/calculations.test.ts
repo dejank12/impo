@@ -24,10 +24,11 @@ import {
   sheetsForRun,
   runSheets,
   countsInRounds,
+  bestPerSheet,
 } from './calculations';
 import { layoutSheet } from './sheetGeometry';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
-import type { PrintDevice, PaperSize, PdfInfo } from './types';
+import type { ImpositionResult, PrintDevice, PaperSize, PdfInfo } from './types';
 
 // --- Test fixtures -----------------------------------------------------------
 
@@ -811,5 +812,27 @@ describe('runSheets — rounds of the set, by binding (v4.17)', () => {
   });
   it('no places on the sheet = no answer', () => {
     expect(runSheets(0, 1, 13, 500, 1, true).sheets).toBe(Infinity);
+  });
+});
+
+describe('bestPerSheet — the table picks what the strip picks (v4.18)', () => {
+  const dev = { id: 'd', name: 'D', kind: 'digital' } as unknown as ImpositionResult['device'];
+  const paper = { id: 'p', name: 'P', width: 640, height: 460 } as unknown as ImpositionResult['paper'];
+  const mk = (total: number, ppp: number, singles: boolean, waste: number) =>
+    ({ device: dev, paper, totalPagesPerSheet: total, pagesPerProduction: ppp, waste, ...(singles ? { singles: true } : {}) }) as unknown as ImpositionResult;
+  const pairs = mk(2, 2, false, 10);
+  const singles = mk(4, 1, true, 12);
+  it('13 pp, meki povez, two-sided, 500: singles in rounds (875) beat pairs (1,000) at the same pages per sheet', () => {
+    const [pick, ...rest] = bestPerSheet([pairs, singles], 13, 500, 2, 'perfect');
+    expect(rest).toHaveLength(0);
+    expect(pick.singles).toBe(true);
+    expect(sheetsForRun(pick, 13, 500, 2, 'perfect')).toBe(875);
+    expect(sheetsForRun(pairs, 13, 500, 2, 'perfect')).toBe(1000);
+  });
+  it('the same sheets: pairs still win the tie', () => {
+    expect(bestPerSheet([singles, pairs], 16, 500, 2, 'perfect')[0].singles).toBeUndefined();
+  });
+  it('per-copy bindings keep the pairs', () => {
+    expect(bestPerSheet([singles, pairs], 13, 500, 2, 'perfect-sawing')[0].singles).toBeUndefined();
   });
 });

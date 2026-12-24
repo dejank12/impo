@@ -957,6 +957,24 @@ export function rankForRun(results: ImpositionResult[], pdfPages: number, runSiz
     a.paper.width * a.paper.height - b.paper.width * b.paper.height);
 }
 
+/**
+ * One layout per machine × sheet, the cheapest for this run (rankForRun's order). The
+ * compare table used to pick by pages with pairs winning a tie, and so showed 1,000 sheets
+ * for a sheet the strip quoted at 875: in rounds, 7 singles can beat 4 pairs at the same
+ * pages per sheet (v4.18, found on Mars).
+ */
+export function bestPerSheet(results: ImpositionResult[], pdfPages: number, runSize: number, sides: number, binding: BindingType): ImpositionResult[] {
+  const ppp = pagesPerProduction(binding);
+  const tagged = results.map(r => (r.pagesPerProduction == null ? { ...r, pagesPerProduction: ppp } : r));
+  const seen = new Set<string>();
+  return rankForRun(tagged, pdfPages, runSize, sides, binding).filter(r => {
+    const k = `${r.device.id}|${r.paper.id}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 export function calcSignatureSplit(
   pages: number,
   paperThickness: number,
