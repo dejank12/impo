@@ -223,7 +223,9 @@ const ResultsSection = ({
         </div>
       </div>
 
-      {mixedChosen && mixedBlockSection(t('chosenImposition'))}
+      {/* Proof view: the chosen mixed sheet is THE drawing under the sentence (v4.16);
+          the plain grid drawn there read as a preview that had not updated. */}
+      {mixedChosen && !proofHeader && mixedBlockSection(t('chosenImposition'))}
 
       {bestBlock && (
         <div className="space-y-4">
@@ -233,19 +235,30 @@ const ResultsSection = ({
             </h4>
           )}
           <div className={proofHeader ? 'rounded-md border bg-secondary/40 p-4 sm:p-6' : 'max-w-md'} data-testid={proofHeader ? 'proof' : undefined}>
-            <SheetVisualization
-              result={bestBlock}
-              wr={wrBlock}
-              hr={hrBlock}
-              wpdf={wpdf}
-              hpdf={hpdf}
-              label={proofHeader ? undefined : t('best')}
-              cutMarks={cutMarks}
-              shape={productionShape(layoutBinding ?? binding)}
-              bleed={bleed}
-              size={proofHeader ? 520 : 260}
-              rulers={!!proofHeader}
-            />
+            {proofHeader && mixedChosen && mixedBlockResult ? (
+              <MixedSheetVisualization
+                result={mixedBlockResult}
+                wr={wrBlock}
+                hr={hrBlock}
+                cutMarks={cutMarks}
+                size={520}
+                plain
+              />
+            ) : (
+              <SheetVisualization
+                result={bestBlock}
+                wr={wrBlock}
+                hr={hrBlock}
+                wpdf={wpdf}
+                hpdf={hpdf}
+                label={proofHeader ? undefined : t('best')}
+                cutMarks={cutMarks}
+                shape={productionShape(layoutBinding ?? binding)}
+                bleed={bleed}
+                size={proofHeader ? 520 : 260}
+                rulers={!!proofHeader}
+              />
+            )}
           </div>
           {proofStrip}
           {bestBlock.singles && pairsBestPages !== undefined && (

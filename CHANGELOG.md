@@ -8,6 +8,14 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.16 — 2026-12-24
+
+**One preview for a mixed-orientation choice** (dk). Picking a mixed option in the strip drew
+the mixed sheet above and, under the "You chose … mixed orientation" sentence, the plain grid
+on the same sheet, which read as a preview that had not updated. The proof box now draws the
+chosen mixed sheet (`MixedSheetVisualization plain`, 520 px); the comparison grid is gone from
+the proof view.
+
 ## v4.15 — 2026-12-14
 
 **Sheet sizes per machine come from real work orders** (dk). The list is taken from

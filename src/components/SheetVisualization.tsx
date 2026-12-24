@@ -352,9 +352,11 @@ interface MixedSheetVisualizationProps {
   size?: number;
   /** Drawing only (option cards). */
   compact?: boolean;
+  /** Inside the proof box: no card of its own, no repeated machine / waste line. */
+  plain?: boolean;
 }
 
-export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0, size = 300, compact = false }: MixedSheetVisualizationProps) => {
+export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0, size = 300, compact = false, plain = false }: MixedSheetVisualizationProps) => {
   const { t } = useLanguage();
   const { paper, zoneA, zoneB, splitDirection, waste, totalPagesPerSheet, device } = result;
 
@@ -398,8 +400,8 @@ export const MixedSheetVisualization = ({ result, wr, hr, label, cutMarks = 0, s
   };
 
   return (
-    <div className={compact ? '' : 'rounded-lg border bg-card p-4 space-y-3'}>
-      {!compact && <div className="flex items-center justify-between">
+    <div className={compact ? '' : plain ? 'space-y-3' : 'rounded-lg border bg-card p-4 space-y-3'}>
+      {!compact && !plain && <div className="flex items-center justify-between">
         <div>
           <h4 className="font-semibold text-sm">{device.name}</h4>
           {label && <span className="text-xs text-primary font-medium">{label}</span>}
