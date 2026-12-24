@@ -621,7 +621,7 @@ const Index = () => {
     }
     // Best = cheapest for this run (fewest sheets → least waste), the same rule
     // as the compare table — not "most pages per sheet", which always picks B1.
-    const sortedBlock = rankForRun(getBestResults(allBlock), pdfInfo.pages, runSize, deviceMode === 'duplex' ? 2 : 1);
+    const sortedBlock = rankForRun(getBestResults(allBlock), pdfInfo.pages, runSize, deviceMode === 'duplex' ? 2 : 1, binding);
     // The strip and the sheet table show every sheet at the STANDARD settings,
     // also while one is pinned — otherwise picking a sheet would empty the strip.
     const everySheet: ImpositionResult[] = [];
@@ -640,7 +640,7 @@ const Index = () => {
     }
     const sides = deviceMode === 'duplex' ? 2 : 1;
     const perSheetBest = new Map<string, ImpositionResult>();
-    for (const r of rankForRun(getBestResults(everySheet), pdfInfo.pages, runSize, sides)) {
+    for (const r of rankForRun(getBestResults(everySheet), pdfInfo.pages, runSize, sides, binding)) {
       const k = `${r.device.id}|${r.paper.id}`;
       if (!perSheetBest.has(k)) perSheetBest.set(k, r);
     }

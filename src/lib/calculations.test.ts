@@ -22,6 +22,8 @@ import {
   clicksForRun,
   rankForRun,
   sheetsForRun,
+  runSheets,
+  countsInRounds,
 } from './calculations';
 import { layoutSheet } from './sheetGeometry';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
@@ -775,5 +777,39 @@ describe('clicksForRun — a click per separation per printed side (2026-12-04)'
   });
   it('offset counts impressions, one per side, whatever the colours', () => {
     expect(clicksForRun(6500, 2, 'cmyk', true)).toBe(13000);
+  });
+});
+
+describe('runSheets — rounds of the set, by binding (v4.17)', () => {
+  it("dk's calendar: 13 pp one-sided, 10 up, 500 copies = 13 x 50 = 650", () => {
+    expect(runSheets(10, 1, 13, 500, 1, true)).toEqual({ sheets: 650, method: 'rounds', setSheets: 13, repeats: 50 });
+  });
+  it('a run that is not a multiple of the places rounds up: 505 copies = 13 x 51', () => {
+    expect(runSheets(10, 1, 13, 505, 1, true).sheets).toBe(663);
+  });
+  it('two-sided: 13 pp are 7 leaves, 7 x 50 = 350', () => {
+    expect(runSheets(10, 1, 13, 500, 2, true)).toEqual({ sheets: 350, method: 'rounds', setSheets: 7, repeats: 50 });
+  });
+  it("dk's book: 100 pp, 4 pairs a face, two-sided, 500 copies = 25 x 125 = 3125", () => {
+    expect(runSheets(4, 2, 100, 500, 2, true)).toEqual({ sheets: 3125, method: 'rounds', setSheets: 25, repeats: 125 });
+    expect(runSheets(8, 1, 100, 500, 2, true).sheets).toBe(50 * 63);
+  });
+  it('one copy stays collated: 2 sheets, not 13', () => {
+    expect(runSheets(10, 1, 13, 1, 1, true)).toEqual({ sheets: 2, method: 'collate', setSheets: 2, repeats: 1 });
+  });
+  it('rounds not allowed = the per-copy count', () => {
+    expect(runSheets(4, 2, 100, 500, 2, false)).toEqual({ sheets: 3500, method: 'collate', setSheets: 7, repeats: 500 });
+  });
+  it('the binding decides: meki, spirala, slobodan in rounds; sivenje, tvrdi, klamovanje and offset per copy', () => {
+    expect((['perfect', 'free-bind', 'spiral'] as const).map(b => countsInRounds(b, false))).toEqual([true, true, true]);
+    expect((['perfect-sawing', 'hardcover', 'saddle-stitch'] as const).map(b => countsInRounds(b, false))).toEqual([false, false, false]);
+    expect(countsInRounds('perfect', true)).toBe(false);
+  });
+  it('never needs more sheets than the per-copy count', () => {
+    for (const n of [1, 2, 3, 4, 6, 8, 10, 16]) for (const p of [1, 2, 7, 13, 48, 200]) for (const r of [1, 3, 50, 500]) for (const s of [1, 2]) for (const ppp of [1, 2])
+      expect(runSheets(n, ppp, p, r, s, true).sheets).toBeLessThanOrEqual(Math.ceil(p / (n * ppp * s)) * r);
+  });
+  it('no places on the sheet = no answer', () => {
+    expect(runSheets(0, 1, 13, 500, 1, true).sheets).toBe(Infinity);
   });
 });

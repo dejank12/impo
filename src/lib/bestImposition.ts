@@ -40,7 +40,7 @@ export function bestImpositionFor(
     }
   }
   const sides = job.deviceMode === 'duplex' ? 2 : 1;
-  const best = rankForRun(getBestResults(all), Math.max(1, page.pages), Math.max(1, job.runSize), sides)[0];
+  const best = rankForRun(getBestResults(all), Math.max(1, page.pages), Math.max(1, job.runSize), sides, binding)[0];
   if (!best) return null;
   const onHp = all.filter(r => isHpMaxSheet(r.paper.width, r.paper.height)).map(resultPages);
   return {

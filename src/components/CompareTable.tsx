@@ -6,7 +6,7 @@ import { pagesPerProduction } from '@/lib/calculations';
 import type { BindingType, DeviceMode, ImpositionResult } from '@/lib/types';
 import type { TranslationKey } from '@/lib/translations';
 import InfoTip from './InfoTip';
-import { clicksForRun, type InkMode } from '@/lib/calculations';
+import { clicksForRun, countsInRounds, runSheets, type InkMode } from '@/lib/calculations';
 
 interface Props {
   /** Every result from the last Calculate (all devices × sheets × orientations). */
@@ -58,8 +58,8 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
     const ppp = pagesPerProduction(binding);
     return [...best.values()].map(r => {
       const perSheet = r.totalPagesPerSheet * (r.pagesPerProduction ?? ppp) * sides;
-      // Whole sheets per copy (a copy's half-empty last sheet is still a sheet).
-      const sheets = perSheet > 0 ? Math.ceil(pdfPages / perSheet) * runSize : Infinity;
+      // Whole sheets per copy, or rounds of the set for single pages (`runSheets`).
+      const sheets = runSheets(r.totalPagesPerSheet, r.pagesPerProduction ?? ppp, pdfPages, runSize, sides, countsInRounds(binding, r.device.kind === 'offset')).sheets;
       return { r, perSheet, sheets, clicks: clicksForRun(sheets, sides, inkMode, r.device.kind === 'offset') };
     });
   }, [results, binding, pdfPages, runSize, sides, inkMode]);

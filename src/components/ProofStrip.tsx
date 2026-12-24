@@ -144,7 +144,7 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
 
   if (tiles.length < 2 && !active) return null;
   const pdfPages = pdf.pages;
-  const bestSheets = sheets[0] ? sheetsForRun(sheets[0], pdfPages, runSize, sides) : null;
+  const bestSheets = sheets[0] ? sheetsForRun(sheets[0], pdfPages, runSize, sides, binding) : null;
 
   return (
     <section className="space-y-2" data-testid="proof-strip">
@@ -162,7 +162,7 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
           const r = tile.result;
           const dims = calcRealDimensions(pdf, bleed, r.singles ? 'free-bind' : binding);
           const pages = resultPages(r);
-          const run = sheetsForRun(r, pdfPages, runSize, sides);
+          const run = sheetsForRun(r, pdfPages, runSize, sides, binding);
           return (
             <button
               key={tile.key}

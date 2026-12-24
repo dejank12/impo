@@ -908,10 +908,37 @@ export function getBestResults(results: ImpositionResult[]): ImpositionResult[] 
   });
 }
 
-/** Whole sheets one run needs on this result: ⌈pages ÷ pages per sheet⌉ × copies. */
-export function sheetsForRun(r: ImpositionResult, pdfPages: number, runSize: number, sides: number): number {
-  const perSheet = resultPages(r) * sides;
-  return perSheet > 0 ? Math.ceil(pdfPages / perSheet) * runSize : Infinity;
+/**
+ * Sheets one run needs, two ways of filling the sheet (dk, 2026-12-24, v4.17):
+ *  - collate: a sheet carries DIFFERENT pages — ⌈pages ÷ pages per sheet⌉ sheets a copy × copies.
+ *  - rounds:  a sheet carries the SAME page on every place (cut and stack) — ⌈pages ÷ sides⌉
+ *    sheets make `productions` complete sets, repeated ⌈copies ÷ productions⌉ times.
+ *    dk's calendar: 13 pp one-sided, 10 up, 500 copies → 13 × 50 = 650, not 2 × 500 = 1000.
+ * Which one is the BINDING's call (dk, same day): meki povez, spirala and slobodan povez are
+ * cut and stacked, so they run in rounds — pairs included (100 pp, 4 pairs a face, two-sided,
+ * 500 copies: 25 sheets give 4 books, 125 rounds = 3125, not 7 × 500 = 3500). Šivenje, tvrdi
+ * povez and klamovanje are folded signatures and keep the per-copy count; so does offset.
+ * Rounds are taken only when they need fewer sheets.
+ */
+export const countsInRounds = (binding: BindingType, offset: boolean): boolean =>
+  !offset && (binding === 'perfect' || binding === 'free-bind' || binding === 'spiral');
+export interface RunSheets { sheets: number; method: 'collate' | 'rounds'; setSheets: number; repeats: number; }
+export function runSheets(productions: number, ppp: number, pdfPages: number, runSize: number, sides: number, rounds: boolean): RunSheets {
+  const perSheet = productions * ppp * sides;
+  if (!(perSheet > 0)) return { sheets: Infinity, method: 'collate', setSheets: 0, repeats: 0 };
+  const perCopy = Math.ceil(pdfPages / perSheet);
+  const collate: RunSheets = { sheets: perCopy * runSize, method: 'collate', setSheets: perCopy, repeats: runSize };
+  if (!rounds) return collate;
+  const setSheets = Math.ceil(pdfPages / (ppp * sides));
+  const repeats = Math.ceil(runSize / productions);
+  return setSheets * repeats < collate.sheets ? { sheets: setSheets * repeats, method: 'rounds', setSheets, repeats } : collate;
+}
+
+/** Whole sheets one run needs on this result (see `runSheets`). Without a binding the
+ *  count is per copy. */
+export function sheetsForRun(r: ImpositionResult, pdfPages: number, runSize: number, sides: number, binding?: BindingType): number {
+  const rounds = !!binding && countsInRounds(binding, r.device.kind === 'offset');
+  return runSheets(r.totalPagesPerSheet, r.pagesPerProduction ?? 1, pdfPages, runSize, sides, rounds).sheets;
 }
 
 /**
@@ -921,9 +948,9 @@ export function sheetsForRun(r: ImpositionResult, pdfPages: number, runSize: num
  * to the B1 offset press at 24.5 % waste while an Indigo sheet did the same 500
  * sheets at 10.2 %. Same rule as the compare table's "best" row.
  */
-export function rankForRun(results: ImpositionResult[], pdfPages: number, runSize: number, sides: number): ImpositionResult[] {
+export function rankForRun(results: ImpositionResult[], pdfPages: number, runSize: number, sides: number, binding?: BindingType): ImpositionResult[] {
   return [...results].sort((a, b) =>
-    sheetsForRun(a, pdfPages, runSize, sides) - sheetsForRun(b, pdfPages, runSize, sides) ||
+    sheetsForRun(a, pdfPages, runSize, sides, binding) - sheetsForRun(b, pdfPages, runSize, sides, binding) ||
     // dk's rule: at the same cost pairs win — shared spine gutter, cleaner cut.
     (a.singles ? 1 : 0) - (b.singles ? 1 : 0) ||
     a.waste - b.waste ||

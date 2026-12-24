@@ -8,6 +8,20 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.17 — 2026-12-24
+
+**Sheets and clicks for single pages are counted in rounds of the set** (dk's calendar: 13 pp
+one-sided, 10 up, 500 copies). The count was ⌈13 ÷ 10⌉ × 500 = 1000 sheets, as if every copy were
+printed on its own two sheets with seven places empty. The shop prints one page on all 10 places
+and cuts and stacks: 13 sheets give 10 complete sets (130 pieces), 50 rounds give 500 sets, so
+13 × ⌈500 ÷ 10⌉ = 650 sheets. `runSheets` in `calculations.ts` takes whichever of the two needs
+fewer sheets. The binding decides whether rounds are allowed (`countsInRounds`, dk): meki povez
+(pairs too), spirala and slobodan povez are cut and stacked, so yes; šivenje, tvrdi povez and
+klamovanje are folded signatures and keep the per-copy count, as does offset. A 100-page meki
+povez at 4 pairs a face, two-sided, 500 copies: 25 × 125 = 3125 sheets, was 3500. The answer card, the compare table, the strip and the "best for this
+run" ranking all read it; clicks follow the sheets. The card shows the calculation and a line
+that says what a round is.
+
 ## v4.16 — 2026-12-24
 
 **One preview for a mixed-orientation choice** (dk). Picking a mixed option in the strip drew

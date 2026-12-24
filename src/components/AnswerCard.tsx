@@ -1,7 +1,7 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
 import { prodWord } from '@/lib/translations';
-import { clicksForRun, INK_SEPARATIONS, pagesPerProduction, productionShape, resultPages, sheetsForRun, type InkMode } from '@/lib/calculations';
+import { clicksForRun, countsInRounds, INK_SEPARATIONS, pagesPerProduction, productionShape, resultPages, runSheets, sheetsForRun, type InkMode } from '@/lib/calculations';
 import type { BindingType, DeviceMode, ImpositionResult, MixedImpositionResult } from '@/lib/types';
 
 interface Props {
@@ -44,10 +44,12 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
   const productions = mixed ? mixed.totalPagesPerSheet : best!.totalPagesPerSheet;
   const pagesFace = mixed ? productions * ppp : resultPages({ ...best!, pagesPerProduction: ppp });
   const perSheet = pagesFace * sides;
-  // Whole sheets per copy: a copy cannot borrow the half-empty last sheet of
-  // the next one (120 pp at 16 per sheet = 7.5 → 8 sheets a copy).
-  const sheets = perSheet > 0 ? Math.ceil(pdfPages / perSheet) * runSize : 0;
   const device = (mixed ?? best)!.device;
+  // Whole sheets per copy: a copy cannot borrow the half-empty last sheet of
+  // the next one (120 pp at 16 per sheet = 7.5 → 8 sheets a copy). Single pages
+  // Cut-and-stack bindings run in rounds of the set instead (v4.17, `runSheets`).
+  const plan = runSheets(productions, ppp, pdfPages, runSize, sides, countsInRounds(binding, device.kind === 'offset'));
+  const sheets = perSheet > 0 ? plan.sheets : 0;
   const paper = (mixed ?? best)!.paper;
   const waste = (mixed ?? best)!.waste;
   const layout = mixed
@@ -66,11 +68,11 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
   const run = n(runSize);
   let why = '';
   if (reference) {
-    const refSheets = sheetsForRun(reference, pdfPages, runSize, sides);
+    const refSheets = sheetsForRun(reference, pdfPages, runSize, sides, binding);
     if (!chosen) {
       if (!runnerUp) why = fillVars(t('proofBestWhyOnly'), { run });
       else {
-        const upSheets = sheetsForRun(runnerUp, pdfPages, runSize, sides);
+        const upSheets = sheetsForRun(runnerUp, pdfPages, runSize, sides, binding);
         if (upSheets > refSheets) why = fillVars(t('proofBestWhyFewer'), { run, sheets: n(refSheets), other: name(runnerUp), otherSheets: n(upSheets) });
         else if (!reference.singles && runnerUp.singles) why = fillVars(t('proofBestWhyPairs'), { run, other: name(runnerUp) });
         else why = fillVars(t('proofBestWhyWaste'), { run, other: name(runnerUp), w: reference.waste, ow: runnerUp.waste });
@@ -111,9 +113,14 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
         <Stat
           label={fillVars(t('answerSheetsFor'), { run: runSize.toLocaleString() })}
           value={sheets.toLocaleString()}
-          how={sides === 2
+          how={plan.method === 'rounds'
+            ? `${ppp * sides === 1 ? pdfPages : `⌈${pdfPages} ÷ ${ppp === 1 || sides === 1 ? ppp * sides : `(${ppp} × ${sides})`}⌉`} × ⌈${runSize.toLocaleString()} ÷ ${productions}⌉`
+            : sides === 2
             ? `⌈${pdfPages} ÷ (${pagesFace} × 2)⌉ × ${runSize.toLocaleString()}`
             : `⌈${pdfPages} ÷ ${pagesFace}⌉ × ${runSize.toLocaleString()}`}
+          note={plan.method === 'rounds'
+            ? fillVars(t('answerRounds'), { n: productions, set: plan.setSheets, repeats: plan.repeats, total: (plan.repeats * productions).toLocaleString() })
+            : undefined}
         />
         <Stat
           label={offset ? t('answerImpressions') : t('cmpClicks')}
@@ -128,11 +135,12 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
   );
 };
 
-const Stat = ({ label, value, how }: { label: string; value: string; how?: string }) => (
+const Stat = ({ label, value, how, note }: { label: string; value: string; how?: string; note?: string }) => (
   <div>
     <dd className="font-mono text-3xl font-semibold leading-none">{value}</dd>
     <dt className="mt-1 text-sm text-muted-foreground">{label}</dt>
     {how && <div className="font-mono text-xs text-muted-foreground" data-testid="stat-how">= {how}</div>}
+    {note && <div className="text-xs text-muted-foreground max-w-[34ch]" data-testid="stat-note">{note}</div>}
   </div>
 );
 
