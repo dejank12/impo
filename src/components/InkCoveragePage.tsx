@@ -29,7 +29,7 @@ import type { ApfillPageDims } from '@/lib/apfillImport';
 import { extractPageBox } from '@/lib/pdfBoxParser';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
-import { splitPdfByColor, exportAnalysisPdf, downloadBlob } from '@/lib/colorWhispererExport';
+import { splitPdfByColor, exportAnalysisPdf, downloadBlob, plainName } from '@/lib/colorWhispererExport';
 import { checkColorSplit, verifySplitOutput, fillVars } from '@/lib/exportGuard';
 import { toast } from 'sonner';
 import { useExportGuard } from './ExportGuardDialog';
@@ -773,7 +773,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
       try { dir = await picker({ id: 'tabakomat-split', mode: 'readwrite' }); }
       catch (e) { if ((e as Error).name === 'AbortError') return; dir = null; }
     }
-    const base = pdfFileName.replace(/\.pdf$/i, '');
+    const base = plainName(pdfFileName.replace(/\.pdf$/i, ''));
     const parts = [
       { pages: colorSheetPages, name: `${base}_COLOR.pdf` },
       { pages: bwSheetPages, name: `${base}_BW.pdf` },
@@ -1059,7 +1059,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                         {t('rgbFirstAsIs')}
                       </Button>
                     </div>
-                    <p className="text-xs text-muted-foreground">{fillVars(t('rgbFirstNames'), { base: pdfFileName.replace(/\.pdf$/i, '') })}</p>
+                    <p className="text-xs text-muted-foreground">{fillVars(t('rgbFirstNames'), { base: plainName(pdfFileName.replace(/\.pdf$/i, '')) })}</p>
                     {pressBusy === 'cmyk' && (
                       <div className="space-y-1" aria-live="polite">
                         <Progress value={Math.round((pressProg?.fraction ?? 0) * 100)} className="h-2" />
@@ -1312,7 +1312,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {fillVars(t('pressNames'), { base: pdfFileName.replace(/\.pdf$/i, '') })}
+                    {fillVars(t('pressNames'), { base: plainName(pdfFileName.replace(/\.pdf$/i, '')) })}
                   </p>
                   {pressBusy && (
                     <div className="space-y-1" aria-live="polite">
@@ -1467,7 +1467,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                       {exporting === 'both' ? t('exportPreparing') : t('splitBothBtn')}
                     </Button>
                     <span className="text-xs text-muted-foreground">
-                      {fillVars(t('splitBothNames'), { base: pdfFileName.replace(/\.pdf$/i, '') })}
+                      {fillVars(t('splitBothNames'), { base: plainName(pdfFileName.replace(/\.pdf$/i, '')) })}
                     </span>
                   </div>
                 </div>

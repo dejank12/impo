@@ -8,6 +8,12 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.19 — 2026-12-28
+
+- **Plain letters in saved file names.** Every file the app saves (split
+  COLOR/BW, analysis PDF) is named with s, c, z, dj instead of š, č, ć, ž, đ.
+  The name hints on the page show the same.
+
 ## v4.18 — 2026-12-24
 
 **The compare table and the strip quote the same sheets** (found on Mars right after 4.17). For

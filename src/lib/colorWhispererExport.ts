@@ -7,12 +7,18 @@ import { SheetColorResult, BindingType } from './types';
 import type { TranslationKey } from './translations';
 import type { CoverageSummary, Cmyk } from './coverageSummary';
 
+/** File names: Serbian letters become plain ones (š -> s, đ -> dj). */
+export function plainName(s: string): string {
+  const m: Record<string, string> = { Č: 'C', č: 'c', Ć: 'C', ć: 'c', Ž: 'Z', ž: 'z', Š: 'S', š: 's', Đ: 'Dj', đ: 'dj', Ð: 'Dj', ð: 'dj' };
+  return s.replace(/[ČčĆćŽžŠšĐđÐð]/g, (c) => m[c]);
+}
+
 export function downloadBlob(data: Uint8Array | ArrayBuffer, filename: string, mime = 'application/pdf') {
   const blob = new Blob([data instanceof ArrayBuffer ? data : (data as any).buffer ?? data], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename;
+  a.download = plainName(filename);
   a.click();
   URL.revokeObjectURL(url);
 }
