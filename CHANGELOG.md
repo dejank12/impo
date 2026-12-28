@@ -8,6 +8,12 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.20 — 2026-12-28
+
+- **File names: Cyrillic and Mac accents too.** Same rule as ImpoZilla 3.0:
+  Cyrillic letters become plain Latin, a letter stored with a separate caron
+  is handled, and an all-caps word keeps DJ (ĐAK → DJAK).
+
 ## v4.19 — 2026-12-28
 
 - **Plain letters in saved file names.** Every file the app saves (split

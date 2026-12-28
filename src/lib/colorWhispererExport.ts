@@ -7,10 +7,37 @@ import { SheetColorResult, BindingType } from './types';
 import type { TranslationKey } from './translations';
 import type { CoverageSummary, Cmyk } from './coverageSummary';
 
-/** File names: Serbian letters become plain ones (š -> s, đ -> dj). */
+const SR_MAP: Record<string, string> = {
+  "Č": "C", "č": "c", "Ć": "C", "ć": "c",
+  "Ž": "Z", "ž": "z", "Š": "S", "š": "s",
+  "Đ": "Dj", "đ": "dj", "Ð": "Dj", "ð": "dj",
+  // Cyrillic, to the same plain letters
+  "А": "A", "а": "a", "Б": "B", "б": "b", "В": "V", "в": "v", "Г": "G", "г": "g",
+  "Д": "D", "д": "d", "Ђ": "Dj", "ђ": "dj", "Е": "E", "е": "e", "Ж": "Z", "ж": "z",
+  "З": "Z", "з": "z", "И": "I", "и": "i", "Ј": "J", "ј": "j", "К": "K", "к": "k",
+  "Л": "L", "л": "l", "Љ": "Lj", "љ": "lj", "М": "M", "м": "m", "Н": "N", "н": "n",
+  "Њ": "Nj", "њ": "nj", "О": "O", "о": "o", "П": "P", "п": "p", "Р": "R", "р": "r",
+  "С": "S", "с": "s", "Т": "T", "т": "t", "Ћ": "C", "ћ": "c", "У": "U", "у": "u",
+  "Ф": "F", "ф": "f", "Х": "H", "х": "h", "Ц": "C", "ц": "c", "Ч": "C", "ч": "c",
+  "Џ": "Dz", "џ": "dz", "Ш": "S", "ш": "s",
+};
+const SR_RE = new RegExp(`[${Object.keys(SR_MAP).join("")}]`, "g");
+const isUpper = (c: string | undefined) => !!c && c !== c.toLowerCase();
+
+/**
+ * Serbian letters (Latin and Cyrillic) -> plain ASCII, the same rule
+ * as ImpoZilla (srToAscii) and Tools-Shtek (names.py): š -> s, đ -> dj, Đorđe -> Djordje. In an ALL-CAPS word the
+ * pair stays capital (ĐAK -> DJAK). NFC first: a name from a Mac may carry
+ * "š" as s + a separate caron.
+ */
 export function plainName(s: string): string {
-  const m: Record<string, string> = { Č: 'C', č: 'c', Ć: 'C', ć: 'c', Ž: 'Z', ž: 'z', Š: 'S', š: 's', Đ: 'Dj', đ: 'dj', Ð: 'Dj', ð: 'dj' };
-  return s.replace(/[ČčĆćŽžŠšĐđÐð]/g, (c) => m[c]);
+  const t = s.normalize("NFC");
+  return t.replace(SR_RE, (c, i: number) => {
+    const r = SR_MAP[c];
+    return r.length === 2 && isUpper(c) && (isUpper(t[i + 1]) || (!/\p{L}/u.test(t[i + 1] ?? "") && isUpper(t[i - 1])))
+      ? r.toUpperCase()
+      : r;
+  });
 }
 
 export function downloadBlob(data: Uint8Array | ArrayBuffer, filename: string, mime = 'application/pdf') {
