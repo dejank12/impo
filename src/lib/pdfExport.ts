@@ -55,6 +55,7 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
   'saddle-stitch': 'saddleStitch',
   'free-bind': 'freeBind',
   'spiral': 'spiral',
+  'cut-flat': 'cutFlat',
 };
 
 function formatSuggestion(s: OptimizationSuggestion, t: (k: TranslationKey) => string): string {
@@ -164,6 +165,7 @@ export async function exportResultsPdf(data: ExportData) {
       blockLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`);
       break;
     case 'free-bind':
+    case 'cut-flat':
     case 'spiral':
       blockLines.push(`Wr = Wpdf + 2 x bleed = ${w} + 2 x ${b} = ${data.wrBlock.toFixed(1)} mm`);
       blockLines.push(`Hr = Hpdf + 2 x bleed = ${h} + 2 x ${b} = ${data.hrBlock.toFixed(1)} mm`);
@@ -259,6 +261,7 @@ export async function exportResultsPdf(data: ExportData) {
       }
       case 'saddle-stitch':
       case 'free-bind':
+      case 'cut-flat':
       case 'spiral':
         coverLines.push(`Wr = Wpdf + 2 x bleed = ${(w + 2 * b).toFixed(1)} mm`);
         coverLines.push(`Hr = Hpdf + 2 x bleed = ${(h + 2 * b).toFixed(1)} mm`);

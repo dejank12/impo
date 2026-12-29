@@ -4,7 +4,7 @@
 // at STANDARD settings: every selected machine × sheet, pairs AND singles for
 // perfect binding, ranked by rankForRun (fewest sheets, pairs, waste, sheet).
 import {
-  applyDeviceMode, calcImposition, calcRealDimensions, getBestResults, pagesPerProduction, rankForRun, resultPages,
+  applyDeviceMode, calcImposition, calcRealDimensions, getBestResults, isFlatWork, pagesPerProduction, rankForRun, resultPages,
 } from './calculations';
 import { isHpMaxSheet, type CoverageImposition } from './sheetCoverage';
 import type { BindingType, DeviceMode, ImpositionResult, PaperSize, PrintDevice } from './types';
@@ -33,7 +33,7 @@ export function bestImpositionFor(
     const dev = applyDeviceMode(d, job.deviceMode);
     for (const paper of papers.filter(p => p.deviceId === dev.id)) {
       for (const lay of layouts) {
-        for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, job.cutMarks)) {
+        for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, job.cutMarks, undefined, undefined, isFlatWork(binding))) {
           all.push({ ...r, pagesPerProduction: lay.ppp, ...(lay.singles ? { singles: true } : {}) });
         }
       }

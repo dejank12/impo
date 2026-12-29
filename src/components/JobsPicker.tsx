@@ -106,7 +106,7 @@ const JobsPicker = ({ jobs, canSave, defaultName, onLoad, onSave, onDelete, onCl
 
 const BINDING_KEY = {
   'perfect': 'perfect', 'perfect-sawing': 'perfectSawing', 'hardcover': 'hardcover',
-  'saddle-stitch': 'saddleStitch', 'free-bind': 'freeBind', 'spiral': 'spiral',
+  'saddle-stitch': 'saddleStitch', 'free-bind': 'freeBind', 'spiral': 'spiral', 'cut-flat': 'cutFlat',
 } as const;
 
 export default JobsPicker;

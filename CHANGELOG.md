@@ -8,6 +8,20 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.21 — 2026-12-29
+
+**New binding "Cut flat" (Samo sečenje), and no folding rule for work that is not folded** (dk:
+210 × 297 on 700 × 1000, no bleed, gave 8 on the KBA instead of 9). On offset the columns and
+rows were always cut down to powers of two so the sheet can fold, so 3 × 3 became 2 × 2 and the
+turned 2 × 4 = 8 won. Cut flat, slobodan povez, spirala and every cover are cut, not folded:
+they now take any grid that fits (`isFlatWork`), 1 up included. Meki povez, šivenje, tvrdi and
+klamovanje keep the rule. Cut flat is loose sheets with no cover, so the cover section, the
+spine and the signature plan are hidden for it.
+
+A one-leaf job on the press is also counted in rounds now: 2 pp, 9 up, 500 copies = 56 sheets.
+Counted per copy it was 500, with eight places empty. Longer offset jobs keep the per-copy
+count, because rounds would need a plate set for every leaf.
+
 ## v4.20 — 2026-12-28
 
 - **File names: Cyrillic and Mac accents too.** Same rule as ImpoZilla 3.0:

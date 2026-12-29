@@ -1,4 +1,4 @@
-export type BindingType = 'perfect' | 'perfect-sawing' | 'hardcover' | 'saddle-stitch' | 'free-bind' | 'spiral';
+export type BindingType = 'perfect' | 'perfect-sawing' | 'hardcover' | 'saddle-stitch' | 'free-bind' | 'spiral' | 'cut-flat';
 
 export type DeviceMode = 'simplex' | 'duplex';
 

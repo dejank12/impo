@@ -26,7 +26,7 @@ import ProofStrip from '@/components/ProofStrip';
 import type { InkMode } from '@/lib/calculations';
 import PackingAdvisor from '@/components/PackingAdvisor';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { rankForRun, resultPages, pagesPerProduction, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
+import { rankForRun, resultPages, pagesPerProduction, isFlatWork, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes, migratePaperSizes } from '@/lib/defaultData';
 import PaperCatalogNotice from '@/components/PaperCatalogNotice';
 import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
@@ -58,6 +58,7 @@ const BINDING_LABEL_KEYS: Record<BindingType, TranslationKey> = {
   'saddle-stitch': 'saddleStitchShort',
   'free-bind': 'freeBindShort',
   'spiral': 'spiralShort',
+  'cut-flat': 'cutFlat',
 };
 
 const COVER_SETTINGS_BASE = 'app_cover_settings';
@@ -207,7 +208,9 @@ const Index = () => {
       setSelectedPaperId(papers[0].id);
     }
   }, [papers, selectedPaperId]);
-  const [coverEnabled, setCoverEnabled] = useState(false);
+  const [coverOn, setCoverEnabled] = useState(false);
+  // Cut flat has no cover; the choice comes back with a bound job.
+  const coverEnabled = coverOn && binding !== 'cut-flat';
   const [lamination, setLamination] = useState(initialJobDefaults.lamination);
   const [coverSettings, setCoverSettings] = useState<CoverSettings>(() => loadCoverSettings(coverKey));
   useEffect(() => {
@@ -351,7 +354,7 @@ const Index = () => {
   const nextPow2Tip = useMemo(() => {
     const best = blockResults[0];
     // The tip reasons in pairs; a singles win is laid out differently.
-    if (!best || best.singles || best.device.kind !== 'offset' || !pdfInfo) return null;
+    if (!best || best.singles || isFlatWork(binding) || best.device.kind !== 'offset' || !pdfInfo) return null;
     const dimsAt = (b: number) => calcRealDimensions(pdfInfo, b, binding);
     return suggestNextPow2(best.device, best.paper, dimsAt, bleed, cutMarks, best.totalPagesPerSheet);
   }, [blockResults, pdfInfo, binding, bleed, cutMarks]);
@@ -609,13 +612,13 @@ const Index = () => {
         if (pinnedSheet(dev, paper)) {
           for (const lay of layouts) {
             for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, cutMarks,
-              pin ? pin.relief : marginRelief ?? undefined, pin?.gaps)) {
+              pin ? pin.relief : marginRelief ?? undefined, pin?.gaps, isFlatWork(binding))) {
               allBlock.push({ ...r, pagesPerProduction: lay.ppp, ...(lay.singles ? { singles: true } : {}) });
             }
           }
         }
         if (coverEnabled && realCover) {
-          allCoverResults.push(...calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, dev, paper, cutMarks, marginRelief ?? undefined));
+          allCoverResults.push(...calcImposition(realCover.wr + 2 * lamination, realCover.hr + 2 * lamination, dev, paper, cutMarks, marginRelief ?? undefined, undefined, true));
         }
       }
     }
@@ -632,7 +635,7 @@ const Index = () => {
     for (const dev of selectedDev) {
       for (const paper of paperSizes.filter(p => p.deviceId === dev.id)) {
         for (const lay of stdLayouts) {
-          for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, stdCut, marginRelief ?? undefined)) {
+          for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, stdCut, marginRelief ?? undefined, undefined, isFlatWork(binding))) {
             everySheet.push({ ...r, pagesPerProduction: lay.ppp, ...(lay.singles ? { singles: true } : {}) });
           }
         }
@@ -665,14 +668,14 @@ const Index = () => {
       for (const dev of selectedDev) {
         const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
         for (const paper of devPapers) {
-          const mb = pinnedSheet(dev, paper) ? calcMixedImposition(mixedDims.wr, mixedDims.hr, dev, paper, cutMarks) : null;
+          const mb = pinnedSheet(dev, paper) ? calcMixedImposition(mixedDims.wr, mixedDims.hr, dev, paper, cutMarks, isFlatWork(binding)) : null;
           if (mb && (!bestMixedBlock || mb.totalPagesPerSheet > bestMixedBlock.totalPagesPerSheet || (mb.totalPagesPerSheet === bestMixedBlock.totalPagesPerSheet && mb.waste < bestMixedBlock.waste))) {
             bestMixedBlock = mb;
           }
           if (coverEnabled && realCover) {
             const cwr = realCover.wr + 2 * lamination;
             const chr = realCover.hr + 2 * lamination;
-            const mc = calcMixedImposition(cwr, chr, dev, paper, cutMarks);
+            const mc = calcMixedImposition(cwr, chr, dev, paper, cutMarks, true);
             if (mc && (!bestMixedCover || mc.totalPagesPerSheet > bestMixedCover.totalPagesPerSheet || (mc.totalPagesPerSheet === bestMixedCover.totalPagesPerSheet && mc.waste < bestMixedCover.waste))) {
               bestMixedCover = mc;
             }
@@ -699,7 +702,7 @@ const Index = () => {
         return { wr: dims.wr + 2 * lamination, hr: dims.hr + 2 * lamination };
       };
       setCoverSuggestions(calcOptimizationSuggestions(
-        pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedCover[0], coverCalcDims
+        pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedCover[0], coverCalcDims, true
       ));
     } else {
       setCoverSuggestions([]);
@@ -912,7 +915,7 @@ const Index = () => {
           pages={pdfInfo?.pages}
           bindingLabel={t(BINDING_LABEL_KEYS[binding])}
           paperName={selectedPaper?.name}
-          spine={pdfInfo && selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
+          spine={pdfInfo && selectedPaper && binding !== 'cut-flat' ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
           bleed={bleed}
           cutMarks={cutMarks}
           status={jobStatus}
@@ -994,6 +997,7 @@ const Index = () => {
               </section>
             )}
 
+                {binding !== 'cut-flat' && (
                 <section className="space-y-2">
                   <SectionLabel title={t('coverCalculation')} />
                   <CoverSection
@@ -1139,6 +1143,7 @@ const Index = () => {
                 </div>
               )}
                 </section>
+                )}
 
                 {/* Rarely changed: folded away, remembered per profile. */}
                 <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen} className="rounded-lg border bg-card">
@@ -1277,7 +1282,7 @@ const Index = () => {
               cutMarks={cutMarks}
               coverEnabled={coverEnabled}
               lamination={lamination}
-              spineThickness={selectedPaper ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
+              spineThickness={selectedPaper && binding !== 'cut-flat' ? calcSpineThickness(pdfInfo.pages, selectedPaper.thickness) : undefined}
               signatureSplit={signaturePlan?.split}
               signatureSizes={signaturePlan?.spread.sizes}
               pdfFileName={pdfInfo.fileName}

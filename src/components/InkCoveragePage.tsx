@@ -1513,7 +1513,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                       bwPairs: bwPairsStr,
                       insertionGuide,
                       insertionString: insertionGuide.map(e => `${e.afterBwPage}/${e.insertCount}/`).join(', '),
-                      bindingLabel: t(({ 'perfect': 'perfect', 'perfect-sawing': 'perfectSawing', 'hardcover': 'hardcover', 'saddle-stitch': 'saddleStitch', 'free-bind': 'freeBind', 'spiral': 'spiral' } as const)[binding]),
+                      bindingLabel: t(({ 'perfect': 'perfect', 'perfect-sawing': 'perfectSawing', 'hardcover': 'hardcover', 'saddle-stitch': 'saddleStitch', 'free-bind': 'freeBind', 'spiral': 'spiral', 'cut-flat': 'cutFlat' } as const)[binding]),
                       sides: sidesGroups.map(g => {
                         const front = g.sheets.filter(s => s.colorSide === 'front').map(s => s.sheetNumber);
                         const back = g.sheets.filter(s => s.colorSide === 'back').map(s => s.sheetNumber);

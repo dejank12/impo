@@ -34,6 +34,7 @@ export function pagesPerProduction(binding: BindingType): number {
     case 'saddle-stitch':
       return 2;
     case 'free-bind':
+    case 'cut-flat':
     case 'spiral':
       return 1;
   }
@@ -66,6 +67,7 @@ export function productionShape(binding: BindingType): ProductionShape {
     case 'saddle-stitch':
       return { kind: 'spread' };
     case 'free-bind':
+    case 'cut-flat':
     case 'spiral':
       return { kind: 'single' };
   }
@@ -82,6 +84,7 @@ export function calcRealDimensions(
       // Pair: outer edges get the job's bleed, the spine gap is fixed.
       return { wr: 2 * w + PERFECT_SPINE_GAP_MM + 2 * bleed, hr: h + 2 * bleed };
     case 'free-bind':
+    case 'cut-flat':
     case 'spiral':
       return { wr: w + 2 * bleed, hr: h + 2 * bleed };
     case 'perfect-sawing':
@@ -246,6 +249,7 @@ export function calcCoverDimensions(
     }
     case 'saddle-stitch':
     case 'free-bind':
+    case 'cut-flat':
     case 'spiral':
       return { wr: w + 2 * bleed, hr: h + 2 * bleed };
   }
@@ -311,6 +315,15 @@ function fitCount(usable: number, page: number, gutter: number): number {
   if (page + gutter <= 0) return 0;
   return Math.max(0, Math.floor((usable + gutter) / (page + gutter) + 1e-9));
 }
+
+/**
+ * Work that is cut to size and never folded: slobodan povez, spirala and cut flat (dk,
+ * 2026-12-29). The press then takes any grid that fits: 210 × 297 on 700 × 1000 is 3 × 3 = 9,
+ * where the folding rule left 2 × 4 = 8. A cover is flat whatever the binding. Meki povez is
+ * NOT here, singles included: ask by the JOB's binding, never by the layout's 'free-bind'.
+ */
+export const isFlatWork = (binding: BindingType): boolean =>
+  binding === 'free-bind' || binding === 'spiral' || binding === 'cut-flat';
 
 /** Largest power of two ≤ n (0 if n < 1). Used for folding-valid offset layouts. */
 function floorPow2(n: number): number {
@@ -509,7 +522,9 @@ export function calcImposition(
   relief?: MarginRelief,
   /** Signed gutters between production boxes (short axis, long axis) - see
    *  ImpositionResult.gutterH. Digital only; offset keeps its own gutter. */
-  gaps?: { short: number; long: number }
+  gaps?: { short: number; long: number },
+  /** Cut, not folded (`isFlatWork`, or a cover): offset may use any grid, 1-up included. */
+  flat = false
 ): ImpositionResult[] {
   // Offset hard limits — reject sheets that exceed press max.
   if (device.kind === 'offset') {
@@ -528,6 +543,7 @@ export function calcImposition(
   const printableW = sw - 2 * (effectiveShortMargin - shortSlack) - 2 * cutMarks;
   const printableH = lw - (getLongAxisMargin(device) - 2 * longSlack) - 2 * cutMarks;
   const isOffset = device.kind === 'offset';
+  const folds = isOffset && !flat;
   const useGaps = !isOffset && gaps != null;
   const gutterW = useGaps ? gaps!.short : getGutter(device);
   const gutterL = useGaps ? gaps!.long : getGutter(device);
@@ -546,8 +562,8 @@ export function calcImposition(
   // Portrait: pages placed with wr along short side, hr along long side
   let colsP = fitCount(printableW, wr, gutterW);
   let rowsP = fitCount(printableH, hr, gutterL);
-  if (isOffset) { colsP = floorPow2(colsP); rowsP = floorPow2(rowsP); }
-  if (colsP > 0 && rowsP > 0 && (!isOffset || colsP * rowsP >= 2)) {
+  if (folds) { colsP = floorPow2(colsP); rowsP = floorPow2(rowsP); }
+  if (colsP > 0 && rowsP > 0 && (!folds || colsP * rowsP >= 2)) {
     const usedW = span(colsP, wr, gutterW);
     const usedH = span(rowsP, hr, gutterL);
     const waste = ((paper.width * paper.height - usedW * usedH) / (paper.width * paper.height)) * 100;
@@ -562,8 +578,8 @@ export function calcImposition(
   // Landscape: pages rotated 90° — hr along short side, wr along long side
   let colsL = fitCount(printableW, hr, gutterW);
   let rowsL = fitCount(printableH, wr, gutterL);
-  if (isOffset) { colsL = floorPow2(colsL); rowsL = floorPow2(rowsL); }
-  if (colsL > 0 && rowsL > 0 && (!isOffset || colsL * rowsL >= 2)) {
+  if (folds) { colsL = floorPow2(colsL); rowsL = floorPow2(rowsL); }
+  if (colsL > 0 && rowsL > 0 && (!folds || colsL * rowsL >= 2)) {
     const usedW = span(colsL, hr, gutterW);
     const usedH = span(rowsL, wr, gutterL);
     const waste = ((paper.width * paper.height - usedW * usedH) / (paper.width * paper.height)) * 100;
@@ -667,7 +683,8 @@ export function calcMixedImposition(
   hr: number,
   device: PrintDevice,
   paper: PaperSize,
-  cutMarks: number
+  cutMarks: number,
+  flat = false
 ): MixedImpositionResult | null {
   const sw = Math.min(paper.width, paper.height);
   const lw = Math.max(paper.width, paper.height);
@@ -678,7 +695,7 @@ export function calcMixedImposition(
   if (printableW <= 0 || printableH <= 0) return null;
 
   // Get best single-orientation count
-  const singleResults = calcImposition(wr, hr, device, paper, cutMarks);
+  const singleResults = calcImposition(wr, hr, device, paper, cutMarks, undefined, undefined, flat);
   const bestSingle = singleResults.length > 0
     ? Math.max(...singleResults.map(r => r.totalPagesPerSheet))
     : 0;
@@ -782,7 +799,9 @@ export function calcOptimizationSuggestions(
   devices: PrintDevice[],
   paperSizes: PaperSize[],
   currentBest: ImpositionResult | null,
-  calcDims: (bleed: number) => { wr: number; hr: number }
+  calcDims: (bleed: number) => { wr: number; hr: number },
+  /** True for covers and other unfolded work. */
+  flat = false
 ): OptimizationSuggestion[] {
   if (!currentBest) return [];
   const isOffset = currentBest.device.kind === 'offset';
@@ -803,8 +822,8 @@ export function calcOptimizationSuggestions(
       for (const dev of devices) {
         const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
         for (const paper of devPapers) {
-          let r = calcImposition(dims.wr, dims.hr, dev, paper, newCut);
-          if (isOffset) r = r.filter(x => isPow2(x.cols) && isPow2(x.rows));
+          let r = calcImposition(dims.wr, dims.hr, dev, paper, newCut, undefined, undefined, flat);
+          if (isOffset && !flat) r = r.filter(x => isPow2(x.cols) && isPow2(x.rows));
           allResults.push(...r);
         }
       }
@@ -917,19 +936,23 @@ export function getBestResults(results: ImpositionResult[]): ImpositionResult[] 
  * Which one is the BINDING's call (dk, same day): meki povez, spirala and slobodan povez are
  * cut and stacked, so they run in rounds — pairs included (100 pp, 4 pairs a face, two-sided,
  * 500 copies: 25 sheets give 4 books, 125 rounds = 3125, not 7 × 500 = 3500). Šivenje, tvrdi
- * povez and klamovanje are folded signatures and keep the per-copy count; so does offset.
+ * povez and klamovanje are folded signatures and keep the per-copy count. Offset counts per copy
+ * too, except flat work whose rounds need no more plate sets than the per-copy sheets do: a
+ * one-leaf job 9 up is the same page nine times, 500 copies = 56 sheets, not 500 (v4.21).
  * Rounds are taken only when they need fewer sheets.
  */
-export const countsInRounds = (binding: BindingType, offset: boolean): boolean =>
-  !offset && (binding === 'perfect' || binding === 'free-bind' || binding === 'spiral');
+export type Rounds = boolean | 'same-plates';
+export const countsInRounds = (binding: BindingType, offset: boolean): Rounds =>
+  offset ? (isFlatWork(binding) ? 'same-plates' : false) : binding === 'perfect' || isFlatWork(binding);
 export interface RunSheets { sheets: number; method: 'collate' | 'rounds'; setSheets: number; repeats: number; }
-export function runSheets(productions: number, ppp: number, pdfPages: number, runSize: number, sides: number, rounds: boolean): RunSheets {
+export function runSheets(productions: number, ppp: number, pdfPages: number, runSize: number, sides: number, rounds: Rounds): RunSheets {
   const perSheet = productions * ppp * sides;
   if (!(perSheet > 0)) return { sheets: Infinity, method: 'collate', setSheets: 0, repeats: 0 };
   const perCopy = Math.ceil(pdfPages / perSheet);
   const collate: RunSheets = { sheets: perCopy * runSize, method: 'collate', setSheets: perCopy, repeats: runSize };
   if (!rounds) return collate;
   const setSheets = Math.ceil(pdfPages / (ppp * sides));
+  if (rounds === 'same-plates' && setSheets > perCopy) return collate;
   const repeats = Math.ceil(runSize / productions);
   return setSheets * repeats < collate.sheets ? { sheets: setSheets * repeats, method: 'rounds', setSheets, repeats } : collate;
 }
@@ -937,7 +960,7 @@ export function runSheets(productions: number, ppp: number, pdfPages: number, ru
 /** Whole sheets one run needs on this result (see `runSheets`). Without a binding the
  *  count is per copy. */
 export function sheetsForRun(r: ImpositionResult, pdfPages: number, runSize: number, sides: number, binding?: BindingType): number {
-  const rounds = !!binding && countsInRounds(binding, r.device.kind === 'offset');
+  const rounds = binding ? countsInRounds(binding, r.device.kind === 'offset') : false;
   return runSheets(r.totalPagesPerSheet, r.pagesPerProduction ?? 1, pdfPages, runSize, sides, rounds).sheets;
 }
 

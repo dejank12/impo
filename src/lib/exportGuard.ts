@@ -99,7 +99,7 @@ export function checkColorSplit(inp: ColorSplitInput): GuardIssue[] {
   if (outside.length) issues.push({ level: 'error', key: 'guardPagesPastEnd', vars: { list: few(outside), pages: total } });
 
   // 4. Perfect / free binding never pads: a sheet page past the end is a bug.
-  if (inp.binding === 'perfect' || inp.binding === 'free-bind' || inp.binding === 'spiral') {
+  if (inp.binding === 'perfect' || inp.binding === 'free-bind' || inp.binding === 'spiral' || inp.binding === 'cut-flat') {
     const phantom = inp.sheets.flatMap(s => s.pages).filter(p => p > total);
     if (phantom.length) issues.push({ level: 'error', key: 'guardPhantomSheetPages', vars: { list: few(phantom) } });
   }

@@ -1,6 +1,6 @@
 import type React from 'react';
 import { ImpositionResult, BindingType, PaperType, SignatureSplit, MixedImpositionResult, CoverSettings, PrintDevice } from '@/lib/types';
-import { pagesPerProduction, OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, productionShape, coverShape } from '@/lib/calculations';
+import { pagesPerProduction, OptimizationSuggestion, NextPow2Tip, SinglesAlternative, MarginRelief, PERFECT_SPINE_GAP_MM, isFlatWork, productionShape, coverShape } from '@/lib/calculations';
 import { exportResultsPdf } from '@/lib/pdfExport';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { Download, FileText, AlertTriangle, Layers, Lightbulb } from 'lucide-react';
@@ -320,7 +320,7 @@ const ResultsSection = ({
               )}
             </div>
           )}
-          {bestBlock && bestBlock.device.kind === 'offset' && (() => {
+          {bestBlock && bestBlock.device.kind === 'offset' && !isFlatWork(binding) && (() => {
             // Pages per signature = productions × pages each carries × 2 sides.
             // It counted a pair as ONE page (from before perfect binding imposed
             // in pairs), which doubled the sheets: 7,500 instead of 3,750.

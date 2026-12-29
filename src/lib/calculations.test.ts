@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
+import { isFlatWork,
   calcImposition,
   calcMixedImposition,
   calcSignatureSplit,
@@ -28,7 +28,7 @@ import {
 } from './calculations';
 import { layoutSheet } from './sheetGeometry';
 import { defaultDevices, defaultPaperSizes } from './defaultData';
-import type { ImpositionResult, PrintDevice, PaperSize, PdfInfo } from './types';
+import type { BindingType, ImpositionResult, PrintDevice, PaperSize, PdfInfo } from './types';
 
 // --- Test fixtures -----------------------------------------------------------
 
@@ -834,5 +834,31 @@ describe('bestPerSheet — the table picks what the strip picks (v4.18)', () => 
   });
   it('per-copy bindings keep the pairs', () => {
     expect(bestPerSheet([singles, pairs], 13, 500, 2, 'perfect-sawing')[0].singles).toBeUndefined();
+  });
+});
+
+describe('flat work on offset skips the folding rule (v4.21)', () => {
+  const press = defaultDevices.find(d => d.kind === 'offset')!;
+  const b1 = { id: 'b1x', deviceId: press.id, name: '1000 x 700', width: 1000, height: 700 };
+  const up = (binding: BindingType) => {
+    const d = calcRealDimensions({ width: 210, height: 297, pages: 2 }, 0, binding);
+    return Math.max(0, ...calcImposition(d.wr, d.hr, press, b1, 0, undefined, undefined, isFlatWork(binding)).map(r => r.totalPagesPerSheet));
+  };
+  it("dk's job: 210 x 297, no bleed, on 700 x 1000 = 9", () => {
+    for (const b of ['cut-flat', 'free-bind', 'spiral'] as const) expect(up(b)).toBe(9);
+  });
+  it('folded work and meki povez keep powers of two, singles included', () => {
+    for (const b of ['perfect', 'perfect-sawing', 'hardcover', 'saddle-stitch'] as const) {
+      expect(isFlatWork(b)).toBe(false);
+      expect(Math.log2(up(b)) % 1).toBe(0);
+    }
+    const page = calcImposition(210, 297, press, b1, 0);
+    expect(Math.max(...page.map(r => r.totalPagesPerSheet))).toBe(8);
+  });
+  it('one leaf on the press is counted in rounds, a longer job per copy (no extra plates)', () => {
+    const r = countsInRounds('cut-flat', true);
+    expect(runSheets(9, 1, 2, 500, 2, r).sheets).toBe(56);
+    expect(runSheets(9, 1, 100, 500, 2, r)).toMatchObject({ method: 'collate', sheets: 3000 });
+    expect(countsInRounds('cut-flat', false)).toBe(true);
   });
 });

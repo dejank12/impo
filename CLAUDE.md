@@ -186,8 +186,8 @@ src/
 Routes are trivial: `/` → Index, `*` → NotFound. One page, two tabs.
 
 ## Domain essentials
-**6 binding types** drive nearly every branch:
-`perfect | perfect-sawing | hardcover | saddle-stitch | free-bind | spiral`
+**7 binding types** drive nearly every branch:
+`perfect | perfect-sawing | hardcover | saddle-stitch | free-bind | spiral | cut-flat`
 
 **n-up engine** — `calcImposition()` (`calculations.ts:334`). Tries portrait + landscape via
 `fitCount()` (`:146`): `gutter === 0 ? floor(usable/page) : floor((usable+gutter)/(page+gutter))`
@@ -197,7 +197,7 @@ Routes are trivial: `/` → Index, `*` → NotFound. One page, two tabs.
 sheet**, and `usedArea` **ignores gutters** — so gutter space counts as waste. Know this before
 "fixing" a waste number that looks high.
 
-**Offset is special-cased** inside `calcImposition`: cols and rows are forced to
+**Offset is special-cased** inside `calcImposition` for FOLDED work (since v4.21 flat work — `isFlatWork(jobBinding)`: free-bind, spiral, cut-flat, and every cover — passes `flat` and takes any grid): cols and rows are forced to
 powers of two (`floorPow2`, folding validity), 1-up is rejected, oversize sheets short-circuit
 to `[]`. **Mixed orientation is never offered for offset** — you can't fold it.
 

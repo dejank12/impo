@@ -66,6 +66,8 @@ export const translations = {
     saddleStitchDesc: 'Stapled at fold',
     freeBind: 'Open binding',
     freeBindDesc: 'Loose sheets with cover',
+    cutFlat: 'Cut flat',
+    cutFlatDesc: 'Loose sheets, no binding, no cover',
 
     // Binding short labels
     perfectShort: 'Perfect',
@@ -321,7 +323,7 @@ export const translations = {
     answerPairsFace: '{n} pairs = {p} pages per sheet',
     answerSpreadsFace: '{n} spreads = {p} pages per sheet',
     answerSheetsFor: 'sheets for {run} copies',
-    answerRounds: 'Every place on a sheet carries the same pages: {set} sheets give {n} complete sets. {repeats} rounds give {total} sets.',
+    answerRounds: 'Every place on a sheet carries the same pages. Sheets per round: {set}, for {n} complete sets. Rounds: {repeats}, for {total} sets.',
     answerBetterOne: '1 better option',
     jobsOpen: 'Jobs',
     jobsSave: 'Save',
@@ -916,6 +918,8 @@ export const translations = {
     saddleStitchDesc: 'Klamovanje u sredini',
     freeBind: 'Slobodan povez',
     freeBindDesc: 'Slobodni listovi sa koricom',
+    cutFlat: 'Samo sečenje',
+    cutFlatDesc: 'Listovi bez poveza i korice',
 
     // Binding short labels
     perfectShort: 'Meki',
@@ -1171,7 +1175,7 @@ export const translations = {
     answerPairsFace: '{n} para = {p} strana po tabaku',
     answerSpreadsFace: '{n} {prod} = {p} strana po tabaku',
     answerSheetsFor: 'tabaka za {run} primeraka',
-    answerRounds: 'Na svim mestima tabaka su iste strane: {set} tabaka daje {n} kompleta. {repeats} krugova daje {total} kompleta.',
+    answerRounds: 'Na svim mestima tabaka su iste strane. Tabaka po krugu: {set}, za {n} kompleta. Krugova: {repeats}, za {total} kompleta.',
     answerBetterOne: '1 bolja opcija',
     jobsOpen: 'Poslovi',
     jobsSave: 'Sačuvaj',

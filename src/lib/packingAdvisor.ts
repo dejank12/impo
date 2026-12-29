@@ -28,7 +28,7 @@
 // the cutting, and the operator decides.
 import {
   calcImposition, calcMixedImposition, calcRealDimensions, getEffectiveShortMargin,
-  getGutter, getLongAxisMargin, maxMarginRelief, pagesPerProduction,
+  getGutter, getLongAxisMargin, isFlatWork, maxMarginRelief, pagesPerProduction,
 } from './calculations';
 import type { BindingType, MixedImpositionResult, PaperSize, PdfInfo, PrintDevice } from './types';
 import type { WhiteMarginScan } from './whiteMargins';
@@ -179,8 +179,8 @@ export function allPackingOptions(inp: AdvisorInput): PackingOption[] {
         };
 
         if (!digital) {
-          // Offset keeps its own rules (powers of two, gripper, gutter).
-          for (const r of calcImposition(w + 2 * b, h + 2 * b, device, paper, cm)) {
+          // Offset keeps its own rules (powers of two when folded, gripper, gutter).
+          for (const r of calcImposition(w + 2 * b, h + 2 * b, device, paper, cm, undefined, undefined, isFlatWork(binding))) {
             push({ orientation: r.orientation, cols: r.cols, rows: r.rows, productions: r.totalPagesPerSheet,
               pages: r.totalPagesPerSheet * ppp, waste: r.waste, x: FULL(r.cols, b), y: FULL(r.rows, b) });
           }
@@ -397,5 +397,5 @@ export function calcWithChoice(
   device: PrintDevice, paper: PaperSize,
 ) {
   const dims = calcRealDimensions(pdf, bleed, choice.singles ? 'free-bind' : binding);
-  return calcImposition(dims.wr, dims.hr, device, paper, choice.cutMarks, choice.relief, choice.gaps);
+  return calcImposition(dims.wr, dims.hr, device, paper, choice.cutMarks, choice.relief, choice.gaps, isFlatWork(binding));
 }

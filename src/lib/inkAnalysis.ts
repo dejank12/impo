@@ -461,7 +461,7 @@ export function composeSheets(
    *  counts. See src/lib/signatureSpread.ts. */
   signatureSizes?: number[]
 ): SheetColorResult[] {
-  if (binding === 'perfect' || binding === 'free-bind') {
+  if (binding === 'perfect' || binding === 'free-bind' || binding === 'cut-flat') {
     return composePerfect(pageResults);
   }
 

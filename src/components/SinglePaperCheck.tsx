@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, PdfInfo, BindingType, CoverSettings, DeviceMode } from '@/lib/types';
-import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcCoverDimensions, calcSpineThickness, applyDeviceMode, productionShape, coverShape, calcRealDimensions, getBestResults, pagesPerProduction } from '@/lib/calculations';
+import { calcImposition, calcMixedImposition, calcOptimizationSuggestions, calcCoverDimensions, calcSpineThickness, applyDeviceMode, productionShape, coverShape, calcRealDimensions, getBestResults, isFlatWork, pagesPerProduction } from '@/lib/calculations';
 import { adviseImposition, type PackingChoice } from '@/lib/packingAdvisor';
 import type { WhiteMarginScanState } from '@/hooks/useWhiteMarginScan';
 import PackingAdvisor from './PackingAdvisor';
@@ -91,7 +91,7 @@ const SinglePaperCheck = ({
   const blockResults = useMemo(() => {
     if (!selectedDevice || !selectedPaper) return [];
     const ppp = binding ? pagesPerProduction(binding) : 1;
-    const pairs = calcImposition(wrBlock, hrBlock, selectedDevice, selectedPaper, cutMarks).map(r => ({ ...r, pagesPerProduction: ppp }));
+    const pairs = calcImposition(wrBlock, hrBlock, selectedDevice, selectedPaper, cutMarks, undefined, undefined, !!binding && isFlatWork(binding)).map(r => ({ ...r, pagesPerProduction: ppp }));
     const singles = singlesDims
       ? calcImposition(singlesDims.wr, singlesDims.hr, selectedDevice, selectedPaper, cutMarks).map(r => ({ ...r, pagesPerProduction: 1, singles: true }))
       : [];
@@ -101,17 +101,17 @@ const SinglePaperCheck = ({
 
   const coverResultsList = useMemo(() => {
     if (!selectedDevice || !selectedPaper || !coverEnabled || !wrCover || !hrCover) return [];
-    return calcImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
+    return calcImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks, undefined, undefined, true);
   }, [selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
 
   const mixedBlock = useMemo(() => {
     if (!mixedOrientations || !selectedDevice || !selectedPaper) return null;
-    return calcMixedImposition(wrBlock, hrBlock, selectedDevice, selectedPaper, cutMarks);
-  }, [mixedOrientations, selectedDevice, selectedPaper, wrBlock, hrBlock, cutMarks]);
+    return calcMixedImposition(wrBlock, hrBlock, selectedDevice, selectedPaper, cutMarks, !!binding && isFlatWork(binding));
+  }, [mixedOrientations, selectedDevice, selectedPaper, wrBlock, hrBlock, cutMarks, binding]);
 
   const mixedCover = useMemo(() => {
     if (!mixedOrientations || !selectedDevice || !selectedPaper || !coverEnabled || !wrCover || !hrCover) return null;
-    return calcMixedImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks);
+    return calcMixedImposition(wrCover, hrCover, selectedDevice, selectedPaper, cutMarks, true);
   }, [mixedOrientations, selectedDevice, selectedPaper, coverEnabled, wrCover, hrCover, cutMarks]);
 
   // The block's alternatives on THIS sheet: the same options list as the
@@ -132,7 +132,7 @@ const SinglePaperCheck = ({
       return { wr: dims.wr + 2 * lamination, hr: dims.hr + 2 * lamination };
     };
     return calcOptimizationSuggestions(
-      pdfInfo, bleed, cutMarks, binding, [selectedDevice], [selectedPaper], best, calcDims
+      pdfInfo, bleed, cutMarks, binding, [selectedDevice], [selectedPaper], best, calcDims, true
     );
   }, [selectedDevice, selectedPaper, pdfInfo, bleed, binding, cutMarks, coverEnabled, coverResultsList, pdfPages, paperThickness, lamination, coverSettings]);
 

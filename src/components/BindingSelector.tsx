@@ -16,6 +16,7 @@ const bindings: { value: BindingType; labelKey: TranslationKey; descKey: Transla
   { value: 'saddle-stitch', labelKey: 'saddleStitch', descKey: 'saddleStitchDesc' },
   { value: 'free-bind', labelKey: 'freeBind', descKey: 'freeBindDesc' },
   { value: 'spiral', labelKey: 'spiral', descKey: 'spiralDesc' },
+  { value: 'cut-flat', labelKey: 'cutFlat', descKey: 'cutFlatDesc' },
 ];
 
 const BindingSelector = ({ value, onChange, compact = false }: BindingSelectorProps) => {
