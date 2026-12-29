@@ -65,9 +65,9 @@ export const translations = {
     saddleStitch: 'Saddle stitch',
     saddleStitchDesc: 'Stapled at fold',
     freeBind: 'Open binding',
-    freeBindDesc: 'Loose sheets with cover',
+    freeBindDesc: 'Loose sheets in a cover, not glued',
     cutFlat: 'Cut flat',
-    cutFlatDesc: 'Loose sheets, no binding, no cover',
+    cutFlatDesc: 'Flyers, letterheads, posters: just cut',
 
     // Binding short labels
     perfectShort: 'Perfect',
@@ -917,9 +917,9 @@ export const translations = {
     saddleStitch: 'Klamovanje',
     saddleStitchDesc: 'Klamovanje u sredini',
     freeBind: 'Slobodan povez',
-    freeBindDesc: 'Slobodni listovi sa koricom',
+    freeBindDesc: 'Slobodni listovi u korici, bez lepljenja',
     cutFlat: 'Samo sečenje',
-    cutFlatDesc: 'Listovi bez poveza i korice',
+    cutFlatDesc: 'Flajeri, memorandumi, plakati: samo se seku',
 
     // Binding short labels
     perfectShort: 'Meki',

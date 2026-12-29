@@ -8,6 +8,12 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.23 — 2026-12-29
+
+- Clearer descriptions for two bindings that count the same but are different products (dk: "i dont get it").
+  Slobodan povez: "Slobodni listovi u korici, bez lepljenja". Samo sečenje: "Flajeri, memorandumi,
+  plakati: samo se seku". English changed to match. No change in the calculation.
+
 ## v4.22 — 2026-12-29
 
 - The field "Razmak krstića" is now "Prostor za krstiće" (EN: "Space for cut marks"), in the app and in the PDF report.
