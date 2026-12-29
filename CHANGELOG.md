@@ -8,6 +8,11 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.22 — 2026-12-29
+
+- The field "Razmak krstića" is now "Prostor za krstiće" (EN: "Space for cut marks"), in the app and in the PDF report.
+- "Tiraž" no longer shows "mm" beside the number.
+
 ## v4.21 — 2026-12-29
 
 **New binding "Cut flat" (Samo sečenje), and no folding rule for work that is not folded** (dk:

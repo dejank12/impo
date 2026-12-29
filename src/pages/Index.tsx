@@ -1158,7 +1158,7 @@ const Index = () => {
                       <NumberInput value={bleed} onChange={setBleed} min={0} max={20} step={0.5} label={t('bleedSize')} />
                       <NumberInput value={cutMarks} onChange={setCutMarks} min={0} max={20} step={0.5} label={t('cutMarkDistance')} />
                     </div>
-                    <NumberInput value={runSize} onChange={setRunSize} min={1} max={100000} step={50} label={t('runSizeCopies')} />
+                    <NumberInput value={runSize} onChange={setRunSize} min={1} max={100000} step={50} label={t('runSizeCopies')} unit="" />
                     <div className="flex items-center gap-2 pt-1">
                 <Checkbox
                   id="mixed-orientations"
