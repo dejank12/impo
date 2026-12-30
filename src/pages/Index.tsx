@@ -1,5 +1,5 @@
 import { isHpMaxSheet, type CoverageImposition } from '@/lib/sheetCoverage';
-import { useState, useMemo, useEffect, Suspense } from 'react';
+import { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
 import imposinatorLogo from '@/assets/imposinator_logo.png';
 import { APP_VERSION, BUILD_STAMP } from '@/version';
 import birografLogo from '@/assets/birograf_logo.png';
@@ -33,6 +33,7 @@ import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
 import { adviseImposition, type AdvisorResult, type PackingChoice } from '@/lib/packingAdvisor';
 import JobBar from '@/components/JobBar';
 import AnswerCard from '@/components/AnswerCard';
+import { colourTarget, listenForHandoff, sendToColorzilla, type ColourHandoff } from '@/lib/colourHandoff';
 import JobsPicker from '@/components/JobsPicker';
 import { readJobs, rememberRecent, saveJob, deleteJob, clearJobs, type SavedJob } from '@/lib/savedJobs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -500,6 +501,20 @@ const Index = () => {
       ppp: r.pagesPerProduction ?? 1, offset: r.device.kind === 'offset' } : null;
   })();
   const coverageJob = useMemo(() => ({ bleed, cutMarks, runSize, deviceMode }), [bleed, cutMarks, runSize, deviceMode]);
+  // The chosen layout goes to the colour check with its PDF (dk, 2026-12-30): the colour tab here, or
+  // Colorzilla when Tools-Shtek shows the two as separate tools.
+  const [handoff, setHandoff] = useState<ColourHandoff | null>(null);
+  const takeHandoff = useCallback((h: ColourHandoff) => { setHandoff(h); setInkOpened(true); setTab('ink-coverage'); }, []);
+  useEffect(() => listenForHandoff(takeHandoff), [takeHandoff]);
+  const colourTo = colourTarget();
+  const checkColours = () => {
+    if (!pdfData) return;
+    const h: ColourHandoff = {
+      fileName: pdfInfo?.fileName || 'PDF.pdf', bytes: pdfData, binding, job: coverageJob, imposition: coverageImposition,
+      paperId: selectedPaperId, sets: { a: sigOverrideA, b: sigOverrideB, sizes: sigSizesOverride },
+    };
+    if (colourTo === 'colorzilla') sendToColorzilla(h); else { takeHandoff(h); window.scrollTo({ top: 0 }); }
+  };
   const layoutBlock = (packing?.singles || bestIsSingles) ? singlesBlock : null;
   // A mixed option with less bleed draws its productions at that bleed.
   const mixedBlockDims = packing?.mixed && packing.mixedBleed !== undefined && pdfInfo
@@ -1228,6 +1243,9 @@ const Index = () => {
                   chosen={!!packing}
                   inkMode={inkMode}
                   onInkModeChange={setInkModePersist}
+                  onCheckColours={colourTo ? checkColours : undefined}
+                  checkColoursLabel={t(colourTo === 'colorzilla' ? 'sendToColorzilla' : 'checkColours')}
+                  canCheckColours={!!pdfData}
                   reference={stripSheets[0] ?? null}
                   runnerUp={stripSheets[1] ?? null}
                   condition={[
@@ -1358,9 +1376,10 @@ const Index = () => {
             {inkOpened && <Suspense fallback={<div className="py-12 text-center text-muted-foreground">{t('loading')}</div>}>
               <InkCoveragePage
                 key={inkKey}
-                onNewJob={() => setInkKey(k => k + 1)}
-                imposition={coverageImposition}
-                job={coverageJob}
+                onNewJob={() => { setHandoff(null); setInkKey(k => k + 1); }}
+                incoming={handoff}
+                imposition={coverageImposition ?? handoff?.imposition}
+                job={coverageImposition ? coverageJob : handoff?.job ?? coverageJob}
                 paperSizes={paperSizes}
                 devices={devices}
                 selectedDeviceIds={selectedDeviceIds}

@@ -8,6 +8,12 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.27 — 2026-12-30
+
+- The chosen layout goes to the colour check with one button under the proof (dk): the PDF, binding, run,
+  machine, sheet and sets come along. In the app it opens the colour tab; in Tools-Shtek it opens Colorzilla
+  (`lib/colourHandoff.ts`, `tsToColour` in Tools-Shtek's `ui/shelf.js`). The same file keeps its analysis.
+
 ## v4.26 — 2026-12-30
 
 - Fix: on a plain http address (Mars) a sheet size, a machine or a paper could not be added, and the Copy

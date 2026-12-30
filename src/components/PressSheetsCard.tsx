@@ -21,6 +21,8 @@ interface Props {
   /** 'auto' = the best layout over the selected machines. */
   machineId: string;
   bestMachine?: string;
+  /** 'auto' is the layout from the Imposition tab, which the operator may have picked. */
+  fromLayout?: boolean;
   onMachine: (id: string) => void;
   fills: SheetFill[];
   onFill: (f: SheetFill) => void;
@@ -28,7 +30,7 @@ interface Props {
   children?: ReactNode;
 }
 
-const PressSheetsCard = ({ plan, layout, machines, machineId, bestMachine, onMachine, fills, onFill, runSize, children }: Props) => {
+const PressSheetsCard = ({ plan, layout, machines, machineId, bestMachine, fromLayout, onMachine, fills, onFill, runSize, children }: Props) => {
   const { t } = useLanguage();
   const n = (v: number) => v.toLocaleString('en-US');
   const list = (p: number[]) => (p.length ? pitstopRanges(p).replace(/,/g, ', ') : '—');
@@ -44,7 +46,7 @@ const PressSheetsCard = ({ plan, layout, machines, machineId, bestMachine, onMac
           <Select value={machineId} onValueChange={onMachine}>
             <SelectTrigger id="press-machine" className="h-11"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">{bestMachine ? fillVars(t('pressMachineBest'), { dev: bestMachine }) : t('pressMachineAuto')}</SelectItem>
+              <SelectItem value="auto">{bestMachine ? fillVars(t(fromLayout ? 'pressMachineLayout' : 'pressMachineBest'), { dev: bestMachine }) : t('pressMachineAuto')}</SelectItem>
               {machines.map(m => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
             </SelectContent>
           </Select>

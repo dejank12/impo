@@ -1,3 +1,5 @@
+import { Droplets } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
 import { prodWord } from '@/lib/translations';
@@ -25,6 +27,11 @@ interface Props {
   /** Colour mode the clicks are counted in (CMYK 4, EPM 3, K 1 per side). */
   inkMode?: InkMode;
   onInkModeChange?: (m: InkMode) => void;
+  /** Sends this layout and its PDF to the colour check. */
+  onCheckColours?: () => void;
+  checkColoursLabel?: string;
+  /** False when the PDF itself is not loaded (typed size, saved job). */
+  canCheckColours?: boolean;
 }
 
 /**
@@ -32,7 +39,7 @@ interface Props {
  * where and how the job prints, then the three figures it is costed on, set
  * large in Barlow Condensed. The drawing above it is the answer; this reads it out.
  */
-const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode, chosen = false, mixedSingles = false, condition, reference = null, runnerUp = null, inkMode = 'cmyk', onInkModeChange }: Props) => {
+const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode, chosen = false, mixedSingles = false, condition, reference = null, runnerUp = null, inkMode = 'cmyk', onInkModeChange, onCheckColours, checkColoursLabel, canCheckColours = false }: Props) => {
   const { t } = useLanguage();
   if (!best && !mixed) return null;
 
@@ -131,6 +138,14 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
         />
         <Stat label={t('cmpWaste')} value={`${waste}%`} />
       </dl>
+      {onCheckColours && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" className="h-11 gap-2" onClick={onCheckColours} disabled={!canCheckColours} data-testid="check-colours">
+            <Droplets className="h-4 w-4" />{checkColoursLabel}
+          </Button>
+          {!canCheckColours && <p className="text-sm text-muted-foreground">{t('checkColoursNoPdf')}</p>}
+        </div>
+      )}
     </div>
   );
 };

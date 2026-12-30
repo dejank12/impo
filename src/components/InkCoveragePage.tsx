@@ -28,6 +28,7 @@ import { fillsFor, planPressSheets, type PressJob, type SheetFill } from '@/lib/
 import PressSheetsCard, { FILL_KEY } from './PressSheetsCard';
 import SetsConfirm from './SetsConfirm';
 import { copyText } from '@/lib/plainHttp';
+import type { ColourHandoff } from '@/lib/colourHandoff';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
 import { extractPageBox } from '@/lib/pdfBoxParser';
@@ -69,9 +70,11 @@ interface InkCoveragePageProps {
   paperSizes?: PaperSize[];
   devices?: PrintDevice[];
   selectedDeviceIds?: string[];
+  /** A layout sent from the Imposition tab: its PDF and settings are taken over. */
+  incoming?: ColourHandoff | null;
 }
 
-const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMarks: 0, runSize: 1, deviceMode: 'duplex' }, paperSizes = [], devices = [], selectedDeviceIds = [] }: InkCoveragePageProps) => {
+const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMarks: 0, runSize: 1, deviceMode: 'duplex' }, paperSizes = [], devices = [], selectedDeviceIds = [], incoming = null }: InkCoveragePageProps) => {
   const [askNew, setAskNew] = useState(false);
   const { t } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
@@ -117,6 +120,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   const [customH, setCustomH] = useState<number>(450);
   // Pages on the sheet; null = as many as fit.
   const [sheetPagesN, setSheetPagesN] = useState<number | null>(null);
+  const [pressDeviceId, setPressDeviceId] = useState('auto');
 
   const apfillRef = useRef<HTMLInputElement>(null);
   const pdfPickRef = useRef<HTMLInputElement>(null);
@@ -300,6 +304,22 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
       setImporting(null);
     }
   };
+
+  // The same file again keeps its analysis (minutes on a big book); only the layout changes.
+  useEffect(() => {
+    if (!incoming) return;
+    setBinding(incoming.binding);
+    if (papers.some(p => p.id === incoming.paperId)) setSelectedPaperId(incoming.paperId);
+    setSigOverrideA(incoming.sets.a);
+    setSigOverrideB(incoming.sets.b);
+    setSigSizesOverride(incoming.sets.sizes);
+    setTargetPaperId(null);
+    setSheetPagesN(null);
+    setPressDeviceId('auto');
+    if (pdfFileName !== incoming.fileName || pdfData?.byteLength !== incoming.bytes.byteLength)
+      void handleFile(new File([incoming.bytes], incoming.fileName, { type: 'application/pdf' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming]);
 
   const readPdf = async (file: File) => {
     const arrayBuffer = await file.arrayBuffer();
@@ -648,7 +668,6 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromTab?.binding, fromTab?.pages, fromTab?.ppp, fromTab?.offset, fromTab?.sheetName, fromTab?.deviceName, ownImpo, pdfDimensions, pdfPages, binding, devices, selectedDeviceIds, paperSizes, job]);
   // The operator may pick the machine (dk, 2026-12-30): then its own best sheet for this job.
-  const [pressDeviceId, setPressDeviceId] = useState('auto');
   const pressDevice = devices.find(d => d.id === pressDeviceId);
   const pickedImpo = useMemo(() => (pressDevice && pdfDimensions
     ? bestImpositionFor({ w: pdfDimensions.w, h: pdfDimensions.h, pages: pdfPages }, binding, [pressDevice], paperSizes, job)
@@ -1293,7 +1312,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
 
               {/* What goes through the machine: 4/4, 4/3, 4/1 … per imposed sheet (v4.24) */}
               <PressSheetsCard plan={pressPlan} layout={pressLayout}
-                machines={devices} machineId={pressDevice?.id ?? 'auto'} bestMachine={autoPressImpo?.deviceName} onMachine={setPressDeviceId}
+                machines={devices} machineId={pressDevice?.id ?? 'auto'} bestMachine={autoPressImpo?.deviceName} fromLayout={fromTab?.binding === binding} onMachine={setPressDeviceId}
                 fills={pressJob ? fillsFor(pressJob) : []}
                 onFill={setSheetFill} runSize={Math.max(1, job.runSize)}>
                 {!setsOk && setsConfirm}
