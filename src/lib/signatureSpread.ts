@@ -33,16 +33,22 @@ export function sizesValid(sizes: number[], pageCount: number): boolean {
   return (
     sizes.length > 0 &&
     sizes.every(n => n >= 4 && n % 4 === 0) &&
+    !tooDifferent(sizes) &&
     sizes.reduce((a, b) => a + b, 0) >= pageCount
   );
 }
 
 /** Why a spread was rejected, for the message under the field. */
-export type SpreadProblem = 'empty' | 'not-multiple-of-4' | 'too-few-pages';
+export type SpreadProblem = 'empty' | 'not-multiple-of-4' | 'too-different' | 'too-few-pages';
+
+/** Two sets of one book never differ by more than one folded sheet of 4 pages (dk, 2026-12-30). */
+export const MAX_SET_DIFF = 4;
+const tooDifferent = (sizes: number[]) => Math.max(...sizes) - Math.min(...sizes) > MAX_SET_DIFF;
 
 export function spreadProblem(sizes: number[], pageCount: number): SpreadProblem | null {
   if (sizes.length === 0) return 'empty';
   if (!sizes.every(n => n >= 4 && n % 4 === 0)) return 'not-multiple-of-4';
+  if (tooDifferent(sizes)) return 'too-different';
   if (sizes.reduce((a, b) => a + b, 0) < pageCount) return 'too-few-pages';
   return null;
 }
@@ -114,6 +120,23 @@ export function solveIntegerSplit(
   return null;
 }
 
+/**
+ * The set that goes with the one the operator just chose: 4 pages away from it, so changing A from
+ * 20 to 16 makes B 20 (dk, 2026-12-30). Of the two neighbours it takes the one that divides the book,
+ * really uses the chosen set and stays within the thickness limit; B is the bigger set by habit.
+ */
+export function partnerSet(total: number, chosen: number, which: 'A' | 'B', paperThickness: number, maxThickness = 2): number {
+  const up = chosen + MAX_SET_DIFF, down = chosen - MAX_SET_DIFF;
+  const order = (which === 'A' ? [up, down, chosen] : [down, up, chosen]).filter(n => n >= 4);
+  const works = (other: number) => {
+    if (other === chosen) return total % chosen === 0;
+    const s = which === 'A' ? solveIntegerSplit(total, chosen, other) : solveIntegerSplit(total, other, chosen);
+    return !!s && (which === 'A' ? s.setsA : s.setsB) > 0;
+  };
+  const fits = order.filter(works);
+  return fits.find(n => setThickness(n, paperThickness) <= maxThickness + 1e-9) ?? fits[0] ?? order[0];
+}
+
 /** Ready splits the operator can pick with one click: sets of S, the leftover spread as S + 4. */
 export function setPicks(pages: number, paperThickness: number, maxThickness = 2): number[][] {
   const total = Math.ceil(pages / 4) * 4;
@@ -133,7 +156,10 @@ export interface SignaturePlan {
   recommended: SignatureSplit;
   /** The split in force — the recommendation when the A/B pair cannot divide the book. */
   split: SignatureSplit;
-  /** The A/B pair the user asked for cannot divide the book. */
+  /** The two set sizes asked for; the one the operator did not touch follows the other. */
+  pagesA: number;
+  pagesB: number;
+  /** The A/B pair cannot divide the book, or its sets differ by more than MAX_SET_DIFF. */
   impossible: boolean;
   /** The ordered spread in force, and why. */
   spread: ResolvedSpread;
@@ -159,14 +185,23 @@ export function planSignatures(opts: {
 
   const overrideA = opts.overridePagesA ?? null;
   const overrideB = opts.overridePagesB ?? null;
+  let { pagesA, pagesB } = recommended;
+  if (overrideA !== null) {
+    pagesA = overrideA;
+    pagesB = overrideB ?? partnerSet(recommended.totalPages, overrideA, 'A', opts.paperThickness, maxThickness);
+  } else if (overrideB !== null) {
+    pagesB = overrideB;
+    pagesA = partnerSet(recommended.totalPages, overrideB, 'B', opts.paperThickness, maxThickness);
+  }
   let split = recommended;
   let impossible = false;
 
   if (overrideA !== null || overrideB !== null) {
-    const pagesA = overrideA ?? recommended.pagesA;
-    const pagesB = overrideB ?? recommended.pagesB;
-    const solution = solveIntegerSplit(recommended.totalPages, pagesA, pagesB);
-    if (solution) {
+    const solution = tooDifferent([pagesA, pagesB]) ? null : solveIntegerSplit(recommended.totalPages, pagesA, pagesB);
+    // A chosen set that the book cannot hold is refused, not quietly left out.
+    const dropped = !!solution && pagesA !== pagesB
+      && ((overrideB === null && solution.setsA === 0) || (overrideA === null && solution.setsB === 0));
+    if (solution && !dropped) {
       const thicknessA = setThickness(pagesA, opts.paperThickness);
       const thicknessB = setThickness(pagesB, opts.paperThickness);
       split = {
@@ -187,6 +222,8 @@ export function planSignatures(opts: {
   return {
     recommended,
     split,
+    pagesA,
+    pagesB,
     impossible,
     spread: resolveSpread(split, opts.sizesOverride ?? '', opts.pages),
   };

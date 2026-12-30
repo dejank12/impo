@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   expandSplit, parseSizes, sizesValid, spreadProblem, summarizeSizes,
-  setThickness, resolveSpread, solveIntegerSplit, planSignatures,
+  setThickness, resolveSpread, solveIntegerSplit, planSignatures, partnerSet, setPicks,
 } from './signatureSpread';
 import { calcSignatureSplit } from './calculations';
 import { composeSheets } from './inkAnalysis';
@@ -43,7 +43,7 @@ describe('the two rules', () => {
 
   it('accepts a spread that covers the book, counting the surplus as blanks', () => {
     expect(sizesValid([16, 16, 16, 16, 20], 84)).toBe(true);
-    expect(resolveSpread(split(), '16,16,16,16,24', 84).blanks).toBe(4);
+    expect(resolveSpread(split(), '16,16,20,20,16', 84).blanks).toBe(4);
   });
 });
 
@@ -91,11 +91,52 @@ describe('planSignatures', () => {
 
   it('lets the typed spread beat the A/B pair', () => {
     const plan = planSignatures({
-      pages: 84, paperThickness: 0.1, sizesOverride: '24, 24, 24, 12',
+      pages: 84, paperThickness: 0.1, sizesOverride: '20, 20, 24, 20',
       recommend: calcSignatureSplit,
     });
-    expect(plan.spread.sizes).toEqual([24, 24, 24, 12]);
+    expect(plan.spread.sizes).toEqual([20, 20, 24, 20]);
     expect(plan.spread.edited).toBe(true);
+  });
+});
+
+describe('two sets differ by at most 4 pages', () => {
+  const plan = (pages: number, o: { a?: number; b?: number; sizes?: string }) => planSignatures({
+    pages, paperThickness: 0.1, overridePagesA: o.a ?? null, overridePagesB: o.b ?? null, sizesOverride: o.sizes, recommend: calcSignatureSplit,
+  });
+
+  it('moves the second set when the first one changes: 20 to 16 gives 16 + 20', () => {
+    const before = plan(84, { a: 20 }), after = plan(84, { a: 16 });
+    expect([before.pagesA, before.pagesB]).toEqual([20, 24]);
+    expect([after.pagesA, after.pagesB]).toEqual([16, 20]);
+    expect(after.spread.sizes).toEqual([16, 16, 16, 16, 20]);
+  });
+
+  it('moves the first set when the second one changes', () => {
+    const p = plan(84, { b: 24 });
+    expect([p.pagesA, p.pagesB]).toEqual([20, 24]);
+    // 12 + 16 would come out as 7 x 12 and drop the chosen 16, so the partner is 20.
+    expect(plan(84, { b: 16 }).pagesA).toBe(20);
+  });
+
+  it('refuses a pair or a typed list that is further apart', () => {
+    expect(plan(84, { a: 12, b: 24 }).impossible).toBe(true);
+    const typed = plan(84, { sizes: '24, 24, 24, 12' });
+    expect(typed.spread.problem).toBe('too-different');
+    expect(typed.spread.sizes).toEqual([16, 16, 16, 16, 20]);
+  });
+
+  it('holds for every book, whichever set is changed', () => {
+    for (let pages = 8; pages <= 640; pages += 4) for (let v = 4; v <= 48; v += 4) for (const which of ['A', 'B'] as const) {
+      const other = partnerSet(pages, v, which, 0.1);
+      expect(Math.abs(other - v)).toBeLessThanOrEqual(4);
+      expect(other).toBeGreaterThanOrEqual(4);
+      const p = plan(pages, which === 'A' ? { a: v } : { b: v });
+      if (!p.impossible) {
+        expect(p.spread.sizes.reduce((x, y) => x + y, 0)).toBe(pages);
+        expect(p.spread.sizes).toContain(v);
+      }
+      for (const pick of setPicks(pages, 0.1)) expect(Math.max(...pick) - Math.min(...pick)).toBeLessThanOrEqual(4);
+    }
   });
 });
 

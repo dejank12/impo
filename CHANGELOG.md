@@ -8,6 +8,13 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.28 — 2026-12-30
+
+- Sewn and hardcover: two sets can differ by at most 4 pages (dk's rule). Changing one set moves the other
+  (A from 20 to 16 makes B 20) to the neighbour that divides the book (`partnerSet`). A typed list or a saved
+  pair that breaks the rule is refused with the reason, and the suggested pairs keep to it. Changing a set
+  size now also clears a typed list, which used to hide the change.
+
 ## v4.27 — 2026-12-30
 
 - The chosen layout goes to the colour check with one button under the proof (dk): the PDF, binding, run,

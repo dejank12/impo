@@ -11,9 +11,11 @@ interface NumberInputProps {
   step?: number;
   label?: string;
   unit?: string;
+  /** Typed values go to the nearest step as well (whole folded sheets, for one). */
+  snap?: boolean;
 }
 
-const NumberInput = ({ value, onChange, min = 0, max = 100, step = 1, label, unit = 'mm' }: NumberInputProps) => {
+const NumberInput = ({ value, onChange, min = 0, max = 100, step = 1, label, unit = 'mm', snap = false }: NumberInputProps) => {
   // Keep a local string draft so users can clear the field, type "0.", or type
   // decimals mid-entry without every keystroke being clamped/parsed.
   const [draft, setDraft] = useState<string>(String(value));
@@ -21,7 +23,7 @@ const NumberInput = ({ value, onChange, min = 0, max = 100, step = 1, label, uni
     setDraft(String(value));
   }, [value]);
 
-  const clamp = (v: number) => Math.max(min, Math.min(max, v));
+  const clamp = (v: number) => Math.max(min, Math.min(max, snap ? Math.round(v / step) * step : v));
   const dec = () => {
     const next = clamp(value - step);
     setDraft(String(next));

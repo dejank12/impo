@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import NumberInput from '@/components/NumberInput';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { SignatureSplit } from '@/lib/types';
-import { expandSplit, parseSizes, planSignatures, setThickness, solveIntegerSplit, summarizeSizes } from '@/lib/signatureSpread';
+import { expandSplit, MAX_SET_DIFF, parseSizes, planSignatures, setThickness, solveIntegerSplit, summarizeSizes } from '@/lib/signatureSpread';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 interface SignatureSectionProps {
@@ -30,7 +30,7 @@ function findAlternatives(total: number, currentA: number, currentB: number, pap
   for (const a of sizes) {
     for (const b of sizes) {
       if (a === currentA && b === currentB) continue;
-      if (b < a) continue; // avoid duplicates
+      if (b < a || b - a > MAX_SET_DIFF) continue; // no duplicates, no uneven pairs
       const thicknessA = (a / 4) * 2 * paperThickness;
       const thicknessB = (b / 4) * 2 * paperThickness;
       if (thicknessA > maxThickness || thicknessB > maxThickness) continue;
@@ -71,8 +71,9 @@ const SignatureSection = ({
   );
 
   const recommended = plan.recommended;
-  const pagesA = overridePagesA ?? recommended.pagesA;
-  const pagesB = overridePagesB ?? recommended.pagesB;
+  const { pagesA, pagesB } = plan;
+  // One set is changed, the other follows (dk, 2026-12-30); a typed list would hide the change, so it goes.
+  const pickPair = (a: number | null, b: number | null) => { onOverrideA(a); onOverrideB(b); onSizesOverride(''); };
   const impossible = plan.impossible;
 
   const alternatives = useMemo(
@@ -113,7 +114,8 @@ const SignatureSection = ({
             <Alert variant="destructive" className="py-2">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
-                {t('cannotSplit')} {recommended.totalPages} {t('pages')} {t('pagesIntoSetsOf')} {pagesA} {t('and')} {pagesB}
+                {Math.abs(pagesA - pagesB) > MAX_SET_DIFF && <>{t('setSpreadTooDifferent')} </>}
+                {t('cannotSplit')} {recommended.totalPages} {t('pagesIntoSetsOf')} {pagesA} {t('and')} {pagesB}
               </AlertDescription>
             </Alert>
 
@@ -128,8 +130,7 @@ const SignatureSection = ({
                     key={i}
                     className="block w-full text-left rounded-md px-3 py-2 text-sm font-mono bg-background border border-border/50 hover:border-primary/50 hover:bg-accent/50 transition-colors cursor-pointer"
                     onClick={() => {
-                      onOverrideA(alt.a === recommended.pagesA ? null : alt.a);
-                      onOverrideB(alt.b === recommended.pagesB ? null : alt.b);
+                      pickPair(alt.a, alt.b);
                     }}
                   >
                     {alt.setsA} × {alt.a}
@@ -174,23 +175,27 @@ const SignatureSection = ({
         <div className="flex flex-wrap gap-4 pt-1">
           <NumberInput
             value={pagesA}
-            onChange={v => onOverrideA(v === recommended.pagesA ? null : v)}
+            onChange={v => pickPair(v === recommended.pagesA ? null : v, null)}
             min={4}
             max={48}
             step={4}
+            snap
             label={t('setAPages')}
             unit="pg"
           />
           <NumberInput
             value={pagesB}
-            onChange={v => onOverrideB(v === recommended.pagesB ? null : v)}
+            onChange={v => pickPair(null, v === recommended.pagesB ? null : v)}
             min={4}
             max={48}
             step={4}
+            snap
             label={t('setBPages')}
             unit="pg"
           />
         </div>
+
+        <p className="text-xs text-muted-foreground">{t('setPairRule')}</p>
 
         {/* The spread itself — editable, the way ImpoZilla states it. */}
         <div className="space-y-2 pt-3 border-t border-border/50">
@@ -224,6 +229,7 @@ const SignatureSection = ({
               <AlertDescription>
                 {spread.problem === 'not-multiple-of-4'
                   ? t('setSpreadNotMultiple')
+                  : spread.problem === 'too-different' ? t('setSpreadTooDifferent')
                   : t('setSpreadTooFew')
                       .replace('{total}', String(typedTotal))
                       .replace('{pages}', String(pages))}

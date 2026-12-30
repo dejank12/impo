@@ -209,6 +209,8 @@ export const translations = {
     setSpreadEdited: 'edited',
     setSpreadBlank: 'blank',
     setSpreadThickness: 'Set thickness:',
+    setPairRule: 'Two sets can differ by at most 4 pages, so changing one moves the other.',
+    setSpreadTooDifferent: 'Sets can differ by at most 4 pages.',
     setSpreadNotMultiple: 'Every set must be a multiple of 4 — a sewn signature is folded sheets of 4 pages.',
     // v2.2 GUI
     useThis: 'Use this',
@@ -1096,6 +1098,8 @@ export const translations = {
     setSpreadEdited: 'izmenjeno',
     setSpreadBlank: 'praznih',
     setSpreadThickness: 'Debljina sveske:',
+    setPairRule: 'Dve sveske smeju da se razlikuju najviše za 4 strane, pa se uz jednu menja i druga.',
+    setSpreadTooDifferent: 'Sveske smeju da se razlikuju najviše za 4 strane.',
     setSpreadNotMultiple: 'Svaka sveska mora biti deljiva sa 4 — šivena sveska su savijeni tabaci od 4 strane.',
     // v2.2 GUI
     useThis: 'Koristi ovo',
