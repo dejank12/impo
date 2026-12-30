@@ -8,6 +8,11 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.25 — 2026-12-30
+
+- Press sheets by colours: the operator can pick the machine (dk). "Best" stays the default; a picked machine
+  uses its own best sheet for the job, on screen and in the exported report.
+
 ## v4.24 — 2026-12-30
 
 **Detektiv za boje: press sheets by colours** (dk: "app imagines imposition, and based on the colour of

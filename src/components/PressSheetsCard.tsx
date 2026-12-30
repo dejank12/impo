@@ -17,13 +17,18 @@ interface Props {
   plan: PressPlan | null;
   /** "KBA Rapida 105, 1000 × 700, 8 pages a side". */
   layout: string;
+  machines: { id: string; name: string }[];
+  /** 'auto' = the best layout over the selected machines. */
+  machineId: string;
+  bestMachine?: string;
+  onMachine: (id: string) => void;
   fills: SheetFill[];
   onFill: (f: SheetFill) => void;
   runSize: number;
   children?: ReactNode;
 }
 
-const PressSheetsCard = ({ plan, layout, fills, onFill, runSize, children }: Props) => {
+const PressSheetsCard = ({ plan, layout, machines, machineId, bestMachine, onMachine, fills, onFill, runSize, children }: Props) => {
   const { t } = useLanguage();
   const n = (v: number) => v.toLocaleString('en-US');
   const list = (p: number[]) => (p.length ? pitstopRanges(p).replace(/,/g, ', ') : '—');
@@ -32,18 +37,32 @@ const PressSheetsCard = ({ plan, layout, fills, onFill, runSize, children }: Pro
       <div className="space-y-1">
         <h3 className="text-base font-semibold">{t('pressSheetsTitle')}</h3>
         <p className="max-w-[75ch] text-sm text-muted-foreground">{t('pressSheetsLead')}</p>
-        <p className="text-sm">{layout}</p>
       </div>
-      {children}
-      {plan && (
-        <>
-          <div className="max-w-md space-y-1">
+      <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="press-machine" className="text-sm">{t('pressMachine')}</Label>
+          <Select value={machineId} onValueChange={onMachine}>
+            <SelectTrigger id="press-machine" className="h-11"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">{bestMachine ? fillVars(t('pressMachineBest'), { dev: bestMachine }) : t('pressMachineAuto')}</SelectItem>
+              {machines.map(m => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        {plan && (
+          <div className="space-y-1">
             <Label htmlFor="press-fill" className="text-sm">{t('fillLabel')}</Label>
             <Select value={plan.fill} onValueChange={v => onFill(v as SheetFill)}>
               <SelectTrigger id="press-fill" className="h-11"><SelectValue /></SelectTrigger>
               <SelectContent>{fills.map(f => <SelectItem key={f} value={f}>{t(FILL_KEY[f])}</SelectItem>)}</SelectContent>
             </Select>
           </div>
+        )}
+      </div>
+      <p className="text-sm" data-testid="press-layout">{layout}</p>
+      {children}
+      {plan && (
+        <>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>

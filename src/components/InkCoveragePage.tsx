@@ -637,7 +637,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   const impo = fromTab ?? ownImpo;
   // Press sheets by colours (v4.24). The Imposition tab's layout counts only when it was made for
   // THIS binding: pairs, spreads and singles put different pages on a sheet.
-  const pressImpo = useMemo(() => {
+  const autoPressImpo = useMemo(() => {
     if (fromTab?.binding === binding) return fromTab;
     if (!fromTab) return ownImpo;
     if (!pdfDimensions) return null;
@@ -646,8 +646,15 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
       binding, sel.length ? sel : devices, paperSizes, job);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromTab?.binding, fromTab?.pages, fromTab?.ppp, fromTab?.offset, fromTab?.sheetName, fromTab?.deviceName, ownImpo, pdfDimensions, pdfPages, binding, devices, selectedDeviceIds, paperSizes, job]);
+  // The operator may pick the machine (dk, 2026-12-30): then its own best sheet for this job.
+  const [pressDeviceId, setPressDeviceId] = useState('auto');
+  const pressDevice = devices.find(d => d.id === pressDeviceId);
+  const pickedImpo = useMemo(() => (pressDevice && pdfDimensions
+    ? bestImpositionFor({ w: pdfDimensions.w, h: pdfDimensions.h, pages: pdfPages }, binding, [pressDevice], paperSizes, job)
+    : null), [pressDevice, pdfDimensions, pdfPages, binding, paperSizes, job]);
+  const pressImpo = pressDevice ? pickedImpo : autoPressImpo;
   const [sheetFill, setSheetFill] = useState<SheetFill | undefined>(undefined);
-  useEffect(() => { setSheetFill(undefined); }, [binding, pdfData]);
+  useEffect(() => { setSheetFill(undefined); }, [binding, pdfData, pressDeviceId]);
   const pressJob: PressJob | null = pressImpo ? {
     binding, pagesPerSide: pressImpo.pages, ppp: pressImpo.ppp ?? 1, offset: !!pressImpo.offset,
     duplex: job.deviceMode === 'duplex', runSize: job.runSize, signatureSizes: sigSizes ?? undefined,
@@ -655,7 +662,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   const pressPlan = pageResults && pressJob && setsOk ? planPressSheets(pageResults, pressJob, sheetFill) : null;
   const pressLayout = pressImpo ? fillVars(t('pressLayout'), {
     dev: pressImpo.deviceName, w: Math.round(pressImpo.sheetW), h: Math.round(pressImpo.sheetH), n: pressImpo.pages,
-  }) : t('pressNoLayout');
+  }) : pressDevice ? fillVars(t('pressNoFit'), { dev: pressDevice.name }) : t('pressNoLayout');
   const sheetId = targetPaperId === 'imposition' && !impo ? (largestPaperId ?? 'custom')
     : targetPaperId ?? (impo ? 'imposition' : largestPaperId ?? 'custom');
   const targetSheet = useMemo(() => {
@@ -1284,7 +1291,9 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
               </div>
 
               {/* What goes through the machine: 4/4, 4/3, 4/1 … per imposed sheet (v4.24) */}
-              <PressSheetsCard plan={pressPlan} layout={pressLayout} fills={pressJob ? fillsFor(pressJob) : []}
+              <PressSheetsCard plan={pressPlan} layout={pressLayout}
+                machines={devices} machineId={pressDevice?.id ?? 'auto'} bestMachine={autoPressImpo?.deviceName} onMachine={setPressDeviceId}
+                fills={pressJob ? fillsFor(pressJob) : []}
                 onFill={setSheetFill} runSize={Math.max(1, job.runSize)}>
                 {!setsOk && setsConfirm}
               </PressSheetsCard>
