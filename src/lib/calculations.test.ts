@@ -801,10 +801,18 @@ describe('runSheets — rounds of the set, by binding (v4.17)', () => {
   it('rounds not allowed = the per-copy count', () => {
     expect(runSheets(4, 2, 100, 500, 2, false)).toEqual({ sheets: 3500, method: 'collate', setSheets: 7, repeats: 500 });
   });
-  it('the binding decides: meki, spirala, slobodan in rounds; sivenje, tvrdi, klamovanje and offset per copy', () => {
-    expect((['perfect', 'free-bind', 'spiral'] as const).map(b => countsInRounds(b, false))).toEqual([true, true, true]);
-    expect((['perfect-sawing', 'hardcover', 'saddle-stitch'] as const).map(b => countsInRounds(b, false))).toEqual([false, false, false]);
-    expect(countsInRounds('perfect', true)).toBe(false);
+  it('digital runs in rounds for every binding, folded work on offset per copy', () => {
+    for (const b of ['perfect', 'perfect-sawing', 'hardcover', 'saddle-stitch', 'free-bind', 'spiral', 'cut-flat'] as const)
+      expect(countsInRounds(b, false)).toBe(true);
+    for (const b of ['perfect', 'perfect-sawing', 'hardcover', 'saddle-stitch'] as const) expect(countsInRounds(b, true)).toBe(false);
+  });
+  it("dk's sewn book on the Indigo: 628 pp, 4 spreads a face, 500 copies = 157 x 125 (v4.29)", () => {
+    expect(runSheets(4, 2, 628, 500, 2, countsInRounds('perfect-sawing', false))).toEqual({ sheets: 19625, method: 'rounds', setSheets: 157, repeats: 125 });
+    expect(runSheets(4, 2, 628, 500, 2, countsInRounds('perfect-sawing', true)).sheets).toBe(20000);
+  });
+  it('the same number of sheets either way: the same pages on every place', () => {
+    expect(runSheets(4, 2, 640, 500, 2, true)).toEqual({ sheets: 20000, method: 'rounds', setSheets: 160, repeats: 125 });
+    expect(runSheets(1, 2, 640, 500, 2, true).method).toBe('collate');
   });
   it('never needs more sheets than the per-copy count', () => {
     for (const n of [1, 2, 3, 4, 6, 8, 10, 16]) for (const p of [1, 2, 7, 13, 48, 200]) for (const r of [1, 3, 50, 500]) for (const s of [1, 2]) for (const ppp of [1, 2])
@@ -832,8 +840,9 @@ describe('bestPerSheet — the table picks what the strip picks (v4.18)', () => 
   it('the same sheets: pairs still win the tie', () => {
     expect(bestPerSheet([singles, pairs], 16, 500, 2, 'perfect')[0].singles).toBeUndefined();
   });
-  it('per-copy bindings keep the pairs', () => {
-    expect(bestPerSheet([singles, pairs], 13, 500, 2, 'perfect-sawing')[0].singles).toBeUndefined();
+  it('work counted per copy (folded, on offset) keeps the pairs', () => {
+    const press = { ...dev, kind: 'offset' } as ImpositionResult['device'];
+    expect(bestPerSheet([singles, pairs].map(r => ({ ...r, device: press })), 13, 500, 2, 'perfect-sawing')[0].singles).toBeUndefined();
   });
 });
 

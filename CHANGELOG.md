@@ -8,6 +8,14 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.29 — 2026-12-30
+
+- Digital machines: šivenje, tvrdi povez and klamovanje now carry the same pages on every place of the sheet,
+  like the other bindings (dk: a 628-page book, 4 spreads a side, is 157 sheets × 125 for 500 copies, not
+  40 × 500). This changes the sheet and click counts of the Imposition tab and the starting choice of "Šta je
+  na tabaku" in the colour check. Different pages are still used when they need fewer sheets (very short runs);
+  on a tie the same pages win. Offset is unchanged.
+
 ## v4.28 — 2026-12-30
 
 - Sewn and hardcover: two sets can differ by at most 4 pages (dk's rule). Changing one set moves the other

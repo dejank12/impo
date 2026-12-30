@@ -935,15 +935,17 @@ export function getBestResults(results: ImpositionResult[]): ImpositionResult[] 
  *    dk's calendar: 13 pp one-sided, 10 up, 500 copies → 13 × 50 = 650, not 2 × 500 = 1000.
  * Which one is the BINDING's call (dk, same day): meki povez, spirala and slobodan povez are
  * cut and stacked, so they run in rounds — pairs included (100 pp, 4 pairs a face, two-sided,
- * 500 copies: 25 sheets give 4 books, 125 rounds = 3125, not 7 × 500 = 3500). Šivenje, tvrdi
- * povez and klamovanje are folded signatures and keep the per-copy count. Offset counts per copy
- * too, except flat work whose rounds need no more plate sets than the per-copy sheets do: a
+ * 500 copies: 25 sheets give 4 books, 125 rounds = 3125, not 7 × 500 = 3500). On a digital
+ * machine šivenje, tvrdi povez and klamovanje do the same with their 4-page spreads (dk,
+ * 2026-12-30: 628 pp, 4 spreads a face = 157 sheets x 125, not 40 x 500). Offset counts per copy,
+ * except flat work whose rounds need no more plate sets than the per-copy sheets do: a
  * one-leaf job 9 up is the same page nine times, 500 copies = 56 sheets, not 500 (v4.21).
- * Rounds are taken only when they need fewer sheets.
+ * Rounds are taken when they need no more sheets: on a tie the digital sheet still carries the
+ * same pages on every place.
  */
 export type Rounds = boolean | 'same-plates';
 export const countsInRounds = (binding: BindingType, offset: boolean): Rounds =>
-  offset ? (isFlatWork(binding) ? 'same-plates' : false) : binding === 'perfect' || isFlatWork(binding);
+  offset ? (isFlatWork(binding) ? 'same-plates' : false) : true;
 export interface RunSheets { sheets: number; method: 'collate' | 'rounds'; setSheets: number; repeats: number; }
 export function runSheets(productions: number, ppp: number, pdfPages: number, runSize: number, sides: number, rounds: Rounds): RunSheets {
   const perSheet = productions * ppp * sides;
@@ -954,7 +956,8 @@ export function runSheets(productions: number, ppp: number, pdfPages: number, ru
   const setSheets = Math.ceil(pdfPages / (ppp * sides));
   if (rounds === 'same-plates' && setSheets > perCopy) return collate;
   const repeats = Math.ceil(runSize / productions);
-  return setSheets * repeats < collate.sheets ? { sheets: setSheets * repeats, method: 'rounds', setSheets, repeats } : collate;
+  const tie = rounds === true && productions > 1 && setSheets * repeats === collate.sheets;
+  return tie || setSheets * repeats < collate.sheets ? { sheets: setSheets * repeats, method: 'rounds', setSheets, repeats } : collate;
 }
 
 /** Whole sheets one run needs on this result (see `runSheets`). Without a binding the

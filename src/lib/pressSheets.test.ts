@@ -62,6 +62,15 @@ describe('planPressSheets', () => {
       planPressSheets(book(32), job({ binding: 'hardcover', ppp: 2, pagesPerSide: 4, signatureSizes }))!.sheets[0];
     expect(at([16, 16]).front).not.toEqual(at([32]).front);
   });
+  it('folded work on digital opens with the same pages on every place, on offset with different ones (v4.29)', () => {
+    for (const binding of ['perfect-sawing', 'hardcover', 'saddle-stitch'] as const) {
+      const j = { binding, ppp: 2, pagesPerSide: 8, duplex: true, runSize: 500, signatureSizes: binding === 'saddle-stitch' ? undefined : [...Array(38).fill(16), 20] };
+      const digital = planPressSheets(book(628), job({ ...j, offset: false }))!;
+      expect([digital.fill, digital.sheets.length, digital.repeats]).toEqual(['same', 157, 125]);
+      expect(digital.groups.reduce((a, g) => a + g.sheets.length, 0)).toBe(157);
+      expect(planPressSheets(book(628), job({ ...j, offset: true }))!.fill).toBe('order');
+    }
+  });
   it('padding prints nothing, one-sided work has no back', () => {
     expect(planPressSheets(book(9), job({}), 'order')!.sheets[1]).toMatchObject({ front: [9], back: [], label: '1/0' });
     expect(labels(planPressSheets(book(8), job({ duplex: false }), 'order'))).toEqual(['1/0', '1/0']);
