@@ -114,6 +114,20 @@ export function solveIntegerSplit(
   return null;
 }
 
+/** Ready splits the operator can pick with one click: sets of S, the leftover spread as S + 4. */
+export function setPicks(pages: number, paperThickness: number, maxThickness = 2): number[][] {
+  const total = Math.ceil(pages / 4) * 4;
+  const out = new Map<string, number[]>();
+  for (const s of [8, 12, 16, 20, 24, 32]) {
+    if (s > total) continue;
+    const sol = solveIntegerSplit(total, s, s + 4);
+    if (!sol) continue;
+    const sizes = [...Array(sol.setsA).fill(s), ...Array(sol.setsB).fill(s + 4)];
+    if (setThickness(Math.max(...sizes), paperThickness) <= maxThickness) out.set(sizes.join(','), sizes);
+  }
+  return [...out.values()];
+}
+
 export interface SignaturePlan {
   /** The recommendation, before any override. */
   recommended: SignatureSplit;

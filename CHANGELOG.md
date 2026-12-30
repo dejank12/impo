@@ -8,6 +8,20 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.24 — 2026-12-30
+
+**Detektiv za boje: press sheets by colours** (dk: "app imagines imposition, and based on the colour of
+each page and its position in the imposed sheets gives the number of each type of sheet"). A new section
+and a new table in the exported report: how many imposed sheets are 4/4, 4/3, 4/2, 4/1, 1/1 …, which inks,
+which sheets, and the count for the run. `lib/pressSheets.ts` puts every page on its sheet and side; the
+number of sheets is the Imposition tab's own (`runSheets`, pinned by a test). What is on the sheet can be
+changed: the same pages on every place, cut and stack, or page order.
+
+**Sewn and hardcover: the set sizes must be picked or confirmed** before the press sheets are counted and
+before the report is exported. The COLOR / BW split warns while they are not.
+
+The older 4/4 · 4/1 · 1/1 section counts sheets of the BOOK, so it is now called "Listovi knjige".
+
 ## v4.23 — 2026-12-29
 
 - Clearer descriptions for two bindings that count the same but are different products (dk: "i dont get it").

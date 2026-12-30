@@ -24,13 +24,16 @@ import { sheetCoverage, pagesThatFit, samePage, HP_MAX_SHEET, type CoverageImpos
 import SheetCoverageCard from './SheetCoverageCard';
 import { bestImpositionFor, type BestImpositionJob } from '@/lib/bestImposition';
 import { planSignatures } from '@/lib/signatureSpread';
+import { fillsFor, planPressSheets, type PressJob, type SheetFill } from '@/lib/pressSheets';
+import PressSheetsCard, { FILL_KEY } from './PressSheetsCard';
+import SetsConfirm from './SetsConfirm';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
 import { extractPageBox } from '@/lib/pdfBoxParser';
 import { calcSignatureSplit } from '@/lib/calculations';
 import { defaultPapers } from '@/lib/defaultData';
 import { splitPdfByColor, exportAnalysisPdf, downloadBlob, plainName } from '@/lib/colorWhispererExport';
-import { checkColorSplit, verifySplitOutput, fillVars } from '@/lib/exportGuard';
+import { checkColorSplit, verifySplitOutput, fillVars, type GuardIssue } from '@/lib/exportGuard';
 import { toast } from 'sonner';
 import { useExportGuard } from './ExportGuardDialog';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -179,7 +182,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   // The signature spread in BOOK ORDER — the same resolution the panel shows,
   // so what is drawn and what is composed can never disagree. Order matters:
   // it decides which pages land in which signature.
-  const sigSizes = useMemo(() => {
+  const sigPlan = useMemo(() => {
     if (!showSignature || !selectedPaper || effectivePageCount === 0) return null;
     return planSignatures({
       pages: effectivePageCount,
@@ -188,8 +191,23 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
       overridePagesB: sigOverrideB,
       sizesOverride: sigSizesOverride,
       recommend: calcSignatureSplit,
-    }).spread.sizes;
+    });
   }, [effectivePageCount, selectedPaper, showSignature, sigOverrideA, sigOverrideB, sigSizesOverride]);
+  const sigSizes = sigPlan?.spread.sizes ?? null;
+  // Sewn work: nothing is counted by a suggested split until the operator picks or confirms it
+  // (dk, 2026-12-30). The key holds the file, so new sizes or a new file ask again.
+  const [confirmedSets, setConfirmedSets] = useState('');
+  const setsKey = (sizes: number[]) => `${pdfFileName}|${apfillFileName}|${effectivePageCount}|${sizes.join(',')}`;
+  const setsBlocked = !!sigPlan && (sigPlan.impossible || !!sigPlan.spread.problem);
+  const setsOk = !showSignature || (!!sigSizes && !setsBlocked && confirmedSets === setsKey(sigSizes));
+  const confirmSets = (sizes: number[]) => {
+    if (sizes.join(',') !== sigSizes?.join(',')) { setSigOverrideA(null); setSigOverrideB(null); setSigSizesOverride(sizes.join(', ')); }
+    setConfirmedSets(setsKey(sizes));
+  };
+  const setsConfirm = showSignature && sigSizes && selectedPaper && (
+    <SetsConfirm sizes={sigSizes} pages={effectivePageCount} paperThickness={selectedPaper.thickness}
+      confirmed={setsOk} blocked={setsBlocked} onConfirm={confirmSets} />
+  );
 
   // Instant per-page classification straight from APFill rows.
   // Doesn't require a PDF to be loaded.
@@ -617,6 +635,27 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
       binding, sel.length ? sel : devices, paperSizes, job);
   }, [fromTab, pdfDimensions, pdfPages, binding, devices, selectedDeviceIds, paperSizes, job.bleed, job.cutMarks, job.runSize, job.deviceMode]);
   const impo = fromTab ?? ownImpo;
+  // Press sheets by colours (v4.24). The Imposition tab's layout counts only when it was made for
+  // THIS binding: pairs, spreads and singles put different pages on a sheet.
+  const pressImpo = useMemo(() => {
+    if (fromTab?.binding === binding) return fromTab;
+    if (!fromTab) return ownImpo;
+    if (!pdfDimensions) return null;
+    const sel = devices.filter(d => selectedDeviceIds.includes(d.id));
+    return bestImpositionFor({ w: pdfDimensions.w, h: pdfDimensions.h, pages: pdfPages },
+      binding, sel.length ? sel : devices, paperSizes, job);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromTab?.binding, fromTab?.pages, fromTab?.ppp, fromTab?.offset, fromTab?.sheetName, fromTab?.deviceName, ownImpo, pdfDimensions, pdfPages, binding, devices, selectedDeviceIds, paperSizes, job]);
+  const [sheetFill, setSheetFill] = useState<SheetFill | undefined>(undefined);
+  useEffect(() => { setSheetFill(undefined); }, [binding, pdfData]);
+  const pressJob: PressJob | null = pressImpo ? {
+    binding, pagesPerSide: pressImpo.pages, ppp: pressImpo.ppp ?? 1, offset: !!pressImpo.offset,
+    duplex: job.deviceMode === 'duplex', runSize: job.runSize, signatureSizes: sigSizes ?? undefined,
+  } : null;
+  const pressPlan = pageResults && pressJob && setsOk ? planPressSheets(pageResults, pressJob, sheetFill) : null;
+  const pressLayout = pressImpo ? fillVars(t('pressLayout'), {
+    dev: pressImpo.deviceName, w: Math.round(pressImpo.sheetW), h: Math.round(pressImpo.sheetH), n: pressImpo.pages,
+  }) : t('pressNoLayout');
   const sheetId = targetPaperId === 'imposition' && !impo ? (largestPaperId ?? 'custom')
     : targetPaperId ?? (impo ? 'imposition' : largestPaperId ?? 'custom');
   const targetSheet = useMemo(() => {
@@ -696,7 +735,9 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
   // Guard rails (v2.0): the split is checked before pdf-lib runs AND on the
   // bytes it produced; the report is checked against the same lists the
   // screen shows. See src/lib/exportGuard.ts.
-  const splitIssues = (texts?: { color: string; bw: string }) => checkColorSplit({
+  const splitIssues = (texts?: { color: string; bw: string }): GuardIssue[] => [
+    ...(setsOk ? [] : [{ level: 'warn' as const, key: 'guardSetsUnconfirmed' as const, vars: { sets: (sigSizes ?? []).join(' + ') } }]),
+    ...checkColorSplit({
     documentPages: pdfPages,
     analysedPages: pageResults?.map(p => p.pageNumber) ?? [],
     sheets: sheetResults ?? [],
@@ -705,7 +746,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
     bwPages: bwSheetPages,
     colorPagesText: texts?.color,
     bwPagesText: texts?.bw,
-  });
+  })];
 
   // Both halves at once into a folder the operator picks (dk, 2026-12-10):
   // one click instead of two downloads that land in Downloads. A sheet is K
@@ -1168,6 +1209,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                     sizesOverride={sigSizesOverride}
                     onSizesOverride={setSigSizesOverride}
                   />
+                  {setsConfirm}
                 </section>
               )}
             </>
@@ -1240,6 +1282,12 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                         on: kStory.onK, k: kStory.k, pages: pitstopRanges(kStory.stranded), sheets: pitstopRanges(kStory.sheets) })}</p>)}
                 </div>
               </div>
+
+              {/* What goes through the machine: 4/4, 4/3, 4/1 … per imposed sheet (v4.24) */}
+              <PressSheetsCard plan={pressPlan} layout={pressLayout} fills={pressJob ? fillsFor(pressJob) : []}
+                onFill={setSheetFill} runSize={Math.max(1, job.runSize)}>
+                {!setsOk && setsConfirm}
+              </PressSheetsCard>
 
               {/* For press (v4.7, reworked v4.11): RGB to CMYK, a page list to gray. Only inside Tools-Shtek. */}
               {press && pdfData && (
@@ -1528,6 +1576,15 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                             : undefined,
                         };
                       }),
+                      pressSheets: pressPlan ? {
+                        layout: pressLayout, fill: t(FILL_KEY[pressPlan.fill]), runSize: Math.max(1, job.runSize),
+                        different: pressPlan.sheets.length, repeats: pressPlan.repeats,
+                        rows: pressPlan.groups.map(g => ({
+                          label: g.label, count: g.sheets.length, run: g.run, inks: g.inks.join(', '),
+                          sheets: formatNumberRanges(g.sheets.map(s => s.no)),
+                          pages: formatNumberRanges(g.sheets.flatMap(s => [...s.front, ...s.back])),
+                        })),
+                      } : null,
                       coverage,
                       sheetCoverage: onSheetCov && onHpCov && targetSheet && pdfDimensions ? {
                         page: { w: pdfDimensions.w, h: pdfDimensions.h },
@@ -1548,13 +1605,15 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
                     }
                     }, fillVars(t('guardOkAnalysis'), { n: colorSheetPages.length + bwSheetPages.length }));
                   }}
-                  disabled={exporting !== null}
+                  disabled={exporting !== null || !setsOk}
+                  data-testid="export-report"
                 >
                   {exporting === 'report'
                     ? <Loader2 className="h-4 w-4 animate-spin" />
                     : <FileDown className="h-4 w-4" />}
                   {exporting === 'report' ? t('exportPreparing') : t('exportAnalysisPdf')}
                 </Button>
+                {!setsOk && <p className="self-center text-sm text-muted-foreground">{t('setsExportHint')}</p>}
               </div>
               <div className="space-y-3">
                 <div className="rounded-lg border border-primary/30 bg-primary/5 p-4">

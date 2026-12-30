@@ -48,5 +48,6 @@ export function bestImpositionFor(
     sheetW: best.paper.width, sheetH: best.paper.height, pages: resultPages(best),
     ...(onHp.length ? { hpPages: Math.max(...onHp) } : {}),
     pageW: page.w, pageH: page.h,
+    binding, ppp: best.pagesPerProduction ?? ppp, offset: best.device.kind === 'offset',
   };
 }

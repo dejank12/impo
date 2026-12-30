@@ -5,6 +5,7 @@
 // sheet, 750 × 530 mm, whatever sheet the job ran on, so the same ink is also
 // quoted against that.
 import type { Cmyk } from './coverageSummary';
+import type { BindingType } from './types';
 
 export const HP_MAX_SHEET = { w: 750, h: 530 } as const;
 const FIT_TOLERANCE_MM = 0.5;
@@ -25,6 +26,11 @@ export interface CoverageImposition {
   /** The trim it was calculated for, to tell whether it is the same job. */
   pageW: number;
   pageH: number;
+  /** What the press sheets need (v4.24): the binding it was calculated for, pages
+   *  one production carries on a side, and whether the machine is offset. */
+  binding?: BindingType;
+  ppp?: number;
+  offset?: boolean;
 }
 
 /** The sheet IS HP's reference sheet (either way round). */

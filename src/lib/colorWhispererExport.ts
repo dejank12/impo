@@ -109,6 +109,11 @@ interface AnalysisData {
   insertionString: string;
   /** 4/4 · 4/1 · 1/1 groups, in press order (v2.6). */
   sides: SidesRow[];
+  /** Imposed sheets by number of colours, as on screen (v4.24). */
+  pressSheets?: {
+    layout: string; fill: string; runSize: number; different: number; repeats: number;
+    rows: { label: string; count: number; run: number; inks: string; sheets: string; pages: string }[];
+  } | null;
   /** Ink coverage — the same figures as the screen (summariseCoverage). */
   coverage?: CoverageSummary | null;
   /** Coverage carried to the operator's sheet and to HP's 750 x 530 (same as the screen). */
@@ -267,6 +272,46 @@ export async function exportAnalysisPdf(data: AnalysisData) {
     text(tile.k, x + tw / 2, y + 15.5, { align: 'center' });
   });
   y += 25;
+
+  // ── Press sheets by colours ───────────────────────────────────────────
+  const ps = data.pressSheets;
+  if (ps) {
+    const num = (v: number) => v.toLocaleString('en-US');
+    section(t('pressSheetsTitle'), RED);
+    style('normal', 9.5); text(ps.layout, M, y); y += 4.5;
+    style('normal', 8.5, MUTED); text(`${t('fillLabel')}: ${ps.fill}`, M, y); y += 6.5;
+    // colours | different (right) | run (right) | inks | sheets | pages
+    const x = [M + 2.5, M + 38, M + 68, M + 73, M + 98, M + 132];
+    const head = () => {
+      fill(GREY_SOFT); doc.rect(M, y - 4, CW, 6.5, 'F');
+      style('bold', 8, MUTED);
+      text(t('pressColColours'), x[0], y);
+      text(t('pressColDifferent'), x[1], y, { align: 'right' });
+      text(t('pressColRun').replace('{n}', num(ps.runSize)), x[2], y, { align: 'right' });
+      text(t('pressColInks'), x[3], y); text(t('pressColWhich'), x[4], y); text(t('reportPages'), x[5], y);
+      y += 7.5;
+    };
+    ensure(20); head();
+    for (const r of ps.rows) {
+      style('normal', 8.5);
+      const cells = [wrap(r.inks, x[4] - x[3] - 2), wrap(r.sheets, x[5] - x[4] - 2), wrap(r.pages, M + CW - x[5] - 1)];
+      const h = Math.max(...cells.map(c => c.length)) * lineH(8.5) + 3;
+      if (y + h > H - FOOT) { doc.addPage(); y = M + 4; head(); }
+      style('bold', 11); text(r.label, x[0], y);
+      style('bold', 10); text(num(r.count), x[1], y, { align: 'right' });
+      style('normal', 9.5); text(num(r.run), x[2], y, { align: 'right' });
+      style('normal', 8.5); cells.forEach((c, i) => doc.text(c, x[3 + i], y));
+      y += h;
+      draw(LINE); doc.setLineWidth(0.2); doc.line(M, y - 3.6, W - M, y - 3.6);
+      y += 1.2;
+    }
+    ensure(8);
+    style('bold', 9.5); text(t('reportTotal'), x[0], y);
+    text(num(ps.different), x[1], y, { align: 'right' });
+    text(num(ps.different * ps.repeats), x[2], y, { align: 'right' });
+    style('normal', 8.5, MUTED); text(`${num(ps.different)} × ${num(ps.repeats)} = ${num(ps.different * ps.repeats)}`, x[3], y);
+    y += 6;
+  }
 
   // ── Sheet sides table ─────────────────────────────────────────────────
   if (data.sides.length) {

@@ -19,6 +19,11 @@
 > coverage against it). Imposition type is ignored on purpose (dk). EPM per pixel in
 > `measureCmykSamples`: min(100,C+K)+min(100,M+K)+min(100,Y+K) (GAMA workbook); neutral page → 3 × K.
 
+> **Press sheets by colours (v4.24)**: `lib/pressSheets.ts` + `PressSheetsCard`. NOT `sheetSides.ts`,
+> which is about book leaves. Page order per fill ('same' / 'stack' / 'order') is explained in the file
+> header; the default fill must keep `sheets × repeats` equal to `runSheets` (test). Sewn / hardcover:
+> `setsOk` in `InkCoveragePage` gates the card and the report until the operator confirms the sets.
+
 # CLAUDE.md — Imposinator Easy (fork)
 
 > **This is the EASY FORK** (v3.0+, 2026-11-25), at `D:\My-Claude-Apps\birograf\imposinator-easy`.

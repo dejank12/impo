@@ -488,14 +488,16 @@ const Index = () => {
     if (!pdfInfo) return null;
     // What the Indigo itself gets on 750 x 530, for the HP row.
     const onHp = allBlockResults.filter(r => isHpMaxSheet(r.paper.width, r.paper.height)).map(resultPages);
-    const base = { pageW: pdfInfo.width, pageH: pdfInfo.height, ...(onHp.length ? { hpPages: Math.max(...onHp) } : {}) };
+    const base = { binding, pageW: pdfInfo.width, pageH: pdfInfo.height, ...(onHp.length ? { hpPages: Math.max(...onHp) } : {}) };
     if (packing?.mixed && mixedBlockResult) {
       const m = mixedBlockResult;
       return { ...base, deviceName: m.device.name, sheetName: m.paper.name, sheetW: m.paper.width, sheetH: m.paper.height,
-        pages: m.totalPagesPerSheet * (packing.singles ? 1 : pagesPerProduction(binding)) };
+        pages: m.totalPagesPerSheet * (packing.singles ? 1 : pagesPerProduction(binding)),
+        ppp: packing.singles ? 1 : pagesPerProduction(binding), offset: m.device.kind === 'offset' };
     }
     const r = blockResults[0];
-    return r ? { ...base, deviceName: r.device.name, sheetName: r.paper.name, sheetW: r.paper.width, sheetH: r.paper.height, pages: resultPages(r) } : null;
+    return r ? { ...base, deviceName: r.device.name, sheetName: r.paper.name, sheetW: r.paper.width, sheetH: r.paper.height, pages: resultPages(r),
+      ppp: r.pagesPerProduction ?? 1, offset: r.device.kind === 'offset' } : null;
   })();
   const coverageJob = useMemo(() => ({ bleed, cutMarks, runSize, deviceMode }), [bleed, cutMarks, runSize, deviceMode]);
   const layoutBlock = (packing?.singles || bestIsSingles) ? singlesBlock : null;
