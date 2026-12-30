@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PrintDevice, PaperSize, DeviceMode } from '@/lib/types';
+import { newId } from '@/lib/plainHttp';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { resolveDeviceMode } from '@/lib/calculations';
@@ -58,7 +59,7 @@ const DeviceSelector = ({
 
   const addDigitalDevice = () => {
     if (!newDigital.name) return;
-    const d: PrintDevice = { ...newDigital, id: crypto.randomUUID(), kind: 'digital' };
+    const d: PrintDevice = { ...newDigital, id: newId(), kind: 'digital' };
     onDevicesChange([...devices, d]);
     setNewDigital({ name: '', shortSideMargin: 4, longSideMargin: 4 });
   };
@@ -66,7 +67,7 @@ const DeviceSelector = ({
   const addOffsetDevice = () => {
     if (!newOffset.name) return;
     const d: PrintDevice = {
-      id: crypto.randomUUID(),
+      id: newId(),
       kind: 'offset',
       name: newOffset.name,
       shortSideMargin: 0,
@@ -118,10 +119,11 @@ const DeviceSelector = ({
   };
 
   const addPaperSize = () => {
-    if (!newPaper.name || !paperDeviceId) return;
+    if (!paperDeviceId || !(newPaper.width > 0 && newPaper.height > 0)) return;
     onPaperSizesChange([...paperSizes, {
       ...newPaper,
-      id: crypto.randomUUID(),
+      name: newPaper.name.trim() || `${newPaper.width} x ${newPaper.height}`,
+      id: newId(),
       deviceId: paperDeviceId,
     }]);
     setNewPaper({ name: '', width: 320, height: 450 });
@@ -504,10 +506,10 @@ const DeviceSelector = ({
             </TableBody>
           </Table>
           <div className="flex gap-2 mt-4">
-            <Input placeholder={t('name')} className="flex-1" value={newPaper.name} onChange={e => setNewPaper(p => ({ ...p, name: e.target.value }))} />
+            <Input placeholder={`${newPaper.width} x ${newPaper.height}`} aria-label={t('name')} className="flex-1" value={newPaper.name} onChange={e => setNewPaper(p => ({ ...p, name: e.target.value }))} />
             <Input type="number" placeholder={t('width')} className="w-20" value={newPaper.width} onChange={e => setNewPaper(p => ({ ...p, width: +e.target.value }))} />
             <Input type="number" placeholder={t('height')} className="w-20" value={newPaper.height} onChange={e => setNewPaper(p => ({ ...p, height: +e.target.value }))} />
-            <Button onClick={addPaperSize} size="icon"><Plus className="h-4 w-4" /></Button>
+            <Button onClick={addPaperSize} size="icon" aria-label={t('addPaperSize')} data-testid="add-paper-size"><Plus className="h-4 w-4" /></Button>
           </div>
         </DialogContent>
       </Dialog>

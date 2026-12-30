@@ -1,3 +1,4 @@
+import { newId } from '@/lib/plainHttp';
 import { useState, useMemo } from 'react';
 import { Settings, Plus, Trash2, Pencil, Check, X, Search, AlertTriangle, ChevronDown, RotateCcw } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -138,7 +139,7 @@ const PaperSelector = ({ papers, onPapersChange, selectedPaperId, onSelectedPape
 
   const addPaper = () => {
     if (!newPaper.name) return;
-    onPapersChange([...papers, { ...newPaper, id: crypto.randomUUID() }]);
+    onPapersChange([...papers, { ...newPaper, id: newId() }]);
     setNewPaper({ name: '', manufacturer: '', weight: 80, thickness: 0.1, deviceIds: [] });
   };
 

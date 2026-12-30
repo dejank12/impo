@@ -8,6 +8,13 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.26 — 2026-12-30
+
+- Fix: on a plain http address (Mars) a sheet size, a machine or a paper could not be added, and the Copy
+  buttons said "copied" without copying: the browser offers `crypto.randomUUID` and the clipboard only on
+  https / localhost. `lib/plainHttp.ts` works on both; use it instead of the originals.
+- The name of a new sheet size is optional ("660 x 480" is filled in from the size).
+
 ## v4.25 — 2026-12-30
 
 - Press sheets by colours: the operator can pick the machine (dk). "Best" stays the default; a picked machine

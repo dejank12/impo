@@ -27,6 +27,7 @@ import { planSignatures } from '@/lib/signatureSpread';
 import { fillsFor, planPressSheets, type PressJob, type SheetFill } from '@/lib/pressSheets';
 import PressSheetsCard, { FILL_KEY } from './PressSheetsCard';
 import SetsConfirm from './SetsConfirm';
+import { copyText } from '@/lib/plainHttp';
 import { parseApfillXls } from '@/lib/apfillImport';
 import type { ApfillPageDims } from '@/lib/apfillImport';
 import { extractPageBox } from '@/lib/pdfBoxParser';
@@ -708,10 +709,13 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
     return guide;
   }, [pageResults]);
 
-  const copyPitstopList = (key: string, pages: number[]) => {
-    navigator.clipboard?.writeText(pitstopRanges(pages)).catch(() => {});
+  const copyList = async (key: string, text: string) => {
+    if (!(await copyText(text))) { toast.error(t('copyFailed')); return; }
     setCopiedListKey(key);
     setTimeout(() => setCopiedListKey(c => (c === key ? null : c)), 1500);
+  };
+  const copyPitstopList = (key: string, pages: number[]) => {
+    void copyList(key, pitstopRanges(pages));
   };
 
   const formatRanges = (sheets: SheetColorResult[]): string => {
@@ -938,10 +942,7 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
             formatNumberRanges={formatNumberRanges}
             copiedListKey={copiedListKey}
             onCopyList={(key, pages) => {
-              const text = formatNumberRanges(pages);
-              navigator.clipboard?.writeText(text).catch(() => {});
-              setCopiedListKey(key);
-              setTimeout(() => setCopiedListKey(c => (c === key ? null : c)), 1500);
+              void copyList(key, formatNumberRanges(pages));
             }}
             t={t}
           />
