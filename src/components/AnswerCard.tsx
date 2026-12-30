@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
 import { prodWord } from '@/lib/translations';
-import { clicksForRun, countsInRounds, INK_SEPARATIONS, pagesPerProduction, productionShape, resultPages, runSheets, sheetsForRun, type InkMode } from '@/lib/calculations';
+import { bigSheets, clicksForRun, countsInRounds, INK_SEPARATIONS, pagesPerProduction, productionShape, resultPages, runSheets, sheetsForRun, wasteOfBigSheet, type InkMode } from '@/lib/calculations';
 import type { BindingType, DeviceMode, ImpositionResult, MixedImpositionResult } from '@/lib/types';
 
 interface Props {
@@ -58,7 +58,10 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
   const plan = runSheets(productions, ppp, pdfPages, runSize, sides, countsInRounds(binding, device.kind === 'offset'));
   const sheets = perSheet > 0 ? plan.sheets : 0;
   const paper = (mixed ?? best)!.paper;
-  const waste = (mixed ?? best)!.waste;
+  const waste = wasteOfBigSheet((mixed ?? best)!);
+  // A piece of a typed size (v4.30): the run is bought in big sheets.
+  const cut = paper.cut;
+  const big = bigSheets(paper, sheets);
   const layout = mixed
     ? `${mixed.zoneA.cols}×${mixed.zoneA.rows} + ${mixed.zoneB.cols}×${mixed.zoneB.rows}`
     : `${best!.cols} × ${best!.rows}`;
@@ -74,7 +77,20 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
   const n = (x: number) => x.toLocaleString();
   const run = n(runSize);
   let why = '';
-  if (reference) {
+  const inBig = !!(cut || reference?.paper.cut || runnerUp?.paper.cut);
+  if (reference && inBig) {
+    const press = (r: ImpositionResult) => sheetsForRun(r, pdfPages, runSize, sides, binding);
+    const ref = bigSheets(reference.paper, press(reference));
+    if (chosen) {
+      const d = big - ref;
+      why = fillVars(t(d > 0 ? 'cutVsMore' : d < 0 ? 'cutVsFewer' : 'cutVsSame'), { n: n(Math.abs(d)), best: name(reference) });
+    } else if (runnerUp) {
+      const up = bigSheets(runnerUp.paper, press(runnerUp));
+      why = up > ref ? fillVars(t('cutWhyFewer'), { run, sheets: n(ref), other: name(runnerUp), otherSheets: n(up) })
+        : press(runnerUp) > press(reference) ? fillVars(t('cutWhyPress'), { run, other: name(runnerUp), sheets: n(press(reference)), otherSheets: n(press(runnerUp)) })
+        : fillVars(t('cutWhySame'), { run, other: name(runnerUp) });
+    } else why = t('proofBestWhyOnly');
+  } else if (reference) {
     const refSheets = sheetsForRun(reference, pdfPages, runSize, sides, binding);
     if (!chosen) {
       if (!runnerUp) why = fillVars(t('proofBestWhyOnly'), { run });
@@ -97,11 +113,16 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
   return (
     <div className="space-y-3" data-testid="answer-card">
       <p className="text-lg leading-snug max-w-[60ch]">
-        {fillVars(t(chosen ? 'proofSentenceChosen' : 'proofSentence'), { machine: device.name, sheet: paper.name })}{' '}
+        {fillVars(t(chosen ? 'proofSentenceChosen' : 'proofSentence'), { machine: device.name, sheet: cut ? `${paper.width} x ${paper.height}` : paper.name })}{' '}
         <span className="font-mono font-semibold">{layout}</span>, {perFace}
         {(mixed ? mixedSingles : best?.singles) ? `, ${t('packSingles').toLowerCase()}` : ''}
         {mixed ? `, ${t('packMixed').toLowerCase()}` : ''}.
       </p>
+      {cut && (
+        <p className="text-base font-medium" data-testid="cut-line">
+          {fillVars(t(cut.pieces === 1 ? 'cutLineOne' : 'cutLine'), { w: cut.width, h: cut.height, n: cut.pieces, pw: paper.width, ph: paper.height })}
+        </p>
+      )}
       {why && <p className="text-sm text-muted-foreground max-w-[70ch]" data-testid="proof-why">{why}</p>}
       {condition && <p className="text-sm text-warning" data-testid="proof-condition">{condition}</p>}
       {!offset && onInkModeChange && (
@@ -117,8 +138,12 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
         </div>
       )}
       <dl className="flex flex-wrap gap-x-10 gap-y-2">
+        {cut && (
+          <Stat label={fillVars(t('cutBigFor'), { w: cut.width, h: cut.height, run })} value={n(big)}
+            how={cut.pieces === 1 ? undefined : `⌈${n(sheets)} ÷ ${cut.pieces}⌉`} />
+        )}
         <Stat
-          label={fillVars(t('answerSheetsFor'), { run: runSize.toLocaleString() })}
+          label={cut ? fillVars(t('cutPressSheets'), { w: paper.width, h: paper.height }) : fillVars(t('answerSheetsFor'), { run: runSize.toLocaleString() })}
           value={sheets.toLocaleString()}
           how={plan.method === 'rounds'
             ? `${ppp * sides === 1 ? pdfPages : `⌈${pdfPages} ÷ ${ppp === 1 || sides === 1 ? ppp * sides : `(${ppp} × ${sides})`}⌉`} × ⌈${runSize.toLocaleString()} ÷ ${productions}⌉`
@@ -136,7 +161,7 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
             ? `${sheets.toLocaleString()} × ${sides} ${t(sides === 2 ? 'clickSides' : 'clickSide')}`
             : `${sheets.toLocaleString()} × ${sides} ${t(sides === 2 ? 'clickSides' : 'clickSide')} × ${INK_SEPARATIONS[inkMode]} ${t(INK_SEPARATIONS[inkMode] === 1 ? 'clickSep' : 'clickSeps')}`}
         />
-        <Stat label={t('cmpWaste')} value={`${waste}%`} />
+        <Stat label={t('cmpWaste')} value={`${waste}%`} note={cut ? fillVars(t('cutWasteNote'), { w: cut.width, h: cut.height }) : undefined} />
       </dl>
       {onCheckColours && (
         <div className="flex flex-wrap items-center gap-3">

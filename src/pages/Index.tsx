@@ -20,6 +20,8 @@ import CoverSection from '@/components/CoverSection';
 import SignatureSection from '@/components/SignatureSection';
 import { planSignatures } from '@/lib/signatureSpread';
 import DeviceSelector from '@/components/DeviceSelector';
+import TrySheetSize from '@/components/TrySheetSize';
+import { trialSheets, type SheetDims } from '@/lib/trySize';
 import ResultsSection from '@/components/ResultsSection';
 import type { SingleCheckResults } from '@/components/SinglePaperCheck';
 import ProofStrip from '@/components/ProofStrip';
@@ -231,6 +233,14 @@ const Index = () => {
   useEffect(() => {
     writeLS(paperSizesKey, JSON.stringify(paperSizes));
   }, [paperSizes, paperSizesKey]);
+  // A size typed in for this job only (dk, 2026-12-30). While it is on, everything below is
+  // calculated on it instead of the saved sizes; it is never written to them.
+  const [trySize, setTrySize] = useState<SheetDims | null>(null);
+  const trial = useMemo(
+    () => (trySize ? trialSheets(trySize, devices.filter(d => selectedDeviceIds.includes(d.id)), paperSizes) : null),
+    [trySize, devices, selectedDeviceIds, paperSizes],
+  );
+  const calcPapers = trial?.papers ?? paperSizes;
   const [cutMarks, setCutMarks] = useState(initialJobDefaults.cutMarks);
 
   // Persist job defaults (per profile) whenever any of them change.
@@ -339,7 +349,7 @@ const Index = () => {
     if (!offsetDevice) return { hardErrors: [], warnings: [] };
     // Validate every paper-size attached to the offset device that is also
     // compatible with the chosen paper type's deviceIds.
-    const sizes = paperSizes.filter(ps => ps.deviceId === offsetDevice.id);
+    const sizes = calcPapers.filter(ps => ps.deviceId === offsetDevice.id);
     const seen = new Set<string>();
     const hardErrors: string[] = [];
     const warnings: string[] = [];
@@ -349,7 +359,7 @@ const Index = () => {
       for (const m of v.warnings) if (!seen.has(m)) { seen.add(m); warnings.push(m); }
     }
     return { hardErrors, warnings };
-  }, [offsetDevice, paperSizes, selectedPaper]);
+  }, [offsetDevice, calcPapers, selectedPaper]);
 
   // Power-of-two suggestion for the current best offset block result.
   const nextPow2Tip = useMemo(() => {
@@ -392,6 +402,7 @@ const Index = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pdfInfo, binding, selectedPaperId, bleed, cutMarks, selectedDeviceIds, deviceMode, runSize, coverEnabled, lamination, mixedOrientations]);
   const loadJob = (j: SavedJob) => {
+    setTrySize(null);
     setPdfData(null);
     setPdfInfo({ width: j.pdf.width, height: j.pdf.height, pages: j.pdf.pages, fileName: j.pdf.fileName });
     setBinding(j.binding);
@@ -411,6 +422,7 @@ const Index = () => {
   // "New job" (dk, 2026-12-07): the PDF and every result go, the settings
   // (machines, paper, bleed, run…) stay for the next file.
   const newJob = () => {
+    setTrySize(null);
     setPdfInfo(null);
     setPdfData(null);
     setMarginRelief(null);
@@ -524,7 +536,7 @@ const Index = () => {
   const mmTxt = (x: number) => `${Math.round(x * 10) / 10} mm`;
   const machineSheet = (c: PackingChoice) => {
     const d = devices.find(x => x.id === c.deviceId);
-    const p = paperSizes.find(x => x.id === c.paperId);
+    const p = calcPapers.find(x => x.id === c.paperId);
     return `${d?.name ?? c.deviceId} / ${p?.name ?? c.paperId}`;
   };
   const describeChoice = (c: PackingChoice): string => {
@@ -575,6 +587,14 @@ const Index = () => {
     setPacking(null);
     setRecalcTick(x => x + 1);
   };
+  // A picked sheet belongs to the list it was picked from, so it goes when the list changes.
+  const changeTrySize = (s: SheetDims | null) => {
+    undoPacking();
+    setTrySize(s);
+  };
+  // The typed size is for this job: another file starts from the machines' own sizes.
+  const jobFile = pdfInfo?.fileName;
+  useEffect(() => { setTrySize(null); }, [jobFile]);
   // Recalculate once the applied settings have landed in state.
   useEffect(() => {
     if (recalcTick > 0) calculate();
@@ -624,7 +644,7 @@ const Index = () => {
     const allCoverResults: ImpositionResult[] = [];
     const pinnedSheet = (dev: { id: string }, paper: { id: string }) => !pin || (dev.id === pin.deviceId && paper.id === pin.paperId);
     for (const dev of selectedDev) {
-      const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
+      const devPapers = calcPapers.filter(p => p.deviceId === dev.id);
       for (const paper of devPapers) {
         if (pinnedSheet(dev, paper)) {
           for (const lay of layouts) {
@@ -650,7 +670,7 @@ const Index = () => {
       : [{ dims: realBlock, singles: false, ppp }];
     const stdCut = pin ? pin.prev.cutMarks : cutMarks;
     for (const dev of selectedDev) {
-      for (const paper of paperSizes.filter(p => p.deviceId === dev.id)) {
+      for (const paper of calcPapers.filter(p => p.deviceId === dev.id)) {
         for (const lay of stdLayouts) {
           for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, stdCut, marginRelief ?? undefined, undefined, isFlatWork(binding))) {
             everySheet.push({ ...r, pagesPerProduction: lay.ppp, ...(lay.singles ? { singles: true } : {}) });
@@ -675,7 +695,7 @@ const Index = () => {
     // covers bleed almost always, so trim to trim is not offered for them).
     // Always from the standard settings, so the list stays the same while an
     // option is in use and another can be picked.
-    setAdvice(adviseImposition({ pdf: pdfInfo, bleed, cutMarks: pin ? pin.prev.cutMarks : cutMarks, binding, devices: selectedDev, papers: paperSizes }));
+    setAdvice(adviseImposition({ pdf: pdfInfo, bleed, cutMarks: pin ? pin.prev.cutMarks : cutMarks, binding, devices: selectedDev, papers: calcPapers }));
     setLastCalcParams({ bleed, cutMarks, paperId: selectedPaperId, binding, pdfWidth: pdfInfo.width, pdfHeight: pdfInfo.height, pdfPages: pdfInfo.pages, deviceIds: [...selectedDeviceIds].sort() });
 
     // Mixed orientation calculation
@@ -683,7 +703,7 @@ const Index = () => {
       let bestMixedBlock: MixedImpositionResult | null = null;
       let bestMixedCover: MixedImpositionResult | null = null;
       for (const dev of selectedDev) {
-        const devPapers = paperSizes.filter(p => p.deviceId === dev.id);
+        const devPapers = calcPapers.filter(p => p.deviceId === dev.id);
         for (const paper of devPapers) {
           const mb = pinnedSheet(dev, paper) ? calcMixedImposition(mixedDims.wr, mixedDims.hr, dev, paper, cutMarks, isFlatWork(binding)) : null;
           if (mb && (!bestMixedBlock || mb.totalPagesPerSheet > bestMixedBlock.totalPagesPerSheet || (mb.totalPagesPerSheet === bestMixedBlock.totalPagesPerSheet && mb.waste < bestMixedBlock.waste))) {
@@ -719,7 +739,7 @@ const Index = () => {
         return { wr: dims.wr + 2 * lamination, hr: dims.hr + 2 * lamination };
       };
       setCoverSuggestions(calcOptimizationSuggestions(
-        pdfInfo, bleed, cutMarks, binding, selectedDev, paperSizes, sortedCover[0], coverCalcDims, true
+        pdfInfo, bleed, cutMarks, binding, selectedDev, calcPapers, sortedCover[0], coverCalcDims, true
       ));
     } else {
       setCoverSuggestions([]);
@@ -734,7 +754,7 @@ const Index = () => {
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pdfInfo, realBlock, realCover, bleed, binding, selectedPaperId, papers, devices, selectedDeviceIds,
-      deviceMode, paperSizes, cutMarks, mixedOrientations, marginRelief, packing, coverEnabled, lamination, coverSettings, runSize]);
+      deviceMode, calcPapers, cutMarks, mixedOrientations, marginRelief, packing, coverEnabled, lamination, coverSettings, runSize]);
 
 
   // Profile UI dialog state (for rename).
@@ -1229,6 +1249,10 @@ const Index = () => {
             )}
             {pdfInfo && (
               <>
+            {selectedDeviceIds.length > 0 && (
+              <TrySheetSize size={trySize} trial={trial} noFit={!!trySize && blockResults.length === 0}
+                onTry={changeTrySize} onBack={() => changeTrySize(null)} />
+            )}
             {/* Results — the proof is the answer (v4.0) */}
             <ResultsSection
               proofHeader={
@@ -1267,7 +1291,7 @@ const Index = () => {
                   runSize={runSize}
                   sides={deviceMode === 'duplex' ? 2 : 1}
                   devices={devices}
-                  papers={paperSizes}
+                  papers={calcPapers}
                   onPick={applyChoice}
                   onBack={undoPacking}
                 />
@@ -1381,6 +1405,7 @@ const Index = () => {
                 imposition={coverageImposition ?? handoff?.imposition}
                 job={coverageImposition ? coverageJob : handoff?.job ?? coverageJob}
                 paperSizes={paperSizes}
+                trialPapers={trial?.papers}
                 devices={devices}
                 selectedDeviceIds={selectedDeviceIds}
               />

@@ -8,6 +8,16 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.30 — 2026-12-30
+
+- "Probaj drugi format tabaka" above the result: type a sheet size and the whole Imposition tab is calculated
+  on it for the selected machines, without adding it to them (dk). `lib/trySize.ts`, `TrySheetSize.tsx`.
+  A machine that cannot take the size gets it cut (dk: 1000 x 700 for a Ricoh is 3 x 700 x 330, 4 x 500 x 330…):
+  every even cut down to about A4 is calculated and the one that needs the fewest BIG sheets for the run wins,
+  within 2 % the one with fewer sheets through the machine
+  (`cutsFor`, `bigSheets`, `wasteOfBigSheet`; `rankForRun` is unchanged for ordinary sizes). The size goes along to the colour check. It ends with "Vrati formate mašina", a new file, a
+  saved job or "Novi posao", and is never stored.
+
 ## v4.29 — 2026-12-30
 
 - Digital machines: šivenje, tvrdi povez and klamovanje now carry the same pages on every place of the sheet,

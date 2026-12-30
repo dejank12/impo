@@ -94,6 +94,8 @@ export interface PaperSize {
   name: string;
   width: number;  // mm
   height: number; // mm
+  /** Only on a size typed in for one job: this sheet is a piece cut from a bigger one (lib/trySize). */
+  cut?: { width: number; height: number; pieces: number };
 }
 
 export interface ImpositionResult {

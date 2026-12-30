@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import SheetVisualization, { MixedSheetVisualization } from './SheetVisualization';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { fillVars } from '@/lib/exportGuard';
-import { calcMixedImposition, calcRealDimensions, pagesPerProduction, productionShape, resultPages, sheetsForRun } from '@/lib/calculations';
+import { bigSheets, calcMixedImposition, calcRealDimensions, pagesPerProduction, productionShape, resultPages, sheetsForRun } from '@/lib/calculations';
 import { calcWithChoice, choiceFromOption, type AdvisorOption, type PackingChoice } from '@/lib/packingAdvisor';
 import type { BindingType, ImpositionResult, MixedImpositionResult, PdfInfo, PrintDevice, PaperSize } from '@/lib/types';
 
@@ -144,7 +144,9 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
 
   if (tiles.length < 2 && !active) return null;
   const pdfPages = pdf.pages;
-  const bestSheets = sheets[0] ? sheetsForRun(sheets[0], pdfPages, runSize, sides, binding) : null;
+  // Pieces of a typed size are compared by the big sheets they come from (v4.30).
+  const inBig = papers.some(p => p.cut);
+  const bestSheets = sheets[0] ? bigSheets(sheets[0].paper, sheetsForRun(sheets[0], pdfPages, runSize, sides, binding)) : null;
 
   return (
     <section className="space-y-2" data-testid="proof-strip">
@@ -162,7 +164,7 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
           const r = tile.result;
           const dims = calcRealDimensions(pdf, bleed, r.singles ? 'free-bind' : binding);
           const pages = resultPages(r);
-          const run = sheetsForRun(r, pdfPages, runSize, sides, binding);
+          const run = bigSheets(r.paper, sheetsForRun(r, pdfPages, runSize, sides, binding));
           return (
             <button
               key={tile.key}
@@ -193,13 +195,14 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
                 )}
               </div>
               <div className="mt-1 flex items-center gap-1.5">
-                <span className="truncate text-sm font-medium leading-tight">{r.paper.name}</span>
+                <span className="truncate text-sm font-medium leading-tight" title={r.paper.name}>{r.paper.cut ? `${r.paper.width} x ${r.paper.height}` : r.paper.name}</span>
                 {tile.isBest && <span className="shrink-0 rounded-sm bg-primary px-1.5 text-xs font-semibold leading-5 text-primary-foreground" data-testid="proof-best-tag">{t('proofBestTag')}</span>}
               </div>
               <div className="truncate text-xs text-muted-foreground">{r.device.name}</div>
+              {r.paper.cut && <div className="truncate text-xs text-muted-foreground">{fillVars(t(r.paper.cut.pieces === 1 ? 'cutTileOne' : 'cutTile'), { n: r.paper.cut.pieces })}</div>}
               <div className="mt-1 flex items-baseline justify-between font-mono text-sm">
                 <span><span className="font-semibold">{pages}</span> <span className="text-muted-foreground">{t('proofPp')}</span></span>
-                <span><span className="font-semibold">{run.toLocaleString()}</span> <span className="text-muted-foreground">{t('proofSh')}</span></span>
+                <span><span className="font-semibold">{run.toLocaleString()}</span> <span className="text-muted-foreground">{t(inBig ? 'cutTileSheets' : 'proofSh')}</span></span>
               </div>
               {!tile.isBest && bestSheets !== null && run !== bestSheets && (
                 <div className="text-right font-mono text-xs text-muted-foreground">

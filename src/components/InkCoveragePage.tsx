@@ -68,13 +68,15 @@ interface InkCoveragePageProps {
   /** Bleed, crop marks, run and simplex/duplex — to work out the best imposition here when the Imposition tab has none. */
   job?: BestImpositionJob;
   paperSizes?: PaperSize[];
+  /** The size typed in on the Imposition tab, per machine; counts for that job only. */
+  trialPapers?: PaperSize[];
   devices?: PrintDevice[];
   selectedDeviceIds?: string[];
   /** A layout sent from the Imposition tab: its PDF and settings are taken over. */
   incoming?: ColourHandoff | null;
 }
 
-const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMarks: 0, runSize: 1, deviceMode: 'duplex' }, paperSizes = [], devices = [], selectedDeviceIds = [], incoming = null }: InkCoveragePageProps) => {
+const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMarks: 0, runSize: 1, deviceMode: 'duplex' }, paperSizes = [], trialPapers, devices = [], selectedDeviceIds = [], incoming = null }: InkCoveragePageProps) => {
   const [askNew, setAskNew] = useState(false);
   const { t } = useLanguage();
   const { guard, dialog: guardDialog } = useExportGuard();
@@ -656,6 +658,8 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
       binding, sel.length ? sel : devices, paperSizes, job);
   }, [fromTab, pdfDimensions, pdfPages, binding, devices, selectedDeviceIds, paperSizes, job.bleed, job.cutMarks, job.runSize, job.deviceMode]);
   const impo = fromTab ?? ownImpo;
+  // Another binding or machine picked here stays on the size typed in for this job.
+  const layoutPapers = fromTab && trialPapers ? trialPapers : paperSizes;
   // Press sheets by colours (v4.24). The Imposition tab's layout counts only when it was made for
   // THIS binding: pairs, spreads and singles put different pages on a sheet.
   const autoPressImpo = useMemo(() => {
@@ -664,14 +668,14 @@ const InkCoveragePage = ({ onNewJob, imposition = null, job = { bleed: 3, cutMar
     if (!pdfDimensions) return null;
     const sel = devices.filter(d => selectedDeviceIds.includes(d.id));
     return bestImpositionFor({ w: pdfDimensions.w, h: pdfDimensions.h, pages: pdfPages },
-      binding, sel.length ? sel : devices, paperSizes, job);
+      binding, sel.length ? sel : devices, layoutPapers, job);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromTab?.binding, fromTab?.pages, fromTab?.ppp, fromTab?.offset, fromTab?.sheetName, fromTab?.deviceName, ownImpo, pdfDimensions, pdfPages, binding, devices, selectedDeviceIds, paperSizes, job]);
+  }, [fromTab?.binding, fromTab?.pages, fromTab?.ppp, fromTab?.offset, fromTab?.sheetName, fromTab?.deviceName, ownImpo, pdfDimensions, pdfPages, binding, devices, selectedDeviceIds, layoutPapers, job]);
   // The operator may pick the machine (dk, 2026-12-30): then its own best sheet for this job.
   const pressDevice = devices.find(d => d.id === pressDeviceId);
   const pickedImpo = useMemo(() => (pressDevice && pdfDimensions
-    ? bestImpositionFor({ w: pdfDimensions.w, h: pdfDimensions.h, pages: pdfPages }, binding, [pressDevice], paperSizes, job)
-    : null), [pressDevice, pdfDimensions, pdfPages, binding, paperSizes, job]);
+    ? bestImpositionFor({ w: pdfDimensions.w, h: pdfDimensions.h, pages: pdfPages }, binding, [pressDevice], layoutPapers, job)
+    : null), [pressDevice, pdfDimensions, pdfPages, binding, layoutPapers, job]);
   const pressImpo = pressDevice ? pickedImpo : autoPressImpo;
   const [sheetFill, setSheetFill] = useState<SheetFill | undefined>(undefined);
   useEffect(() => { setSheetFill(undefined); }, [binding, pdfData, pressDeviceId]);

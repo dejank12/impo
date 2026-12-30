@@ -920,7 +920,8 @@ export function getBestResults(results: ImpositionResult[]): ImpositionResult[] 
   // Most PAGES per sheet first (pairs and singles can be mixed in one list),
   // then pairs over singles on a tie, then least waste.
   return [...results].sort((a, b) => {
-    const d = resultPages(b) - resultPages(a);
+    // Pieces cut from one big sheet count together (4 x 500 x 330 out of 1000 x 700).
+    const d = resultPages(b) * (b.paper.cut?.pieces ?? 1) - resultPages(a) * (a.paper.cut?.pieces ?? 1);
     if (d !== 0) return d;
     if (!!a.singles !== !!b.singles) return a.singles ? 1 : -1;
     return a.waste - b.waste;
@@ -967,19 +968,41 @@ export function sheetsForRun(r: ImpositionResult, pdfPages: number, runSize: num
   return runSheets(r.totalPagesPerSheet, r.pagesPerProduction ?? 1, pdfPages, runSize, sides, rounds).sheets;
 }
 
+/** Big sheets a run takes: the machine's sheets themselves, or fewer when they are pieces of one. */
+export const bigSheets = (paper: PaperSize, sheets: number): number => Math.ceil(sheets / (paper.cut?.pieces ?? 1));
+
+/** Waste of the sheet that is bought: for a cut piece, what the cutting leaves over counts too. */
+export function wasteOfBigSheet(r: { paper: PaperSize; waste: number }): number {
+  const { cut, width, height } = r.paper;
+  if (!cut) return r.waste;
+  const used = (1 - r.waste / 100) * width * height * cut.pieces;
+  return Math.round((1 - used / (cut.width * cut.height)) * 1000) / 10;
+}
+
 /**
  * "Best" in Imposinator Easy (v3.2) = cheapest for THIS run: fewest sheets,
  * then pairs over singles, then least waste, then the smaller sheet. Ranking by
  * pages per sheet alone always crowned the biggest sheet — an 18-page book went
  * to the B1 offset press at 24.5 % waste while an Indigo sheet did the same 500
  * sheets at 10.2 %. Same rule as the compare table's "best" row.
+ * With cut pieces (v4.30) the BIG sheets decide. Those within 2 % of the fewest count as equal and
+ * the fewest sheets through the machine win: 9 small pieces saved 17 big sheets of 8,740 by
+ * rounding alone and asked for three times the clicks.
  */
 export function rankForRun(results: ImpositionResult[], pdfPages: number, runSize: number, sides: number, binding?: BindingType): ImpositionResult[] {
+  const count = new Map(results.map(r => [r, sheetsForRun(r, pdfPages, runSize, sides, binding)]));
+  const big = new Map(results.map(r => [r, bigSheets(r.paper, count.get(r)!)]));
+  const enough = Math.min(...big.values()) * 1.02;
+  const over = (r: ImpositionResult) => (big.get(r)! <= enough ? 0 : big.get(r)!);
   return [...results].sort((a, b) =>
-    sheetsForRun(a, pdfPages, runSize, sides, binding) - sheetsForRun(b, pdfPages, runSize, sides, binding) ||
+    over(a) - over(b) ||
+    count.get(a)! - count.get(b)! ||
+    big.get(a)! - big.get(b)! ||
     // dk's rule: at the same cost pairs win — shared spine gutter, cleaner cut.
     (a.singles ? 1 : 0) - (b.singles ? 1 : 0) ||
-    a.waste - b.waste ||
+    wasteOfBigSheet(a) - wasteOfBigSheet(b) ||
+    // Equal cuts: 700 x 330 before a 940 banner.
+    (a.paper.cut && b.paper.cut ? Math.max(a.paper.width, a.paper.height) - Math.max(b.paper.width, b.paper.height) : 0) ||
     a.paper.width * a.paper.height - b.paper.width * b.paper.height);
 }
 
