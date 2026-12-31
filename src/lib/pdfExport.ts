@@ -44,6 +44,8 @@ interface ExportData {
   packingNeeds?: string | null;
   /** The applied option is a mixed-orientation layout: it, not the grid, is the result. */
   packingMixed?: boolean;
+  /** Production size of a mixed layout that is the best by itself; wrBlock / hrBlock are the grid's. */
+  mixedDims?: { wr: number; hr: number };
   /** Binding the block is LAID OUT as ('free-bind' when singles). */
   layoutBinding?: BindingType;
 }
@@ -498,11 +500,11 @@ export async function exportResultsPdf(data: ExportData) {
 
   const chosen = !!data.packingNote;
   const blockLayout = data.layoutBinding ?? data.binding;
-  if (chosen && data.packingMixed && data.mixedBlockResult) {
+  if (data.packingMixed && data.mixedBlockResult) {
     // The user picked a mixed-orientation layout: it IS the result. The plain
     // grid on the same sheet follows only for comparison.
-    drawMixed(t('pdfSecChosenBlock'), data.mixedBlockResult, true);
-    if (data.bestBlock) drawResult(t('pdfSecGridSameSheet'), data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions, blockLayout);
+    drawMixed(t(chosen ? 'pdfSecChosenBlock' : 'pdfSecBestMixed'), data.mixedBlockResult, chosen);
+    if (data.bestBlock) drawResult(t(chosen ? 'pdfSecGridSameSheet' : 'pdfSecWithoutMixing'), data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions, blockLayout);
   } else if (data.bestBlock) {
     drawResult(chosen ? t('pdfSecChosenBlock') : t('pdfSecBestBlock'), data.bestBlock, data.wrBlock, data.hrBlock, data.blockSuggestions, blockLayout, chosen);
   }
@@ -556,8 +558,8 @@ export async function exportResultsPdf(data: ExportData) {
   function drawMixed(title: string, mixed: MixedImpositionResult, showChoice = false) {
     sectionTitle(title);
     if (showChoice) choiceLines();
-    const mwr = mixed === data.mixedBlockResult ? data.wrBlock : (data.wrCover ?? data.wrBlock);
-    const mhr = mixed === data.mixedBlockResult ? data.hrBlock : (data.hrCover ?? data.hrBlock);
+    const mwr = mixed === data.mixedBlockResult ? (data.mixedDims?.wr ?? data.wrBlock) : (data.wrCover ?? data.wrBlock);
+    const mhr = mixed === data.mixedBlockResult ? (data.mixedDims?.hr ?? data.hrBlock) : (data.hrCover ?? data.hrBlock);
     // The split is quoted from the layout that is drawn — the result's own
     // splitPosition predates the centred layout and disagreed with the picture.
     const ML = layoutMixedSheet(mixed, mwr, mhr, data.cutMarks);
@@ -569,8 +571,8 @@ export async function exportResultsPdf(data: ExportData) {
     labelValue(t('pdfTotalPerSheet'), `${mixed.totalPagesPerSheet}`);
     labelValue(t('pdfWaste'), `${mixed.waste}%`);
     {
-      const wr = mixed === data.mixedBlockResult ? data.wrBlock : (data.wrCover ?? data.wrBlock);
-      const hr = mixed === data.mixedBlockResult ? data.hrBlock : (data.hrCover ?? data.hrBlock);
+      const wr = mixed === data.mixedBlockResult ? (data.mixedDims?.wr ?? data.wrBlock) : (data.wrCover ?? data.wrBlock);
+      const hr = mixed === data.mixedBlockResult ? (data.mixedDims?.hr ?? data.hrBlock) : (data.hrCover ?? data.hrBlock);
       // Gaps are read off the layout that gets drawn below, so the numbers and
       // the picture cannot disagree.
       const L = layoutMixedSheet(mixed, wr, hr, data.cutMarks);
@@ -590,7 +592,7 @@ export async function exportResultsPdf(data: ExportData) {
     y += 4;
   }
 
-  if (data.mixedBlockResult && !(chosen && data.packingMixed)) drawMixed(t('pdfSecMixedBlock'), data.mixedBlockResult);
+  if (data.mixedBlockResult && !data.packingMixed) drawMixed(t('pdfSecMixedBlock'), data.mixedBlockResult);
   if (data.mixedCoverResult) drawMixed(t('pdfSecMixedCover'), data.mixedCoverResult);
 
   // Footer on every page, added last so the total is known.

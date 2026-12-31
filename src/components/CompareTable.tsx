@@ -136,7 +136,7 @@ const CompareTable = ({ results, binding, pdfPages, runSize, deviceMode, onSelec
               >
                 <td className="px-2 py-1 font-sans">{r.device.name}{`${r.device.id}|${r.paper.id}` === bestKey && <span className="ml-1.5 text-primary">· {t('cmpBest')}</span>}</td>
                 <td className="px-2 py-1">{r.paper.name}</td>
-                <td className="px-2 py-1">{r.cols} × {r.rows}{r.singles ? ` · ${t('packSingles')}` : ''}</td>
+                <td className="px-2 py-1">{r.mixed ? `${r.mixed.zoneA.cols} × ${r.mixed.zoneA.rows} + ${r.mixed.zoneB.cols} × ${r.mixed.zoneB.rows}, ${t('packMixed')}` : `${r.cols} × ${r.rows}`}{r.singles ? ` · ${t('packSingles')}` : ''}</td>
                 <td className="px-2 py-1 text-right">{perSheet}</td>
                 {hasCuts && <td className="px-2 py-1 text-right">{big.toLocaleString()}</td>}
                 <td className="px-2 py-1 text-right">{sheets.toLocaleString()}</td>

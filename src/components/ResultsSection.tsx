@@ -49,6 +49,10 @@ interface ResultsSectionProps {
   onApplyRelief?: (relief: MarginRelief | null) => void;
   mixedBlockResult?: MixedImpositionResult | null;
   mixedCoverResult?: MixedImpositionResult | null;
+  /** The mixed layout is the best by itself, not a picked option (v4.31); `mixedDims` is its
+   *  production size, `wrBlock` / `hrBlock` stay those of the plain grid. */
+  bestIsMixed?: boolean;
+  mixedDims?: { wr: number; hr: number };
   coverSettings?: CoverSettings;
   // Offset (KBA) extras — null/empty when no offset device is active.
   offsetDevice?: PrintDevice | null;
@@ -92,7 +96,7 @@ const ResultsSection = ({
   pdfPages, bleed, binding, paper, cutMarks, coverEnabled, lamination, spineThickness, signatureSplit, signatureSizes, pdfFileName,
   singleCheckBlock, singleCheckCover, singleCheckDeviceName, singleCheckPaperName, singleCheckBlockDims,
   singlesAlt = null, pdfData = null, marginRelief = null, onApplyRelief,
-  mixedBlockResult, mixedCoverResult, coverSettings,
+  mixedBlockResult, mixedCoverResult, bestIsMixed = false, mixedDims, coverSettings,
   offsetDevice = null, offsetHardErrors = [], offsetWarnings = [], runSize, nextPow2Tip = null, onApplyNextPow2,
   calculatedWith = null, currentInputs, advice = null,
   layoutBinding, pdfInfo, packing = null, packingNote = null, packingNeeds = null, onUseOption, scanState, pairsBestPages, optionsOpen = true, onOptionsOpenChange, proofHeader, proofStrip, hideAdvisor = false,
@@ -118,13 +122,13 @@ const ResultsSection = ({
   const exportCSV = () => void guard(reportIssues(), writeCSV, t('guardOkReport'));
   const writeCSV = () => {
     const mixedRow = mixedChosen && mixedBlockResult
-      ? [['Block (your choice, mixed)', mixedBlockResult.device.name, `${mixedBlockResult.paper.name} (${mixedBlockResult.paper.width}×${mixedBlockResult.paper.height})`,
+      ? [[bestIsMixed ? 'Block (best, mixed)' : 'Block (your choice, mixed)', mixedBlockResult.device.name, `${mixedBlockResult.paper.name} (${mixedBlockResult.paper.width}×${mixedBlockResult.paper.height})`,
           `A ${mixedBlockResult.zoneA.cols}×${mixedBlockResult.zoneA.rows} + B ${mixedBlockResult.zoneB.cols}×${mixedBlockResult.zoneB.rows}`, String(mixedBlockResult.totalPagesPerSheet), 'mixed', String(mixedBlockResult.waste)]]
       : [];
     const rows = [
       ['Type', 'Device', 'Paper', 'Layout', 'Pages/Sheet', 'Orientation', 'Waste %'],
       ...mixedRow,
-      ...(bestBlock ? [['Block', bestBlock.device.name, `${bestBlock.paper.name} (${bestBlock.paper.width}×${bestBlock.paper.height})`,
+      ...(bestBlock ? [[bestIsMixed ? 'Block (without mixing)' : 'Block', bestBlock.device.name, `${bestBlock.paper.name} (${bestBlock.paper.width}×${bestBlock.paper.height})`,
         `${bestBlock.cols}×${bestBlock.rows}`, String(bestBlock.totalPagesPerSheet), bestBlock.orientation, String(bestBlock.waste)]] : []),
       ...(bestCover ? [['Cover', bestCover.device.name, `${bestCover.paper.name} (${bestCover.paper.width}×${bestCover.paper.height})`,
         `${bestCover.cols}×${bestCover.rows}`, String(bestCover.totalPagesPerSheet), bestCover.orientation, String(bestCover.waste)]] : []),
@@ -175,22 +179,24 @@ const ResultsSection = ({
       coverSettings,
       packingNote,
       packingNeeds,
-      packingMixed: !!packing?.mixed,
+      packingMixed: !!packing?.mixed || bestIsMixed,
+      mixedDims,
       layoutBinding,
     });
   };
 
   // A mixed-orientation choice is the result, so it is shown first; the plain
   // grid on the same sheet follows for comparison (v2.8).
-  const mixedChosen = !!packing?.mixed && !!mixedBlockResult;
+  const mixedChosen = (!!packing?.mixed || bestIsMixed) && !!mixedBlockResult;
+  const mixedSize = mixedDims ?? { wr: wrBlock, hr: hrBlock };
   const mixedBlockSection = (title: string) => mixedBlockResult && (
     <div className="space-y-3">
       <h4 className="text-sm font-semibold text-foreground">{title}</h4>
       <div className="max-w-md">
         <MixedSheetVisualization
           result={mixedBlockResult}
-          wr={wrBlock}
-          hr={hrBlock}
+          wr={mixedSize.wr}
+          hr={mixedSize.hr}
           label={t('mixed')}
           cutMarks={cutMarks}
         />
@@ -238,8 +244,8 @@ const ResultsSection = ({
             {proofHeader && mixedChosen && mixedBlockResult ? (
               <MixedSheetVisualization
                 result={mixedBlockResult}
-                wr={wrBlock}
-                hr={hrBlock}
+                wr={mixedSize.wr}
+                hr={mixedSize.hr}
                 cutMarks={cutMarks}
                 size={520}
                 plain
@@ -261,7 +267,7 @@ const ResultsSection = ({
             )}
           </div>
           {proofStrip}
-          {bestBlock.singles && pairsBestPages !== undefined && (
+          {!mixedChosen && bestBlock.singles && pairsBestPages !== undefined && (
             <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm" data-testid="singles-won">
               {t('singlesWon')
                 .replace('{singles}', String(bestBlock.totalPagesPerSheet))
@@ -320,7 +326,7 @@ const ResultsSection = ({
               )}
             </div>
           )}
-          {bestBlock && bestBlock.device.kind === 'offset' && !isFlatWork(binding) && (() => {
+          {bestBlock && !mixedChosen && bestBlock.device.kind === 'offset' && !isFlatWork(binding) && (() => {
             // Pages per signature = productions × pages each carries × 2 sides.
             // It counted a pair as ONE page (from before perfect binding imposed
             // in pairs), which doubled the sheets: 7,500 instead of 3,750.

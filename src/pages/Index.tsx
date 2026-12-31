@@ -28,7 +28,7 @@ import ProofStrip from '@/components/ProofStrip';
 import type { InkMode } from '@/lib/calculations';
 import PackingAdvisor from '@/components/PackingAdvisor';
 import { PdfInfo, BindingType, PaperType, PrintDevice, PaperSize, ImpositionResult, MixedImpositionResult, CoverSettings, DeviceMode } from '@/lib/types';
-import { rankForRun, resultPages, pagesPerProduction, isFlatWork, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
+import { fewerClicks, mixedCandidate, rankForRun, resultPages, pagesPerProduction, isFlatWork, calcRealDimensions, calcSinglesOptions, SinglesAlternative, MarginRelief, calcCoverDimensions, calcSpineThickness, calcImposition, calcMixedImposition, getBestResults, calcOptimizationSuggestions, calcSignatureSplit, calcRecommendedSpiralDiameter, OptimizationSuggestion, DEFAULT_COVER_SETTINGS, validateOffsetJob, suggestNextPow2, applyDeviceMode, defaultFlapWidth, hardcoverSpineAllowance, coverLabBlockThickness } from '@/lib/calculations';
 import { defaultPapers, defaultDevices, defaultPaperSizes, migratePaperSizes } from '@/lib/defaultData';
 import PaperCatalogNotice from '@/components/PaperCatalogNotice';
 import { applyTheme, readTheme, saveTheme, type Theme } from '@/lib/theme';
@@ -295,7 +295,7 @@ const Index = () => {
   const [allBlockResults, setAllBlockResults] = useState<ImpositionResult[]>([]);
   // What the best PAIRS layout gives, so a singles win can say what it beat.
   const bestPairsPages = useMemo(
-    () => Math.max(0, ...allBlockResults.filter(r => !r.singles).map(resultPages)),
+    () => Math.max(0, ...allBlockResults.filter(r => !r.singles && !r.mixed).map(resultPages)),
     [allBlockResults],
   );
   // One white-margin scan of the book for every options list (results + paper-size check).
@@ -448,9 +448,11 @@ const Index = () => {
   // Sheet-table row → that machine × sheet goes on the proof (v4.0).
   const pickSheetFromTable = (deviceId: string, paperId: string) => {
     const r = stripSheets.find(x => x.device.id === deviceId && x.paper.id === paperId);
-    if (!r) return;
+    if (r) pickSheet(r);
+  };
+  const pickSheet = (r: ImpositionResult) => {
     applyChoice({
-      deviceId, paperId, cutMarks: packing ? packing.prev.cutMarks : cutMarks, singles: !!r.singles, mixed: false,
+      deviceId: r.device.id, paperId: r.paper.id, cutMarks: packing ? packing.prev.cutMarks : cutMarks, singles: !!r.singles, mixed: !!r.mixed,
       expectPages: resultPages(r), cls: 0, need: { side: 0, headFoot: 0 }, trimGap: { short: 2 * bleed, long: 2 * bleed },
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -495,6 +497,10 @@ const Index = () => {
   // The best result decides how the block is drawn, checked and reported:
   // perfect binding may come out as singles (v2.4) or be pinned to them.
   const bestIsSingles = !!blockResults[0]?.singles;
+  // Mixed orientation is the best for this run by itself (v4.31): it is the answer, not an option.
+  const bestMixed = !packing && stripSheets[0]?.mixed ? stripSheets[0] : null;
+  const shownMixed = bestMixed?.mixed ?? (packing?.mixed ? mixedBlockResult : null);
+  const mixedIsSingles = bestMixed ? !!bestMixed.singles : !!packing?.mixed && !!packing.singles;
   // The best imposition, for the colour tab's coverage on the sheet (dk,
   // 2026-12-07): the applied mixed layout when there is one, else the best block.
   const coverageImposition: CoverageImposition | null = (() => {
@@ -502,11 +508,11 @@ const Index = () => {
     // What the Indigo itself gets on 750 x 530, for the HP row.
     const onHp = allBlockResults.filter(r => isHpMaxSheet(r.paper.width, r.paper.height)).map(resultPages);
     const base = { binding, pageW: pdfInfo.width, pageH: pdfInfo.height, ...(onHp.length ? { hpPages: Math.max(...onHp) } : {}) };
-    if (packing?.mixed && mixedBlockResult) {
-      const m = mixedBlockResult;
+    if (shownMixed) {
+      const m = shownMixed;
       return { ...base, deviceName: m.device.name, sheetName: m.paper.name, sheetW: m.paper.width, sheetH: m.paper.height,
-        pages: m.totalPagesPerSheet * (packing.singles ? 1 : pagesPerProduction(binding)),
-        ppp: packing.singles ? 1 : pagesPerProduction(binding), offset: m.device.kind === 'offset' };
+        pages: m.totalPagesPerSheet * (mixedIsSingles ? 1 : pagesPerProduction(binding)),
+        ppp: mixedIsSingles ? 1 : pagesPerProduction(binding), offset: m.device.kind === 'offset' };
     }
     const r = blockResults[0];
     return r ? { ...base, deviceName: r.device.name, sheetName: r.paper.name, sheetW: r.paper.width, sheetH: r.paper.height, pages: resultPages(r),
@@ -675,16 +681,22 @@ const Index = () => {
           for (const r of calcImposition(lay.dims.wr, lay.dims.hr, dev, paper, stdCut, marginRelief ?? undefined, undefined, isFlatWork(binding))) {
             everySheet.push({ ...r, pagesPerProduction: lay.ppp, ...(lay.singles ? { singles: true } : {}) });
           }
+          everySheet.push(...mixedCandidate(lay.dims.wr, lay.dims.hr, dev, paper, stdCut, lay.ppp, lay.singles));
         }
       }
     }
     const sides = deviceMode === 'duplex' ? 2 : 1;
     const perSheetBest = new Map<string, ImpositionResult>();
-    for (const r of rankForRun(getBestResults(everySheet), pdfInfo.pages, runSize, sides, binding)) {
+    const ranked = rankForRun(getBestResults(everySheet), pdfInfo.pages, runSize, sides, binding);
+    for (const r of ranked) {
       const k = `${r.device.id}|${r.paper.id}`;
       if (!perSheetBest.has(k)) perSheetBest.set(k, r);
     }
-    setStripSheets([...perSheetBest.values()]);
+    // When the best is mixed, the best without mixing stays on offer too.
+    const shown = new Set(perSheetBest.values());
+    const plain = ranked[0]?.mixed ? ranked.find(r => !r.mixed) : undefined;
+    if (plain) shown.add(plain);
+    setStripSheets(ranked.filter(r => shown.has(r)));
     setAllBlockResults(everySheet);
     // The singles check now lives in the "every option" list (v2.2).
     setSinglesAlt(null);
@@ -1258,8 +1270,11 @@ const Index = () => {
               proofHeader={
                 <AnswerCard
                   best={blockResults[0] ?? null}
-                  mixed={packing?.mixed ? mixedBlockResult : null}
-                  mixedSingles={!!packing?.mixed && !!packing.singles}
+                  mixed={shownMixed}
+                  mixedSingles={mixedIsSingles}
+                  plainBest={bestMixed ? stripSheets.find(r => !r.mixed) ?? null : null}
+                  fewer={packing ? null : fewerClicks(stripSheets, pdfInfo.pages, runSize, deviceMode === 'duplex' ? 2 : 1, binding)}
+                  onPickSheet={pickSheet}
                   binding={binding}
                   pdfPages={pdfInfo.pages}
                   runSize={runSize}
@@ -1271,7 +1286,7 @@ const Index = () => {
                   checkColoursLabel={t(colourTo === 'colorzilla' ? 'sendToColorzilla' : 'checkColours')}
                   canCheckColours={!!pdfData}
                   reference={stripSheets[0] ?? null}
-                  runnerUp={stripSheets[1] ?? null}
+                  runnerUp={stripSheets.find(r => r !== stripSheets[0] && (r.device.id !== stripSheets[0].device.id || r.paper.id !== stripSheets[0].paper.id)) ?? null}
                   condition={[
                     packing && (packing.need.side > 0 || packing.need.headFoot > 0)
                       ? fillVars(t('proofNeeds'), { mm: Math.round(Math.max(packing.need.side, packing.need.headFoot) * 10) / 10 }) : '',
@@ -1339,7 +1354,9 @@ const Index = () => {
               pdfData={pdfData}
               marginRelief={marginRelief}
               onApplyRelief={setMarginRelief}
-              mixedBlockResult={mixedBlockResult}
+              mixedBlockResult={bestMixed?.mixed ?? mixedBlockResult}
+              bestIsMixed={!!bestMixed}
+              mixedDims={(bestMixed && (mixedIsSingles ? singlesBlock : realBlock)) || undefined}
               mixedCoverResult={mixedCoverResult}
               coverSettings={coverSettings}
               offsetDevice={offsetDevice}

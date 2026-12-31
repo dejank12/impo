@@ -122,6 +122,8 @@ export interface ImpositionResult {
   /** Pages one production carries (a pair 2, a single 1). Set by the caller;
    *  ranking compares PAGES, so a pair is not half as good as a single. */
   pagesPerProduction?: number;
+  /** A mixed-orientation layout: this holds the drawing, the fields above only the counts (v4.31). */
+  mixed?: MixedImpositionResult;
   /** Perfect binding laid out as single pages instead of pairs. */
   singles?: boolean;
 }

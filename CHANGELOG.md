@@ -8,6 +8,15 @@ plus the stable `Imposinator_latest.html`.
 The header badge shows the version; hovering it shows the build date and commit,
 which is what tells a stale portable file from a fresh one.
 
+## v4.31 — 2026-12-31
+
+- Mixed orientation counts for the best layout on digital machines (dk): when turning some productions needs
+  fewer sheets for the run, it is the answer, marked as mixed, with the best plain layout named beside it and
+  in the strip. On a tie the plain grid wins. Also in the sheet table, the reports and the colour check
+  (`mixedCandidate`, `ImpositionResult.mixed`). Offset is unchanged.
+- "Manje klikova": when up to 10 % more big sheets saves at least a quarter of the sheets through the machine,
+  that layout is offered beside the best (`fewerClicks`).
+
 ## v4.30 — 2026-12-30
 
 - "Probaj drugi format tabaka" above the result: type a sheet size and the whole Imposition tab is calculated

@@ -59,13 +59,17 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
     paperId: r.paper.id,
     cutMarks,
     singles: !!r.singles,
-    mixed: false,
+    mixed: !!r.mixed,
     expectPages: resultPages(r),
     cls: 0,
     need: { side: 0, headFoot: 0 },
     trimGap: { short: 2 * b, long: 2 * b },
   });
   const isPlain = (c: PackingChoice | null) => !!c && !c.gaps && !c.relief && !c.mixed;
+  /** The sheet as the ranking has it: a plain grid, or mixed at the job's own bleed and cut marks. */
+  const isSheet = (c: PackingChoice, r: ImpositionResult) => (r.mixed
+    ? c.mixed && c.mixedBleed === undefined && c.cutMarks === cutMarks : isPlain(c))
+    && c.deviceId === r.device.id && c.paperId === r.paper.id && c.singles === !!r.singles;
 
   const tiles = useMemo<Tile[]>(() => {
     // Variety first: the best sheet, then the best of every other machine,
@@ -73,15 +77,19 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
     const picked: ImpositionResult[] = [];
     const seenDev = new Set<string>();
     for (const r of sheets) if (!seenDev.has(r.device.id)) { seenDev.add(r.device.id); picked.push(r); }
+    // Best is mixed: the best without mixing is the first thing to compare it with.
+    const plain = sheets[0]?.mixed ? sheets.find(r => !r.mixed) : undefined;
+    if (plain && !picked.includes(plain)) picked.splice(1, 0, plain);
     for (const r of sheets) if (picked.length < MAX_SHEETS && !picked.includes(r)) picked.push(r);
     const shown = picked.slice(0, MAX_SHEETS).sort((a, c) => sheets.indexOf(a) - sheets.indexOf(c));
     const out: Tile[] = shown.map((r, i) => ({
-      key: `s:${r.device.id}|${r.paper.id}`,
+      key: `s:${r.device.id}|${r.paper.id}${r.mixed ? '|m' : ''}`,
+      ...(r.mixed ? { mixed: r.mixed, mixedDims: calcRealDimensions(pdf, bleed, r.singles ? 'free-bind' : binding), condition: [t('packMixed'), r.singles ? t('packSingles') : ''].filter(Boolean).join(', ') } : {}),
       result: r,
       choice: plainChoice(r),
       isBest: r === sheets[0],
       selected: active
-        ? isPlain(active) && active.deviceId === r.device.id && active.paperId === r.paper.id && active.singles === !!r.singles
+        ? isSheet(active, r)
         : i === 0,
     }));
     for (const o of options.filter(o => !o.mixed).slice(0, MAX_OPTIONS)) {
@@ -110,7 +118,10 @@ const ProofStrip = ({ sheets, options, active, pdf, bleed, binding, cutMarks, ru
     // is on the table and not hidden in the Options tab. Perfect binding laid
     // out as single pages counts too (dk, 2026-12-07).
     const seenMixed = new Set<string>();
-    for (const o of options.filter(o => o.mixed)) {
+    // Mixed at the job's own settings is already among the sheets above when it is the best there.
+    const onStrip = (o: AdvisorOption) => o.mixedBleed === undefined && o.cutMarks === cutMarks
+      && shown.some(r => r.mixed && r.device.id === o.device.id && r.paper.id === o.paper.id);
+    for (const o of options.filter(o => o.mixed && !onStrip(o))) {
       const k = `${o.device.id}|${o.paper.id}`;
       if (seenMixed.has(k) || seenMixed.size >= 2) continue;
       seenMixed.add(k);

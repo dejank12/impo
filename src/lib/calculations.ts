@@ -998,12 +998,48 @@ export function rankForRun(results: ImpositionResult[], pdfPages: number, runSiz
     over(a) - over(b) ||
     count.get(a)! - count.get(b)! ||
     big.get(a)! - big.get(b)! ||
+    // Mixed orientation is harder to cut: only when it really saves sheets (v4.31).
+    (a.mixed ? 1 : 0) - (b.mixed ? 1 : 0) ||
     // dk's rule: at the same cost pairs win — shared spine gutter, cleaner cut.
     (a.singles ? 1 : 0) - (b.singles ? 1 : 0) ||
     wasteOfBigSheet(a) - wasteOfBigSheet(b) ||
     // Equal cuts: 700 x 330 before a 940 banner.
     (a.paper.cut && b.paper.cut ? Math.max(a.paper.width, a.paper.height) - Math.max(b.paper.width, b.paper.height) : 0) ||
     a.paper.width * a.paper.height - b.paper.width * b.paper.height);
+}
+
+/**
+ * The sheet with some productions turned, as a candidate next to the plain grids (dk, 2026-12-31:
+ * 96 pp of 170 x 240 on 700 x 500 takes 19,200 sheets mixed and 24,000 plain). Digital only:
+ * offset sheets are folded. Nothing when turning does not add a production.
+ */
+export function mixedCandidate(wr: number, hr: number, device: PrintDevice, paper: PaperSize, cutMarks: number, ppp: number, singles: boolean): ImpositionResult[] {
+  if (device.kind === 'offset' || getGutter(device) !== 0) return [];
+  const m = calcMixedImposition(wr, hr, device, paper, cutMarks);
+  return m ? [{
+    device, paper, cols: m.totalPagesPerSheet, rows: 1, orientation: m.zoneA.orientation, waste: m.waste,
+    totalPagesPerSheet: m.totalPagesPerSheet, usedWidth: 0, usedHeight: 0,
+    printableWidth: m.printableWidth, printableHeight: m.printableHeight,
+    pagesPerProduction: ppp, mixed: m, ...(singles ? { singles: true } : {}),
+  }] : [];
+}
+
+/**
+ * Paper decides the best layout; this is the one to show beside it when a little more paper saves
+ * a lot of clicks: up to 10 % more big sheets, at least a quarter fewer through the machine
+ * (dk, 2026-12-31). The app has no prices, so the operator chooses. `ranked` = rankForRun's order.
+ */
+export function fewerClicks(ranked: ImpositionResult[], pdfPages: number, runSize: number, sides: number, binding: BindingType):
+{ result: ImpositionResult; moreBig: number; fewerPress: number } | null {
+  const best = ranked[0];
+  if (!best || best.device.kind === 'offset') return null;
+  const press = (r: ImpositionResult) => sheetsForRun(r, pdfPages, runSize, sides, binding);
+  const p0 = press(best), b0 = bigSheets(best.paper, p0);
+  const found = ranked.filter(r => r.device.kind !== 'offset')
+    .map(r => ({ r, p: press(r), b: bigSheets(r.paper, press(r)) }))
+    .filter(x => x.b <= b0 * 1.1 && x.p <= p0 * 0.75)
+    .sort((a, b) => a.p - b.p || a.b - b.b)[0];
+  return found ? { result: found.r, moreBig: found.b - b0, fewerPress: p0 - found.p } : null;
 }
 
 /**

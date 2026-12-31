@@ -24,6 +24,11 @@ interface Props {
    *  the caption says WHY the best wins, or how a pick compares with it. */
   reference?: ImpositionResult | null;
   runnerUp?: ImpositionResult | null;
+  /** The best is mixed by itself: the best layout without turned pages, for comparison (v4.31). */
+  plainBest?: ImpositionResult | null;
+  /** A little more paper, far fewer clicks: shown beside the best (`fewerClicks`). */
+  fewer?: { result: ImpositionResult; moreBig: number; fewerPress: number } | null;
+  onPickSheet?: (r: ImpositionResult) => void;
   /** Colour mode the clicks are counted in (CMYK 4, EPM 3, K 1 per side). */
   inkMode?: InkMode;
   onInkModeChange?: (m: InkMode) => void;
@@ -39,7 +44,7 @@ interface Props {
  * where and how the job prints, then the three figures it is costed on, set
  * large in Barlow Condensed. The drawing above it is the answer; this reads it out.
  */
-const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode, chosen = false, mixedSingles = false, condition, reference = null, runnerUp = null, inkMode = 'cmyk', onInkModeChange, onCheckColours, checkColoursLabel, canCheckColours = false }: Props) => {
+const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode, chosen = false, mixedSingles = false, condition, reference = null, runnerUp = null, inkMode = 'cmyk', onInkModeChange, onCheckColours, checkColoursLabel, canCheckColours = false, plainBest = null, fewer = null, onPickSheet }: Props) => {
   const { t } = useLanguage();
   if (!best && !mixed) return null;
 
@@ -72,8 +77,9 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
 
   // Why this one — or how the pick compares with the best.
   // Same machine as the best: the sheet alone says it; otherwise machine / sheet.
+  const sheetName = (r: ImpositionResult) => r.mixed ? `${r.paper.name}, ${t('packMixed').toLowerCase()}` : r.paper.name;
   const name = (r: ImpositionResult) =>
-    reference && r.device.id === reference.device.id && r !== reference ? r.paper.name : `${r.device.name} / ${r.paper.name}`;
+    reference && r.device.id === reference.device.id && r !== reference ? sheetName(r) : `${r.device.name} / ${sheetName(r)}`;
   const n = (x: number) => x.toLocaleString();
   const run = n(runSize);
   let why = '';
@@ -124,6 +130,19 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
         </p>
       )}
       {why && <p className="text-sm text-muted-foreground max-w-[70ch]" data-testid="proof-why">{why}</p>}
+      {mixed && (
+        <p className="text-sm text-warning max-w-[70ch]" data-testid="mixed-note">
+          {plainBest && (() => {
+            const press = sheetsForRun(plainBest, pdfPages, runSize, sides, binding);
+            const b = bigSheets(plainBest.paper, press);
+            const where = plainBest.device.id === device.id && plainBest.paper.id === paper.id ? t('mixedSameSheet') : `${plainBest.device.name} / ${plainBest.paper.name}`;
+            return cut || plainBest.paper.cut
+              ? fillVars(t('mixedVsPlainBig'), { where, big: n(b), sheets: n(press), nowBig: n(big), now: n(sheets) })
+              : fillVars(t('mixedVsPlain'), { where, sheets: n(press), now: n(sheets) });
+          })()}{' '}
+          {t('mixedCare')}
+        </p>
+      )}
       {condition && <p className="text-sm text-warning" data-testid="proof-condition">{condition}</p>}
       {!offset && onInkModeChange && (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="radiogroup" aria-label={t('inkModeLabel')} data-testid="ink-mode">
@@ -163,6 +182,17 @@ const AnswerCard = ({ best, mixed = null, binding, pdfPages, runSize, deviceMode
         />
         <Stat label={t('cmpWaste')} value={`${waste}%`} note={cut ? fillVars(t('cutWasteNote'), { w: cut.width, h: cut.height }) : undefined} />
       </dl>
+      {fewer && onPickSheet && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4" data-testid="fewer-clicks">
+          <div className="max-w-[60ch] space-y-1 text-sm">
+            <p className="font-semibold">{t('fewerTitle')}: {fewer.result.device.name}, {sheetName(fewer.result)}</p>
+            <p className="text-muted-foreground">
+              {fillVars(t('fewerBody'), { big: n(fewer.moreBig), press: n(fewer.fewerPress), clicks: n(clicksForRun(fewer.fewerPress, sides, inkMode, false)) })}
+            </p>
+          </div>
+          <Button variant="outline" className="h-11" onClick={() => onPickSheet(fewer.result)}>{t('fewerShow')}</Button>
+        </div>
+      )}
       {onCheckColours && (
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="outline" className="h-11 gap-2" onClick={onCheckColours} disabled={!canCheckColours} data-testid="check-colours">
